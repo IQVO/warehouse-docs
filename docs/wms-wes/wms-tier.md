@@ -8,13 +8,15 @@ description: Qualification cards for the five contexts the fleet publishes under
 # The WMS tier — five contexts, qualified
 
 Eight contexts publish events with the `wms` segment
-(`com.warehouse.wms.<context>.…`) in this section. This page has a card for each of the five
-that are qualified. All five pass the industry WMS tests on the
+(`com.warehouse.wms.<context>.…`) in this section. This page has a card for
+five of them. All five pass the industry WMS tests on the
 [industry reference](/wms-wes/industry-reference#the-tests-this-site-applies).
 Four are WMS core and one is WMS extended. The sixth,
-`pick-face-replenishment` (built and deployed in the reference cluster), is
-**not yet qualified** (the industry tests have not been run on it) and has no
-card here yet; see the [qualification](/wms-wes/qualification). Neither has
+`pick-face-replenishment` (built and deployed in the reference cluster), passes
+as **WMS core** as well (judged core on its `develop` code on 2026-11-28: the
+replenishment policy and the request are its own, the ledger move is
+inventory-storage's) and has no card here yet; see the
+[qualification](/wms-wes/qualification#how-pick-face-replenishment-and-task-interleaving-were-qualified). Neither has
 the seventh, `returns-processing` (built on `develop` 2026-10-20/21 and wired in
 `warehouse-infra` `develop` since 2026-10-22 — the reverse flow of goods: RMA, return receipt, grading and
 disposition, handing restockable units to `inventory-storage` as staged

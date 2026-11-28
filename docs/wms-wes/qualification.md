@@ -10,14 +10,15 @@ description: The five tests from the industry reference applied to every bounded
 This page applies the five tests from the
 [industry reference](/wms-wes/industry-reference#the-tests-this-site-applies)
 to seventeen of the twenty contexts on this site. Every verdict is backed by code on
-`develop` (routes, events, domain packages), except for
-`pick-face-replenishment` and `task-interleaving`, whose rows are marked
-**not yet qualified**: no verdict has been derived for them yet. The
+`develop` (routes, events, domain packages); `pick-face-replenishment` and
+`task-interleaving` were qualified the same way on 2026-11-28, against their
+`origin/develop` (see [how](#how-pick-face-replenishment-and-task-interleaving-were-qualified) below). The
 newest context, `outbound-shipping` (`wms`, Supporting; released `v0.1.0`, registered in
 `warehouse-infra` and applied to k3s since 2026-11-12), has no row at all yet, like `returns-processing` and
 `exception-management`. The detailed evidence for each
 context is in its card on [WMS tier](/wms-wes/wms-tier) or
-[WES tier](/wms-wes/wes-tier).
+[WES tier](/wms-wes/wes-tier), except for those two, whose evidence is in their
+rows and in the note below (they have no card yet).
 
 Two labels appear side by side throughout this section. Do not confuse them:
 
@@ -82,8 +83,8 @@ decides "the timing and location of order processing".[5][6]
 | [`inventory-storage`](/wms-wes/wms-tier#inventory-storage) | `wms` | **WMS core**: put away, store, count, allocate, move | 3 | seconds (per transaction) | Core | yes |
 | [`inbound-receiving`](/wms-wes/wms-tier#inbound-receiving) | `wms` | **WMS core**: receive; plus WMS-extended dock scheduling | 3 | hours | Supporting | yes |
 | [`slotting-optimization`](/wms-wes/wms-tier#slotting-optimization) | `wms` | **WMS extended**: slotting | 3 | days to weeks | Supporting | yes |
-| [`pick-face-replenishment`](/contexts/pick-face-replenishment) | `wms` | **not yet qualified**: Gartner's 2015 list names replenishment among WMS functions[2], but core or extended is not decided | not yet qualified | not yet qualified | Supporting | not yet qualified |
-| [`task-interleaving`](/contexts/task-interleaving) | `wes` | **not yet qualified**: Gartner's 2015 list names task interleaving among WMS functions[2], but core or extended is not decided, and the context only advises: it never decides itself when or where floor work runs | not yet qualified | not yet qualified | Supporting | not yet qualified |
+| [`pick-face-replenishment`](/contexts/pick-face-replenishment) | `wms` | **WMS core** (judged): replenishment, the stock move that keeps a forward pick face pickable. It owns the policy (`ReplenishmentPolicy`, `internal/domain/policy/policy.go`) and the request (`Plan`, `Complete`, `internal/domain/replenishment/request.go`), sized by `Detect` (`internal/domain/detection/detector.go`); the ledger move is inventory-storage's and the floor work is planned by `wes-work-planning` (`apis/openapi.yaml`: "moves no stock and creates no floor work"). Not WES: it releases no work. Not extended: no labor, slotting or dock code is evidenced. Five tests: [below](#how-pick-face-replenishment-and-task-interleaving-were-qualified) | 3 | seconds (one decision per stock-level or demand event; days of cover is a policy parameter) | Supporting | yes |
+| [`task-interleaving`](/contexts/task-interleaving) | `wes` | **Advisory, not WES by the tests**: it ranks the open tasks nearest to a station (`Recommend`, `internal/domain/recommend/recommend.go`) and publishes `InterleavingHintIssued` (`IssueHint`, `internal/domain/stationtrip/trip.go`); `fulfillment-execution`'s `claimNext` decides what runs and reads the hint only as a tie-break inside one priority band (`apis/openapi.yaml`: "nothing in this API assigns work to a worker"). 0 of 3 Interact Analysis criteria. Gartner's 2015 list names task interleaving among WMS functions[2], but the context owns no WMS transaction. Five tests: [below](#how-pick-face-replenishment-and-task-interleaving-were-qualified) | 3 (an advisor to a level-3 dispatch decision; no equipment control) | seconds (the hint's TTL, 90 s in the API example, `hintTtlSeconds`) | Supporting | no |
 | [`wes-work-planning`](/wms-wes/wes-tier#wes-work-planning) | `wes` | **WES**: dynamic release and flow balancing | 3 | minutes | Core | yes |
 | [`fulfillment-execution`](/wms-wes/wes-tier#fulfillment-execution) | `wes` | **WES**: task dispatch to stations; runs the WMS pick, pack and ship-verify transactions | 3 | seconds to minutes | Core | yes |
 | [`process-path-management`](/wms-wes/wes-tier#process-path-management) | `wes` | **WES configuration**: process paths and shipping cutoffs | 3 | days | Generic | yes |
@@ -106,13 +107,38 @@ latency. The DDD class column repeats the
 
 | Industry category | Contexts |
 | --- | --- |
-| WMS core | 4: facility-layout, product-master, inventory-storage, inbound-receiving |
+| WMS core | 5: facility-layout, product-master, inventory-storage, inbound-receiving, pick-face-replenishment (judged) |
 | WMS extended | 3: slotting-optimization, workforce-management, labor-performance |
 | WES (execution and configuration) | 3: wes-work-planning, fulfillment-execution, process-path-management |
 | Above the WMS | 4: warehouse-planning, order-management, network-inventory-planning, network-fulfillment |
 | Cross-tier decision support | 1: warehouse-ops-agent |
-| Not yet qualified | 2: pick-face-replenishment, task-interleaving |
+| Advisory, not WES by the tests | 1: task-interleaving |
 | WCS | 0: the seam is reserved in fulfillment-execution, nothing implements it |
+
+### How `pick-face-replenishment` and `task-interleaving` were qualified
+
+The two rows were qualified on 2026-11-28 against `origin/develop` of
+`pick-face-replenishment` (commit `4b64a94e`, which carries the `DEMAND_COVER`
+policy of its ADR 0015) and of `task-interleaving` (commit `92f956d9`), read
+with `git show` and `git grep` only, the way the cards on the tier pages were
+derived: the five tests of the industry reference, each answered from a file
+path and a symbol, never from the CloudEvents tier. What the code *measures*
+(an aggregate, a function, a published type, a default, the presence or absence
+of an adapter) is cited as such; what it *judges* (core against extended, WES
+against advisory) is marked "judged". "Not evidenced" below means the thing was
+not found in the code reviewed, not that it cannot exist. The outcome:
+`pick-face-replenishment` is WMS software, judged core, and its `wms` tier
+matches; `task-interleaving` is an advisory hint that none of the five tests
+calls a WES, so its `wes` tier does not match (the tier is a contract label
+and stays).
+
+| Test | `pick-face-replenishment` | `task-interleaving` |
+| --- | --- | --- |
+| 1. WMS core | **Yes, judged core.** Gartner's 2015 list names replenishment among WMS functions.[2] The context owns `ReplenishmentPolicy` (`internal/domain/policy/policy.go`, kinds `MIN_MAX` and `DEMAND_COVER`) and `ReplenishmentRequest` (`Plan`, `Complete`, `Cancel` in `internal/domain/replenishment/request.go`); `Detect` (`internal/domain/detection/detector.go`) is the rule that raises one and `Evaluator.planAndStore` (`internal/application/usecases/evaluator.go`) stores it and hands it to the outbox. By the standard the `inbound-receiving` card applies to receive, owning the document and handing the stock to inventory-storage is owning the transaction: this service "moves no stock and creates no floor work" (`apis/openapi.yaml`, info description) and closes a request on inventory-storage's `StockRelocated` (`Complete`). Judged core rather than extended because the decision is taken per stock-level or demand event in seconds, the cadence of the core transactions, not the days-to-weeks of slotting or the shift of labor, and because the extended set Gartner names is labor and slotting.[1][2] | **No.** It owns `InterleavingPolicy` (per site, `internal/domain/policy/policy.go`) and `StationTrip` (per station, `internal/domain/stationtrip/trip.go`); none of receive, put away, store, count, pick, pack, ship or their master data is evidenced in the code reviewed (domain packages `policy`, `recommend`, `stationtrip`, `travel`). Gartner's 2015 list names task interleaving among WMS functions[2], but a WMS function is not a WMS transaction. |
+| 2. WMS extended | **No.** No labor, slotting or dock scheduling is evidenced in the code reviewed; the slot plan arrives as a conformist copy (`SlotPlanApproved`, `apis/asyncapi.yaml`), the slotting decision being `slotting-optimization`'s. | **No.** No labor, slotting or dock scheduling is evidenced in the code reviewed; the policy is a detour bound, a candidate cap, a hint TTL and the eligible task types (`Settings`, `policy.go`). |
+| 3. WES | **No.** It decides neither when nor where floor work runs: it publishes `ReplenishmentRequested` (`apis/asyncapi.yaml`) and `wes-work-planning` plans it, `fulfillment-execution` runs it and inventory-storage records the move (ADR 0001, Exclusions: "It never creates floor work itself"). The source-bin choice (`FullestReserve.Choose`, `internal/domain/detection/source.go`) picks where stock comes from, not where work goes. Interact Analysis criteria: 0 of 3: no release, no sub-system orchestrated (no outbound HTTP or MCP client is evidenced in `internal/` or `cmd/`), no people or machines. | **No, it advises.** `Recommend` (`internal/domain/recommend/recommend.go`) ranks the open tasks by detour and `IssueHint` (`trip.go`) publishes `InterleavingHintIssued`; "nothing in this API assigns work to a worker" (`apis/openapi.yaml`, info description), `claimNext` in `fulfillment-execution` stays the only claim path and reads the hint as a tie-break inside one priority band, fail-open (ADR 0001). No `assign` is evidenced in `internal/domain` or `internal/application`. Interact Analysis criteria: 0 of 3: no release (the pool arrives as `TaskAvailable`, already released), no sub-system orchestrated, no people or machines. |
+| 4. WCS | **No.** No equipment, PLC, conveyor or fleet-manager integration is evidenced in the code reviewed; the outbound adapters under `internal/adapters/outbound/` are the outbox, Kafka, Postgres, the analytics store and telemetry. | **No.** Same: the outbound adapters under `internal/adapters/outbound/` are the outbox, Kafka, Postgres and the analytics store. |
+| 5. Above the WMS | **No.** Every aggregate is keyed by one site (`Policy{SiteID, SKU}`, `Request.SiteID()`); `DEMAND_COVER` consumes order-management's `SiteSkuDemandChanged` as a conformist local copy (ADR 0015) to size a move inside that site. The 7-day window and the 3-day target (`DefaultDemandWindowDays`, `DefaultTargetDaysOfCover`, `policy.go`) are policy parameters of a per-face stock decision, not a planning horizon no single WMS owns. | **No.** One site per policy and per hint (`site_id` on `InterleavingHintIssued`); no cross-site, cross-channel or planning-horizon code is evidenced in the code reviewed. |
 
 ## The picture: industry category against fleet tier
 
@@ -149,15 +175,15 @@ flowchart LR
         C3["WES"]
         C4["Above the WMS"]
         C5["Cross-tier support"]
-        C6["Not yet qualified"]
+        C6["Advisory, not WES by the tests"]
     end
     FL --> C1
     PM --> C1
     INV --> C1
     INB --> C1
     SO --> C2
-    PFR -.-> C6
-    TI -.-> C6
+    PFR --> C1
+    TI ==> C6
     WWP --> C3
     FE --> C3
     PPM --> C3
@@ -180,10 +206,10 @@ flowchart LR
 ```
 
 Thin arrows: the industry category matches the fleet tier. Thick arrows: it
-does not. The dotted arrow marks a context with no verdict yet. Of the six `wms` contexts that have a row, five are WMS software by the
-industry tests and `pick-face-replenishment` is not yet qualified. Of the
+does not. Of the six `wms` contexts that have a row, all six are WMS software by the
+industry tests, five core and one extended. Of the
 eleven `wes` contexts that have a row (`exception-management` has none yet),
-three are WES software and `task-interleaving` is not yet qualified. The other seven are labor
+three are WES software and `task-interleaving` is an advisory hint the tests do not call a WES. The other seven are labor
 management (an extended WMS capability for Gartner[1][2]), software above the
 WMS, or the advisory agent.
 
@@ -213,13 +239,17 @@ quadrantChart
     network-fulfillment: [0.38, 0.84]
     network-inventory-planning: [0.8, 0.86]
     warehouse-ops-agent: [0.42, 0.56]
+    pick-face-replenishment: [0.14, 0.36]
+    task-interleaving: [0.06, 0.22]
 ```
 
 The bottom-left quadrant is the WES and the transactional WMS. The bottom-right
 quadrant is the slower WMS: master data, labor standards, slotting and
 capacity plans. The top half is everything that looks beyond one warehouse's
 floor. The positions are qualitative, chosen from the horizons in the verdict
-table. `pick-face-replenishment` and `task-interleaving` are not placed because their horizons are not yet qualified.
+table. `pick-face-replenishment` and `task-interleaving` sit at the real-time
+end, one warehouse function wide: a replenishment decision per stock-level or
+demand event, a hint per task completion whose validity is its TTL.
 
 ## WES criteria, applied
 
@@ -241,13 +271,14 @@ tier", with no methods until an integration is commissioned.
 
 ## What this means for the fleet
 
-1. **Five of the six `wms` contexts are WMS software.** The fleet's `wms` label
-   and the industry agree for those five. `pick-face-replenishment` is not yet
-   qualified.
+1. **All six `wms` contexts are WMS software.** The fleet's `wms` label
+   and the industry agree for all six: five core (replenishment included, a
+   judged call) and one extended.
 2. **`wes` means everything outside the WMS master-data and inventory tier**,
    not a warehouse execution system in the industry's narrow sense. Seven of the eleven `wes`
    contexts are labor management, planning, network or channel software, or the
-   agent, three are WES software and `task-interleaving` is not yet qualified. The Event Standard defines the segment exactly that way
+   agent, three are WES software and `task-interleaving` is an advisory hint
+   that decides nothing. The Event Standard defines the segment exactly that way
    (2026-10-17): a fixed contract label, never renamed, because it is part of
    every published CloudEvents `type` and a rename would break every producer
    and consumer while telling no consumer anything new. The industry category
