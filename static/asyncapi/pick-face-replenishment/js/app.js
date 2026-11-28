@@ -611,15 +611,36 @@
                             "description": "Optional; absent on facts that do not say.",
                             "x-parser-schema-id": "<anonymous-schema-44>"
                           },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "MIN_MAX",
+                              "DEMAND_COVER"
+                            ],
+                            "description": "The policy's rule (ADR 0015). Optional; absent on a MIN_MAX declaration, whose payload is byte-identical to before ADR 0015.",
+                            "x-parser-schema-id": "<anonymous-schema-45>"
+                          },
+                          "target_days_of_cover": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "DEMAND_COVER parameter (ADR 0015): days of forward cover to hold at the pick face. Present only when kind is DEMAND_COVER; default 3.",
+                            "x-parser-schema-id": "<anonymous-schema-46>"
+                          },
+                          "demand_window_days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "DEMAND_COVER parameter (ADR 0015): trailing window the demand rate is derived over. Present only when kind is DEMAND_COVER; default 7.",
+                            "x-parser-schema-id": "<anonymous-schema-47>"
+                          },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-45>"
+                            "x-parser-schema-id": "<anonymous-schema-48>"
                           },
                           "declared_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-46>"
+                            "x-parser-schema-id": "<anonymous-schema-49>"
                           }
                         },
                         "x-parser-schema-id": "<anonymous-schema-38>"
@@ -651,6 +672,32 @@
                       "multiple": 6,
                       "version": 1,
                       "declared_at": "2026-10-17T09:00:00Z"
+                    }
+                  }
+                },
+                {
+                  "name": "declaredDemandCover",
+                  "summary": "SKU-2 at WH1 declared a DEMAND_COVER policy of 3 days of cover over a 7-day window (ADR 0015).",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "4c2b1a0f-8d7c-4b6a-a594-837261504f3e",
+                    "source": "/warehouse/pick-face-replenishment",
+                    "type": "com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared",
+                    "subject": "WH1/SKU-2",
+                    "time": "2026-11-28T09:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:pick-face-replenishment:analytics:ReplenishmentPolicyDeclared:v1",
+                    "data": {
+                      "site_id": "WH1",
+                      "sku": "SKU-2",
+                      "min_qty": 0,
+                      "max_qty": 1,
+                      "multiple": 1,
+                      "kind": "DEMAND_COVER",
+                      "target_days_of_cover": 3,
+                      "demand_window_days": 7,
+                      "version": 1,
+                      "declared_at": "2026-11-28T09:00:00Z"
                     }
                   }
                 }
@@ -698,7 +745,7 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-49>"
+                            "x-parser-schema-id": "<anonymous-schema-52>"
                           },
                           "level": {
                             "type": "string",
@@ -708,55 +755,55 @@
                               "CASE",
                               "PALLET"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-50>"
+                            "x-parser-schema-id": "<anonymous-schema-53>"
                           },
                           "gtin": {
                             "type": "string",
                             "pattern": "^[0-9]{14}$",
-                            "x-parser-schema-id": "<anonymous-schema-51>"
+                            "x-parser-schema-id": "<anonymous-schema-54>"
                           },
                           "child_gtin": {
                             "type": "string",
                             "pattern": "^[0-9]{14}$",
-                            "x-parser-schema-id": "<anonymous-schema-52>"
+                            "x-parser-schema-id": "<anonymous-schema-55>"
                           },
                           "qty_of_child": {
                             "type": "integer",
                             "minimum": 2,
                             "maximum": 1000000,
                             "description": "Absent for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-53>"
+                            "x-parser-schema-id": "<anonymous-schema-56>"
                           },
                           "units_per_pack": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 1000000,
                             "description": "Direct factor to eaches; 1 for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-54>"
+                            "x-parser-schema-id": "<anonymous-schema-57>"
                           },
                           "is_orderable": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-55>"
+                            "x-parser-schema-id": "<anonymous-schema-58>"
                           },
                           "is_despatch_unit": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-56>"
+                            "x-parser-schema-id": "<anonymous-schema-59>"
                           },
                           "effective_from": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-57>"
+                            "x-parser-schema-id": "<anonymous-schema-60>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-58>"
+                            "x-parser-schema-id": "<anonymous-schema-61>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-48>"
+                        "x-parser-schema-id": "<anonymous-schema-51>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-47>"
+                    "x-parser-schema-id": "<anonymous-schema-50>"
                   }
                 ],
                 "x-parser-schema-id": "ProductPackLevelDeclaredEvent"
@@ -791,7 +838,7 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-61>"
+                            "x-parser-schema-id": "<anonymous-schema-64>"
                           },
                           "level": {
                             "type": "string",
@@ -801,35 +848,35 @@
                               "CASE",
                               "PALLET"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-62>"
+                            "x-parser-schema-id": "<anonymous-schema-65>"
                           },
                           "gtin": {
                             "type": "string",
                             "pattern": "^[0-9]{14}$",
-                            "x-parser-schema-id": "<anonymous-schema-63>"
+                            "x-parser-schema-id": "<anonymous-schema-66>"
                           },
                           "effective_to": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-64>"
+                            "x-parser-schema-id": "<anonymous-schema-67>"
                           },
                           "reason": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
                             "description": "Sent by the producer; this consumer does not read it.",
-                            "x-parser-schema-id": "<anonymous-schema-65>"
+                            "x-parser-schema-id": "<anonymous-schema-68>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-66>"
+                            "x-parser-schema-id": "<anonymous-schema-69>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-60>"
+                        "x-parser-schema-id": "<anonymous-schema-63>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-59>"
+                    "x-parser-schema-id": "<anonymous-schema-62>"
                   }
                 ],
                 "x-parser-schema-id": "ProductPackLevelRetiredEvent"
@@ -882,51 +929,51 @@
                         "properties": {
                           "site_code": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-69>"
+                            "x-parser-schema-id": "<anonymous-schema-72>"
                           },
                           "bin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-70>"
+                            "x-parser-schema-id": "<anonymous-schema-73>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-71>"
+                            "x-parser-schema-id": "<anonymous-schema-74>"
                           },
                           "on_hand": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Absolute units in the bin after the change.",
-                            "x-parser-schema-id": "<anonymous-schema-72>"
+                            "x-parser-schema-id": "<anonymous-schema-75>"
                           },
                           "reserved": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Units of this bin bound by active reservations.",
-                            "x-parser-schema-id": "<anonymous-schema-73>"
+                            "x-parser-schema-id": "<anonymous-schema-76>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Per-(bin",
                             "sku) monotonically increasing; keep the highest.": null,
-                            "x-parser-schema-id": "<anonymous-schema-74>"
+                            "x-parser-schema-id": "<anonymous-schema-77>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Sent by the producer; this consumer does not read it.",
-                            "x-parser-schema-id": "<anonymous-schema-75>"
+                            "x-parser-schema-id": "<anonymous-schema-78>"
                           },
                           "occurred_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Sent by the producer; this consumer does not read it.",
-                            "x-parser-schema-id": "<anonymous-schema-76>"
+                            "x-parser-schema-id": "<anonymous-schema-79>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-68>"
+                        "x-parser-schema-id": "<anonymous-schema-71>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-67>"
+                    "x-parser-schema-id": "<anonymous-schema-70>"
                   }
                 ],
                 "x-parser-schema-id": "BinStockLevelChangedEvent"
@@ -990,51 +1037,51 @@
                         "properties": {
                           "relocation_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-79>"
+                            "x-parser-schema-id": "<anonymous-schema-82>"
                           },
                           "site_code": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-80>"
+                            "x-parser-schema-id": "<anonymous-schema-83>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-81>"
+                            "x-parser-schema-id": "<anonymous-schema-84>"
                           },
                           "from_bin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-82>"
+                            "x-parser-schema-id": "<anonymous-schema-85>"
                           },
                           "to_bin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-83>"
+                            "x-parser-schema-id": "<anonymous-schema-86>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-84>"
+                            "x-parser-schema-id": "<anonymous-schema-87>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Act only on REPLENISHMENT; SLOTTING, CONSOLIDATION, MANUAL and any other value are ignored.",
-                            "x-parser-schema-id": "<anonymous-schema-85>"
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           },
                           "source_ref": {
                             "type": "string",
                             "maxLength": 200,
                             "description": "The request id on a replenishment; \"\" or another reference otherwise.",
-                            "x-parser-schema-id": "<anonymous-schema-86>"
+                            "x-parser-schema-id": "<anonymous-schema-89>"
                           },
                           "occurred_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Sent by the producer; this consumer does not read it.",
-                            "x-parser-schema-id": "<anonymous-schema-87>"
+                            "x-parser-schema-id": "<anonymous-schema-90>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-78>"
+                        "x-parser-schema-id": "<anonymous-schema-81>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-77>"
+                    "x-parser-schema-id": "<anonymous-schema-80>"
                   }
                 ],
                 "x-parser-schema-id": "StockRelocatedEvent"
@@ -1110,21 +1157,21 @@
                     "properties": {
                       "plan_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-90>"
+                        "x-parser-schema-id": "<anonymous-schema-93>"
                       },
                       "site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-91>"
+                        "x-parser-schema-id": "<anonymous-schema-94>"
                       },
                       "approved_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-92>"
+                        "x-parser-schema-id": "<anonymous-schema-95>"
                       },
                       "supersedes_plan_id": {
                         "type": "string",
                         "description": "Sent by the producer; this consumer does not read it.",
-                        "x-parser-schema-id": "<anonymous-schema-93>"
+                        "x-parser-schema-id": "<anonymous-schema-96>"
                       },
                       "assignments": {
                         "type": "array",
@@ -1138,17 +1185,17 @@
                           "properties": {
                             "sku": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-95>"
+                              "x-parser-schema-id": "<anonymous-schema-98>"
                             },
                             "slot": {
                               "type": "string",
                               "description": "The facility-layout location code of the forward slot.",
-                              "x-parser-schema-id": "<anonymous-schema-96>"
+                              "x-parser-schema-id": "<anonymous-schema-99>"
                             }
                           },
                           "x-parser-schema-id": "SlotAssignment"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-94>"
+                        "x-parser-schema-id": "<anonymous-schema-97>"
                       },
                       "moves": {
                         "type": "array",
@@ -1162,17 +1209,17 @@
                           "properties": {
                             "sku": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-98>"
+                              "x-parser-schema-id": "<anonymous-schema-101>"
                             },
                             "from_slot": {
                               "type": "string",
                               "description": "Omitted for an Assign.",
-                              "x-parser-schema-id": "<anonymous-schema-99>"
+                              "x-parser-schema-id": "<anonymous-schema-102>"
                             },
                             "to_slot": {
                               "type": "string",
                               "description": "Omitted for a Vacate.",
-                              "x-parser-schema-id": "<anonymous-schema-100>"
+                              "x-parser-schema-id": "<anonymous-schema-103>"
                             },
                             "kind": {
                               "type": "string",
@@ -1181,18 +1228,18 @@
                                 "Relocate",
                                 "Vacate"
                               ],
-                              "x-parser-schema-id": "<anonymous-schema-101>"
+                              "x-parser-schema-id": "<anonymous-schema-104>"
                             }
                           },
                           "x-parser-schema-id": "SlotMove"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-97>"
+                        "x-parser-schema-id": "<anonymous-schema-100>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-89>"
+                    "x-parser-schema-id": "<anonymous-schema-92>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-88>"
+                "x-parser-schema-id": "<anonymous-schema-91>"
               }
             ],
             "x-parser-schema-id": "SlotPlanApprovedEvent"
@@ -1283,19 +1330,19 @@
                         "properties": {
                           "zoneId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-104>"
+                            "x-parser-schema-id": "<anonymous-schema-107>"
                           },
                           "siteCode": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-105>"
+                            "x-parser-schema-id": "<anonymous-schema-108>"
                           },
                           "areaCode": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-106>"
+                            "x-parser-schema-id": "<anonymous-schema-109>"
                           },
                           "zoneCode": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-107>"
+                            "x-parser-schema-id": "<anonymous-schema-110>"
                           },
                           "temperatureClass": {
                             "type": "string",
@@ -1304,17 +1351,17 @@
                               "Chilled",
                               "Frozen"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-108>"
+                            "x-parser-schema-id": "<anonymous-schema-111>"
                           },
                           "hazmat": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-109>"
+                            "x-parser-schema-id": "<anonymous-schema-112>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-103>"
+                        "x-parser-schema-id": "<anonymous-schema-106>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-102>"
+                    "x-parser-schema-id": "<anonymous-schema-105>"
                   }
                 ],
                 "x-parser-schema-id": "ZoneRegisteredEvent"
@@ -1373,50 +1420,50 @@
                         "properties": {
                           "locationCode": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-112>"
+                            "x-parser-schema-id": "<anonymous-schema-115>"
                           },
                           "aisleId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-113>"
+                            "x-parser-schema-id": "<anonymous-schema-116>"
                           },
                           "zoneId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-114>"
+                            "x-parser-schema-id": "<anonymous-schema-117>"
                           },
                           "locationType": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-115>"
+                            "x-parser-schema-id": "<anonymous-schema-118>"
                           },
                           "role": {
                             "type": "string",
                             "description": "Absent means Storage.",
-                            "x-parser-schema-id": "<anonymous-schema-116>"
+                            "x-parser-schema-id": "<anonymous-schema-119>"
                           },
                           "dockFlow": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-117>"
+                            "x-parser-schema-id": "<anonymous-schema-120>"
                           },
                           "activities": {
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-119>"
+                              "x-parser-schema-id": "<anonymous-schema-122>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-118>"
+                            "x-parser-schema-id": "<anonymous-schema-121>"
                           },
                           "maxWeightKg": {
                             "type": "number",
-                            "x-parser-schema-id": "<anonymous-schema-120>"
+                            "x-parser-schema-id": "<anonymous-schema-123>"
                           },
                           "maxVolumeM3": {
                             "type": "number",
-                            "x-parser-schema-id": "<anonymous-schema-121>"
+                            "x-parser-schema-id": "<anonymous-schema-124>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-111>"
+                        "x-parser-schema-id": "<anonymous-schema-114>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-110>"
+                    "x-parser-schema-id": "<anonymous-schema-113>"
                   }
                 ],
                 "x-parser-schema-id": "LocationSlotRegisteredEvent"
@@ -1475,13 +1522,13 @@
                         "properties": {
                           "locationCode": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-124>"
+                            "x-parser-schema-id": "<anonymous-schema-127>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-123>"
+                        "x-parser-schema-id": "<anonymous-schema-126>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-122>"
+                    "x-parser-schema-id": "<anonymous-schema-125>"
                   }
                 ],
                 "x-parser-schema-id": "LocationSlotDecommissionedEvent"
@@ -1512,6 +1559,161 @@
           ]
         }
       }
+    },
+    "warehouse.order-management.events": {
+      "description": "order-management's integration topic. This service consumes ONLY\n`SiteSkuDemandChanged` (ADR 0015; the PII-free demand projection of its\nADR 0035, amended by its ADR 0044), keyed\n`<source_order_id>/line/<line_no>` so one line's demand stream is totally\nordered on its own partition, under a stable consumer group read from env\n`DEMAND_CONSUMER_GROUP` when `DEMAND_MODE=kafka`. Every other type on the\ntopic (OrderAllocated, OrderPartiallyAllocated, OrderRepromised, anything\nfuture) is ignored.\n",
+      "publish": {
+        "operationId": "consumeOrderManagementDemandEvents",
+        "summary": "Consume the site/SKU demand projection.",
+        "description": "Each fact feeds the `site_sku_demand_lines` copy and appends its signed\ndelta (`+demanded_units` for ACTIVE, `-demanded_units` for REMOVED) to\n`site_sku_demand_history`: the rolling demand rate a DEMAND_COVER\npolicy is sized from is the net history sum over its trailing\n`demandWindowDays`, clamped at 0 (ADR 0015). The CloudEvents `id` claim\nand the effect commit in one transaction; the offset is committed\nafterwards, so a line's facts apply in emission order.\n",
+        "tags": [
+          {
+            "name": "consumed"
+          }
+        ],
+        "message": {
+          "name": "SiteSkuDemandChanged",
+          "title": "SiteSkuDemandChanged (consumed, order-management)",
+          "summary": "One source order line's site/SKU demand became ACTIVE or REMOVED.",
+          "description": "order-management's PII-free demand projection (its ADR 0035, amended by\nits ADR 0044), restated here independently — never imported from its\ncode. `type` =\n`com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged`,\nsource `/warehouse/order-management`, dataschema\n`urn:warehouse:order-management:events:SiteSkuDemandChanged:v1`.\nSubject and Kafka key = `<source_order_id>/line/<line_no>` — the LINE is\nthe stream identity, so one line's demand history is totally ordered on\nits own partition. `state` is `ACTIVE` (the line's demand exists at the\nsite) or `REMOVED` (a cancellation took it away; `demanded_units`\nrepeats the quantity it removes). `due_at` is the line's promise-group\ncutoff, else the order-level promise date. The consumer reads every\nfield; no customer PII ever appears on this event.\n",
+          "contentType": "application/cloudevents+json",
+          "tags": [
+            {
+              "name": "consumed"
+            }
+          ],
+          "payload": {
+            "allOf": [
+              "$ref:$.channels.warehouse.pick-face-replenishment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+              {
+                "type": "object",
+                "properties": {
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "source_order_id",
+                      "line_no",
+                      "site_id",
+                      "sku",
+                      "demanded_units",
+                      "due_at",
+                      "state",
+                      "assignment_version"
+                    ],
+                    "properties": {
+                      "source_order_id": {
+                        "type": "string",
+                        "description": "The order whose line this demand derives from.",
+                        "x-parser-schema-id": "<anonymous-schema-130>"
+                      },
+                      "line_no": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The 1-based line number within the source order.",
+                        "x-parser-schema-id": "<anonymous-schema-131>"
+                      },
+                      "site_id": {
+                        "type": "string",
+                        "description": "The site the line's demand projects to.",
+                        "x-parser-schema-id": "<anonymous-schema-132>"
+                      },
+                      "sku": {
+                        "type": "string",
+                        "description": "The line's SKU.",
+                        "x-parser-schema-id": "<anonymous-schema-133>"
+                      },
+                      "demanded_units": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The line's quantity; a REMOVED fact repeats the quantity it removes.",
+                        "x-parser-schema-id": "<anonymous-schema-134>"
+                      },
+                      "due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "The line's promise cutoff",
+                        "else the order-level promise date.": null,
+                        "x-parser-schema-id": "<anonymous-schema-135>"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "ACTIVE",
+                          "REMOVED"
+                        ],
+                        "description": "ACTIVE — the demand exists at the site; REMOVED — a cancellation took it away.",
+                        "x-parser-schema-id": "<anonymous-schema-136>"
+                      },
+                      "assignment_version": {
+                        "type": "string",
+                        "enum": [
+                          "static-site-v1",
+                          "order-site-v1"
+                        ],
+                        "description": "The site-assignment regime that produced the fact (order-management's ADR 0044).",
+                        "x-parser-schema-id": "<anonymous-schema-137>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-129>"
+                  }
+                },
+                "x-parser-schema-id": "<anonymous-schema-128>"
+              }
+            ],
+            "x-parser-schema-id": "SiteSkuDemandChangedEvent"
+          },
+          "examples": [
+            {
+              "name": "active",
+              "summary": "A line's demand becomes ACTIVE at the site.",
+              "payload": {
+                "specversion": "1.0",
+                "id": "7c2d9e1f-3a4b-4c5d-8e9f-0a1b2c3d4e5f",
+                "source": "/warehouse/order-management",
+                "type": "com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged",
+                "subject": "ord-7c9e6679-7d5a-4b37-b2f1-93b0c4a1d8f2/line/3",
+                "time": "2026-11-28T12:00:00Z",
+                "datacontenttype": "application/json",
+                "dataschema": "urn:warehouse:order-management:events:SiteSkuDemandChanged:v1",
+                "data": {
+                  "source_order_id": "ord-7c9e6679-7d5a-4b37-b2f1-93b0c4a1d8f2",
+                  "line_no": 3,
+                  "site_id": "WH2",
+                  "sku": "SKU-1",
+                  "demanded_units": 7,
+                  "due_at": "2026-11-30T18:00:00Z",
+                  "state": "ACTIVE",
+                  "assignment_version": "static-site-v1"
+                }
+              }
+            },
+            {
+              "name": "removed",
+              "summary": "A cancellation removes the line's demand at the site.",
+              "payload": {
+                "specversion": "1.0",
+                "id": "8d3e0f2a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+                "source": "/warehouse/order-management",
+                "type": "com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged",
+                "subject": "ord-7c9e6679-7d5a-4b37-b2f1-93b0c4a1d8f2/line/3",
+                "time": "2026-11-28T15:30:00Z",
+                "datacontenttype": "application/json",
+                "dataschema": "urn:warehouse:order-management:events:SiteSkuDemandChanged:v1",
+                "data": {
+                  "source_order_id": "ord-7c9e6679-7d5a-4b37-b2f1-93b0c4a1d8f2",
+                  "line_no": 3,
+                  "site_id": "WH2",
+                  "sku": "SKU-1",
+                  "demanded_units": 7,
+                  "due_at": "2026-11-30T18:00:00Z",
+                  "state": "REMOVED",
+                  "assignment_version": "static-site-v1"
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "components": {
@@ -1523,6 +1725,7 @@
       "ReplenishmentRequestedAnalytics": "$ref:$.channels.warehouse.pick-face-replenishment.analytics.subscribe.message.oneOf[0]",
       "ReplenishmentCompletedAnalytics": "$ref:$.channels.warehouse.pick-face-replenishment.analytics.subscribe.message.oneOf[1]",
       "ReplenishmentCancelledAnalytics": "$ref:$.channels.warehouse.pick-face-replenishment.analytics.subscribe.message.oneOf[2]",
+      "SiteSkuDemandChanged": "$ref:$.channels.warehouse.order-management.events.publish.message",
       "BinStockLevelChanged": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[0]",
       "StockRelocated": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[1]",
       "SlotPlanApproved": "$ref:$.channels.warehouse.slotting-optimization.events.publish.message",
@@ -1540,6 +1743,7 @@
       "ReplenishmentCompletedEvent": "$ref:$.channels.warehouse.pick-face-replenishment.events.subscribe.message.oneOf[1].payload",
       "ReplenishmentCancelledEvent": "$ref:$.channels.warehouse.pick-face-replenishment.events.subscribe.message.oneOf[2].payload",
       "ReplenishmentPolicyDeclaredEvent": "$ref:$.channels.warehouse.pick-face-replenishment.analytics.subscribe.message.oneOf[3].payload",
+      "SiteSkuDemandChangedEvent": "$ref:$.channels.warehouse.order-management.events.publish.message.payload",
       "BinStockLevelChangedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[0].payload",
       "StockRelocatedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[1].payload",
       "SlotAssignment": "$ref:$.channels.warehouse.slotting-optimization.events.publish.message.payload.allOf[1].properties.data.properties.assignments.items",
