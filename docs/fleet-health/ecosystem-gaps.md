@@ -68,7 +68,7 @@ version of this page used.
 | Fixed | 87 |
 | Kept by decision | 5 |
 | Open | 7 |
-| **Total** | **98** |
+| **Total** | **99** |
 
 A row with a mixed outcome counts under its worst status.
 E1, E2 and E5 only point at another row and are not counted twice.
