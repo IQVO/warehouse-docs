@@ -65,10 +65,10 @@ version of this page used.
 
 | Status | Rows |
 | --- | --- |
-| Fixed | 86 |
+| Fixed | 87 |
 | Kept by decision | 5 |
-| Open | 6 |
-| **Total** | **97** |
+| Open | 7 |
+| **Total** | **99** |
 
 A row with a mixed outcome counts under its worst status.
 E1, E2 and E5 only point at another row and are not counted twice.
@@ -259,6 +259,8 @@ that is independent of a release).
 | 56 | other | order-management's `apis/openapi.yaml` still describes `Idempotency-Key` as optional in an in-memory mode on three operations, and the three generated `ParamsDetails` pages under `docs/docs/api-reference/rest/` repeat it. ADR 0055 removed the mode; the spec text was not in #320's diff. | order-management | **Open**: a spec pull request (text only), then regenerate the reference and let the consumer pins refresh. |
 | 57 | other | warehouse-docs's `specs-refresh` schedule failed at "Fail when the PR could not be opened" on every run (`SPECS_REFRESH_TOKEN` unset: `HAS_PAT: false`, `PUSHED: false`), so `build-check`'s develop-drift gate was red on `main` and on every docs pull request. The copies were refreshed by hand for this change ([warehouse-docs#189](https://github.com/IQVO/warehouse-docs/pull/189)). | warehouse-docs | **Open**: set the secret (owner action). Until then every contract change merged in a producer turns the docs gate red until someone reruns the sanctioned refresh. |
 | 58 | other | `catalogueSeed.enabled` is `false` in every environment, so on the cluster the `REPLENISH` path is still created by the operator step (gap 49's fix ships dark). | warehouse-infra | **Open**: after an image carrying `cmd/pathmgmt-seed` is released and deployed, set it to `true` in the `20-apps` values and apply. |
+| 59 | other | order-management emitted no `kafka.publish` producer span at runtime: since ADR 0055 the outbox is the only Kafka path, `OutboxPublisher` only calls `Encode`, and neither the outbox relay nor `RelaySink` touched OpenTelemetry, while ADR 0022 said the span logic was unchanged in observable behaviour. Found while closing row 52: the `observability` page documented two spans that never fired. | order-management | **Fixed** in [order-management#325](https://github.com/IQVO/order-management/pull/325) (merged 2026-11-28, ADR 0057): `RelaySink.Send` emits one `kafka.publish <topic>` producer span per drained message, its parent restored from the W3C trace headers the outbox row already stored; the span-recorder tests were red on unmodified `develop` first. [order-management#326](https://github.com/IQVO/order-management/pull/326) then fixed the seven other stale "kind cluster" statements in that repository and `Publisher.Publish`'s doc comment. Not deployed: `develop` only. |
+| 60 | other | Twenty-seven other repositories' READMEs still say the fleet broker "runs in the kind cluster". kind is banned (every deploy targets k3s); warehouse-infra's README documents the broker as host-reachable at `localhost:9092` through the k3s NodePort service `kafka-controller-0-external`. Scaffold-template wording, found while fixing order-management's copy. | warehouse-docs (fleet sweep) | **Open**: one mechanical pull request per repository replacing the present-tense phrase in README, quickstart and runbook pages; incident records and ADR bodies keep what they said at the time. |
 
 ## Deployed to the kind cluster
 
