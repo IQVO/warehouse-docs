@@ -12,9 +12,9 @@ system (WMS)** keeps the inventory and the transactions, a **warehouse
 execution system (WES)** decides when and where work runs, and a **warehouse
 control system (WCS)** drives the equipment. This section explains those
 categories from industry sources, then qualifies seventeen of the twenty backend
-contexts on this site against them. Two of them, `pick-face-replenishment` and
-`task-interleaving`, are listed but not yet qualified: both are built and
-deployed, but nobody has run the industry tests on them. `returns-processing`,
+contexts on this site against them: `pick-face-replenishment` qualifies as
+**WMS core** and `task-interleaving` as an **advisory hint** that none of the
+tests calls a WES (both run against their `develop` code on 2026-11-28). `returns-processing`,
 `exception-management` and `outbound-shipping` have no row yet.
 
 ## The fleet in the stack
@@ -70,9 +70,10 @@ flowchart TB
 
 `warehouse-ops-agent` is not drawn: it is a decision-support layer
 over all of these tiers (read-only apart from two human-confirmed act slices). `pick-face-replenishment` (`wms`, built and deployed in
-the reference cluster) and `task-interleaving` (`wes`, built and deployed) are
-not drawn either, because their industry category is not yet qualified (see
-[the qualification](/wms-wes/qualification)). Thick arrows are Kafka events (CloudEvents 1.0); the
+the reference cluster, **WMS core**) and `task-interleaving` (`wes`, built and
+deployed, an **advisory hint** the tests do not call a WES) are
+not drawn either; their verdicts are on
+[the qualification](/wms-wes/qualification). Thick arrows are Kafka events (CloudEvents 1.0); the
 order-management to inventory-storage reservation is a REST call. Each arrow
 stands for the event families listed on the tier pages.
 
@@ -100,8 +101,8 @@ stands for the event families listed on the tier pages.
   equipment state.
 - **The fleet's `wes` label is wider than the industry's WES.** Of the eleven
   contexts publishing under `wes`, three are WES software; seven are labor
-  management, systems above the WMS, or the agent; `task-interleaving` is not
-  yet qualified. The label stays, since it
+  management, systems above the WMS, or the agent; `task-interleaving` is an
+  advisory hint that decides nothing. The label stays, since it
   is part of every event `type`; the tier pages give both names.
 - **Four contexts go beyond one building.** Order promising, channel
   integration, capacity planning and network rebalancing are planning and
