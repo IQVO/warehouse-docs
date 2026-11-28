@@ -58,6 +58,6 @@ request on the floor is built on `develop` but not live ([Integration](https://i
 - Event-fed read models with version and stamp guards (levels by `version`, the forward map by `approved_at`) and
   idempotent consumers.
 
-What would move the point: a demand-cover policy (planned in ADR 0001, not built) would raise differentiation and
+What would move the point: a demand-cover policy (built on `develop` in ADR 0015, merged 2026-11-28, not deployed) would raise differentiation and
 complexity; if a vendor WMS replenishment module sat behind an anti-corruption layer the context would drop towards
 Generic.
