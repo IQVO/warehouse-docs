@@ -98,7 +98,9 @@ of forward pick slots and task interleaving have owners, both built and
 deployed in the reference cluster:
 
 - **Replenishment: `pick-face-replenishment` (`wms`).** It detects pick faces
-  under their `MIN_MAX` policy and raises replenishment requests. The stock-ledger end
+  under their `MIN_MAX` policy and raises replenishment requests (a `DEMAND_COVER`
+  policy is built on `develop` since its ADR 0015, merged 2026-11-28, and not
+  deployed). The stock-ledger end
   (`inventory-storage`: the `BinStockLevelChanged` producer and the
   `REPLENISHMENT` relocation) and the task end (`fulfillment-execution`: the
   `REPLENISH` task) of its execution chain are built, and so is the planner
@@ -106,7 +108,8 @@ deployed in the reference cluster:
   the `REPLENISH` path of `process-path-management`'s ADR 0036). The planner's
   consumer runs in the reference cluster (`REPLENISHMENT_MODE=kafka`, group
   `wes-work-planning-replenishment`). The `REPLENISH` path is still seeded by an
-  operator step, and the demand-cover policy is not built.
+  operator step in the cluster: the chart's seed Job (process-path-management
+  ADR 0044, merged 2026-11-28) ships dark until `catalogueSeed.enabled` is on.
 - **Task interleaving: `task-interleaving` (`wes`).** It issues an advisory
   hint after each completed task, and `fulfillment-execution` consumes the
   hint as an advisory tie-break (`TASK_INTERLEAVING_MODE=kafka`, its ADR 0051).
