@@ -23,9 +23,9 @@ server to offer tools, at least one resource and at least one prompt. This page 
 
 | Measure | Declared | Total |
 |---|---|---|
-| MCP tools with an authority level | 90 | 124 |
-| A2A skills with an authority level | 40 | 68 |
-| MCP servers with a resource and a prompt | 27 | 36 |
+| MCP tools with an authority level | 183 | 217 |
+| A2A skills with an authority level | 50 | 78 |
+| MCP servers with a resource and a prompt | 32 | 43 |
 
 ## By context
 
@@ -35,11 +35,14 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | `customer-ordering` | 3 | L1 3 | 1 | 1 | 2 | L1 2 |
 | `customer-payments` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `delivery-promise` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
+| `dock-scheduling` | 18 | L1 8, L2 2, L3 8 | 3 | 1 | 2 | L1 1, L3 1 |
+| `equipment-emulator` | 12 | L1 8, L3 4 | 1 | 1 | no A2A agent | - |
 | `exception-management` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `facility-layout` | 6 | none declared | 1 | 1 | 2 | none declared |
 | `fulfillment-execution` | 5 | none declared | 1 | 1 | 2 | none declared |
 | `inbound-receiving` | 7 | L1 7 | 1 | 1 | 2 | L1 2 |
 | `inventory-storage` | 6 | none declared | 1 | 1 | 2 | none declared |
+| `iqvo-assets-control` | 26 | L1 25, L3 1 | 2 | 1 | 2 | L1 2 |
 | `labor-performance` | 4 | none declared | 1 | 1 | 2 | none declared |
 | `last-mile-delivery` | 3 | none declared | 0 | 0 | 2 | none declared |
 | `linehaul-transportation` | 2 | none declared | 0 | 0 | 2 | none declared |
@@ -50,6 +53,8 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | `offer-availability` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `order-management` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `order-sourcing` | 2 | none declared | 0 | 0 | 2 | none declared |
+| `outbound-shipping` | no pinned registry | unknown | 1 | 1 | 2 | L1 1, L2 1 |
+| `payment-provider-simulator` | 3 | L1 2, L3 1 | 0 | 0 | no A2A agent | - |
 | `pick-face-replenishment` | 5 | L1 5 | 1 | 1 | 2 | L1 2 |
 | `pricing` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `process-path-management` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
@@ -61,12 +66,14 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | `shipping-and-tracking` | 1 | none declared | 0 | 0 | 1 | none declared |
 | `shopping-cart` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `slotting-optimization` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
+| `storefront-bff` | 9 | L1 4, L2 2, L3 3 | 0 | 0 | 2 | L1 1, L3 1 |
 | `task-interleaving` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `vendor-connectivity` | 9 | L1 9 | 1 | 1 | 2 | L1 2 |
 | `warehouse-ops-agent` | no pinned registry | unknown | 0 | 0 | no A2A agent | - |
 | `warehouse-planning` | no pinned registry | unknown | 0 | 0 | 2 | none declared |
 | `wes-work-planning` | 3 | none declared | 1 | 1 | 2 | none declared |
 | `workforce-management` | 3 | L1 1, L2 1, L3 1 | 2 | 1 | 2 | L1 1, L3 1 |
+| `yard-management` | 25 | L1 11, L2 3, L3 11 | 2 | 1 | 2 | L1 1, L3 1 |
 
 ## Tools that change state
 
@@ -74,11 +81,39 @@ Write tools are L3 unless the owning context's ADR grants L4.
 
 | Context | Tool | Level |
 |---|---|---|
+| `dock-scheduling` | `apply_reschedule_plan` | L3 |
+| `dock-scheduling` | `book_appointment` | L3 |
+| `dock-scheduling` | `cancel_appointment` | L3 |
+| `dock-scheduling` | `register_carrier` | L3 |
+| `dock-scheduling` | `reinstate_carrier` | L3 |
+| `dock-scheduling` | `report_eta` | L3 |
+| `dock-scheduling` | `reschedule_appointment` | L3 |
+| `dock-scheduling` | `suspend_carrier` | L3 |
+| `equipment-emulator` | `clear_fault` | L3 |
+| `equipment-emulator` | `inject_fault` | L3 |
+| `equipment-emulator` | `reset_world` | L3 |
+| `equipment-emulator` | `run_scenario` | L3 |
 | `fulfillment-execution` | `complete_task` | not declared |
 | `inventory-storage` | `revoke_reservation` | not declared |
+| `iqvo-assets-control` | `request_snapshot_refresh` | L3 |
+| `payment-provider-simulator` | `mint_test_token` | L3 |
 | `product-master` | `declare_pack_level` | L3 |
 | `product-master` | `retire_pack_level` | L3 |
+| `storefront-bff` | `create_cart` | L3 |
+| `storefront-bff` | `prepare_checkout` | L3 |
+| `storefront-bff` | `update_cart` | L3 |
 | `wes-work-planning` | `get_backlog_telemetry` | not declared |
 | `wes-work-planning` | `get_rebalance_recommendation` | not declared |
 | `wes-work-planning` | `release_next_work` | not declared |
 | `workforce-management` | `assign_labor` | L3 |
+| `yard-management` | `cancel_move` | L3 |
+| `yard-management` | `complete_inspection` | L3 |
+| `yard-management` | `open_inspection` | L3 |
+| `yard-management` | `open_yard_check` | L3 |
+| `yard-management` | `place_hold` | L3 |
+| `yard-management` | `record_inspection_item` | L3 |
+| `yard-management` | `record_seal` | L3 |
+| `yard-management` | `release_hold` | L3 |
+| `yard-management` | `release_securing` | L3 |
+| `yard-management` | `request_move` | L3 |
+| `yard-management` | `secure_trailer` | L3 |

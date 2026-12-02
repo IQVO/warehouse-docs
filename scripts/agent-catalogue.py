@@ -39,8 +39,9 @@ GOLDENS = (f"{MCP_DIR}/testdata/tool_registry.golden.json", f"{MCP_DIR}/testdata
 META_KEY = "com.warehouse/authority"
 LEVELS = ("L1", "L2", "L3", "L4")
 BRANCHES = ("origin/develop", "origin/main")
-# MCP-only agents (no A2A card) that still belong in the catalogue.
-EXTRA_CONTEXTS = ("warehouse-ops-agent",)
+# MCP-only servers (no A2A card) that still belong in the catalogue: the orchestrating agent, and the two
+# test-support simulators whose MCP surface is deliberate (payment-provider-simulator ADR 0007, equipment-emulator ADR 0008).
+EXTRA_CONTEXTS = ("warehouse-ops-agent", "payment-provider-simulator", "equipment-emulator")
 
 
 def git(repo: Path, *args: str) -> str | None:
