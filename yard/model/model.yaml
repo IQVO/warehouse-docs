@@ -253,19 +253,19 @@ contexts:
     publishes:
       - event: DockAppointmentBooked
         entity: dockappointment
-        data: [appointment_id, site_id, direction, door_code, carrier, carrier_scac, window_start, window_end, asn_numbers, cpt_id, shipment_refs, expected_seal_number, arrival_tolerance_minutes, provenance, version, x12_status, cbv_biz_step, read_point_gln]
+        data: [appointment_id, site_id, direction, door_code, carrier, carrier_scac, window_start, window_end, asn_numbers, cpt_id, shipment_refs, expected_seal_number, arrival_tolerance_minutes, provenance, version, x12_status, cbv_biz_step, read_point_gln, initiated_by]
         consumers: [yard-management, warehouse-planning, inbound-receiving, outbound-shipping]
       - event: DockAppointmentRescheduled
         entity: dockappointment
-        data: [appointment_id, site_id, door_code, previous_door_code, window_start, window_end, previous_window_start, previous_window_end, arrival_tolerance_minutes, version, x12_status, cbv_biz_step, read_point_gln]
+        data: [appointment_id, site_id, door_code, previous_door_code, window_start, window_end, previous_window_start, previous_window_end, arrival_tolerance_minutes, version, x12_status, cbv_biz_step, read_point_gln, initiated_by]
         consumers: [yard-management, warehouse-planning, inbound-receiving]
       - event: DockAppointmentCancelled
         entity: dockappointment
-        data: [appointment_id, site_id, door_code, reason, version, x12_status, cbv_biz_step, read_point_gln]
+        data: [appointment_id, site_id, door_code, reason, version, x12_status, cbv_biz_step, read_point_gln, initiated_by]
         consumers: [yard-management, warehouse-planning, inbound-receiving]
       - event: DockAppointmentNoShow
         entity: dockappointment
-        data: [appointment_id, site_id, door_code, direction, carrier_scac, window_end, version, x12_status, cbv_biz_step, read_point_gln]
+        data: [appointment_id, site_id, door_code, direction, carrier_scac, window_end, version, x12_status, cbv_biz_step, read_point_gln, initiated_by]
         consumers: [yard-management, warehouse-planning, exception-management]
       - event: DockAppointmentCheckedIn
         entity: dockappointment
@@ -281,7 +281,7 @@ contexts:
         consumers: [analytics only]
       - event: DockAppointmentAtRisk
         entity: dockappointment
-        data: [appointment_id, site_id, door_code, eta_at, window_start, window_end, cause, x12_status, cbv_biz_step, read_point_gln]
+        data: [appointment_id, site_id, door_code, eta_at, window_start, window_end, cause, x12_status, cbv_biz_step, read_point_gln, initiated_by]
         consumers: [analytics only]
       - event: DoorClosureScheduled
         entity: dockcalendar

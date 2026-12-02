@@ -399,6 +399,7 @@
               ]
             },
             {
+              "x-no-consumer-reason": "facts of the external-network channel, no consumer by decision (K19)",
               "name": "NetworkOrderAcknowledged",
               "title": "Network order acknowledged (v2)",
               "summary": "The order settled ACKNOWLEDGED: the network's transaction status confirmed the submission.",
