@@ -65,7 +65,7 @@ jobs:
       # (every tool and skill declares a level) is the rollout gate and is NOT run here yet.
       - run: python3 scripts/test_agent_catalogue.py
       - run: python3 scripts/agent-catalogue.py --check-page
-      - run: pip install pyyaml
+      - run: python3 -m pip install --require-hashes -r .github/requirements/pyyaml.txt
       # Gate against develop: spec copies byte-equal to each repo's develop, every REST route a page cites
       # exists in the owning context's develop OpenAPI, no retired REST-guideline shapes. Reads the repos'
       # public develop through the GitHub API (no cache); exit 2 = a producer was unreadable (fails closed).
