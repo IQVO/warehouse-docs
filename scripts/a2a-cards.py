@@ -2,13 +2,16 @@
 """Fleet A2A card index: generate, and check for drift.
 
 The fleet's A2A agents (one per bounded context) each serve an Agent Card at
-/api/a2a/<context>/.well-known/agent-card.json behind Kong. This tool keeps
+/api/a2a/<context>/.well-known/agent-card.json through the Agent Router (Envoy Gateway; warehouse-infra ADR 0014). This tool keeps
 docs/architecture/a2a-agents.json (the registry) and the page generated from
 it (docs/architecture/a2a-agents.md) in step with those live cards.
 
   a2a-cards.py --write BASE      fetch every registered agent's live card from
                                  BASE (e.g. http://localhost:8000), rewrite the
                                  registry JSON and the page
+  a2a-cards.py --add-built DIR   OFFLINE: register the BUILT agents (merged on develop, not applied to the
+                                 cluster) from DIR/<context>.json, each rendered by the context's own Card();
+                                 marks them "deployed": false. Re-run --write after the apply to flip them
   a2a-cards.py --check-page      OFFLINE: the committed page must equal the page
                                  rendered from the committed registry (docs CI)
   a2a-cards.py --check-live BASE LIVE: every live card must equal its registry
@@ -49,7 +52,13 @@ TIERS = {
     "E-commerce": ["checkout", "customer-ordering", "customer-payments", "shopping-cart",
                    "product-content", "product-discovery"],
     "Cross-cutting": ["exception-management"],
+    "Yard, dock and outbound": ["yard-management", "dock-scheduling", "outbound-shipping"],
+    "Storefront": ["storefront-bff"],
+    "Platform governance": ["iqvo-assets-control"],
 }
+# Agents merged on a context's develop but not applied to the cluster yet: their card is rendered from the
+# repository (--add-built), the registry marks them "deployed": false, and the live checks skip them.
+BUILT = ("yard-management", "dock-scheduling", "outbound-shipping", "storefront-bff", "iqvo-assets-control")
 ALL_AGENTS = [a for agents in TIERS.values() for a in agents]
 
 
@@ -105,7 +114,7 @@ def render(reg: dict) -> str:
         "---",
         "title: A2A agents",
         "sidebar_label: A2A agents",
-        'description: "Fleet index of the Agent2Agent (A2A) agents: one per bounded context, with their skills, read or write, and gateway routes. Generated from the live Agent Cards."',
+        'description: "Fleet index of the Agent2Agent (A2A) agents: one per bounded context, with their skills, read or write, and gateway routes. Generated from the live Agent Cards, plus the cards of agents built on develop and not yet applied."',
         "---",
         "",
         "# A2A agents",
@@ -128,15 +137,21 @@ def render(reg: dict) -> str:
         "already offers that write; endpoints are unauthenticated like REST and MCP; problems",
         "are answered in-band as RFC 7807 problems with the REST adapter's status classification.",
         "",
-        "Cards are served at `/api/a2a/<context>/.well-known/agent-card.json` through the Kong",
-        "gateway; the JSON-RPC endpoint is the same prefix (`POST /api/a2a/<context>/`, header",
+        "Cards are served at `/api/a2a/<context>/.well-known/agent-card.json` through the Agent",
+        "Router (Envoy Gateway, warehouse-infra ADR 0014; REST stays on Kong); the JSON-RPC endpoint",
+        "is the same prefix (`POST /api/a2a/<context>/`, header",
         "`A2A-Version: 1.0`). A request is a data part",
         '`{"skill": "<id>", "arguments": {...}}`.',
         "",
     ]
-    exposed = sum(1 for a in agents.values() if a)
-    writes = sum(1 for a in agents.values() if a for s in a["skills"] if s["kind"] == "write")
-    out += [f"**{exposed} agents exposed, {writes} write skills.**", ""]
+    live = [a for a in agents.values() if a and a.get("deployed", True)]
+    built = [a for a in agents.values() if a and not a.get("deployed", True)]
+    writes = sum(1 for a in live for s in a["skills"] if s["kind"] == "write")
+    out += [f"**{len(live)} agents exposed, {writes} write skills.**", ""]
+    if built:
+        bw = sum(1 for a in built for s in a["skills"] if s["kind"] == "write")
+        out += [f"A further {len(built)} agents ({bw} write skills) are built on their context's `develop` and not",
+                "applied to the cluster yet; their cards below are rendered from the repository, not from a live pod.", ""]
     for tier, names in TIERS.items():
         out += [f"## {tier}", "", "| Agent | Skills | Route |", "|---|---|---|"]
         for n in names:
@@ -145,7 +160,8 @@ def render(reg: dict) -> str:
                 out.append(f"| `{n}` | _not exposed yet_ | - |")
                 continue
             sk = ", ".join(f"`{s['id']}` ({s['kind']})" for s in a["skills"])
-            out.append(f"| `{n}` | {sk} | `/api/a2a/{n}` |")
+            route = f"`/api/a2a/{n}`" if a.get("deployed", True) else f"`/api/a2a/{n}` (built on develop, not deployed)"
+            out.append(f"| `{n}` | {sk} | {route} |")
         out.append("")
     out += ["## Skills", ""]
     for tier, names in TIERS.items():
@@ -162,15 +178,35 @@ def render(reg: dict) -> str:
 
 def cmd_write(base: str) -> int:
     reg = {"agents": {}}
+    old = load_registry()["agents"]
     missing = []
     for n in ALL_AGENTS:
         card = fetch_card(base, n)
         reg["agents"][n] = entry(card) if card else None
+        if not card and n in BUILT and old.get(n):
+            reg["agents"][n] = old[n]       # built, not deployed: keep the repository-rendered card
+            continue
         if not card:
             missing.append(n)
     REGISTRY.write_text(json.dumps(reg, indent=2, sort_keys=False) + "\n")
     PAGE.write_text(render(reg))
     print(f"wrote {REGISTRY.name} and {PAGE.name}: {len(ALL_AGENTS) - len(missing)} exposed, {len(missing)} not reachable {missing}")
+    return 0
+
+
+def cmd_add_built(directory: str) -> int:
+    reg = load_registry()
+    for n in BUILT:
+        f = pathlib.Path(directory) / f"{n}.json"
+        card = json.loads(f.read_text())
+        if card["name"] != n or card.get("securitySchemes"):
+            print(f"{n}: card names {card['name']!r} or declares security schemes", file=sys.stderr)
+            return 1
+        reg["agents"][n] = {**entry(card), "deployed": False}
+    reg["agents"] = {n: reg["agents"].get(n) for n in ALL_AGENTS}
+    REGISTRY.write_text(json.dumps(reg, indent=2, sort_keys=False) + "\n")
+    PAGE.write_text(render(reg))
+    print(f"registered {len(BUILT)} built agents (deployed: false)")
     return 0
 
 
@@ -218,7 +254,7 @@ def cmd_probe(base: str) -> int:
     reg = load_registry()["agents"]
     bad = []
     for n, want in reg.items():
-        if not want:
+        if not want or not want.get("deployed", True):
             continue
         card = fetch_card(base, n)
         if not card:
@@ -251,6 +287,10 @@ def cmd_check_live(base: str) -> int:
         card = fetch_card(base, n)
         have = entry(card) if card else None
         want = reg.get(n)
+        if want and not want.get("deployed", True):
+            if have:
+                drift.append(f"{n}: live card exists but the registry marks it built, not deployed; run --write")
+            continue
         if have == want:
             continue
         if want is None:
@@ -271,6 +311,8 @@ def cmd_check_live(base: str) -> int:
 def main(argv: list[str]) -> int:
     if len(argv) >= 3 and argv[1] == "--write":
         return cmd_write(argv[2])
+    if len(argv) >= 3 and argv[1] == "--add-built":
+        return cmd_add_built(argv[2])
     if len(argv) == 2 and argv[1] == "--check-page":
         return cmd_check_page()
     if len(argv) >= 3 and argv[1] == "--check-live":

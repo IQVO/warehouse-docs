@@ -1,7 +1,7 @@
 ---
 title: A2A agents
 sidebar_label: A2A agents
-description: "Fleet index of the Agent2Agent (A2A) agents: one per bounded context, with their skills, read or write, and gateway routes. Generated from the live Agent Cards."
+description: "Fleet index of the Agent2Agent (A2A) agents: one per bounded context, with their skills, read or write, and gateway routes. Generated from the live Agent Cards, plus the cards of agents built on develop and not yet applied."
 ---
 
 # A2A agents
@@ -24,12 +24,16 @@ goal-shaped skills per agent; a write skill exists only where the context's MCP 
 already offers that write; endpoints are unauthenticated like REST and MCP; problems
 are answered in-band as RFC 7807 problems with the REST adapter's status classification.
 
-Cards are served at `/api/a2a/<context>/.well-known/agent-card.json` through the Kong
-gateway; the JSON-RPC endpoint is the same prefix (`POST /api/a2a/<context>/`, header
+Cards are served at `/api/a2a/<context>/.well-known/agent-card.json` through the Agent
+Router (Envoy Gateway, warehouse-infra ADR 0014; REST stays on Kong); the JSON-RPC endpoint
+is the same prefix (`POST /api/a2a/<context>/`, header
 `A2A-Version: 1.0`). A request is a data part
 `{"skill": "<id>", "arguments": {...}}`.
 
 **35 agents exposed, 6 write skills.**
+
+A further 5 agents (3 write skills) are built on their context's `develop` and not
+applied to the cluster yet; their cards below are rendered from the repository, not from a live pod.
 
 ## WMS
 
@@ -90,6 +94,26 @@ gateway; the JSON-RPC endpoint is the same prefix (`POST /api/a2a/<context>/`, h
 | Agent | Skills | Route |
 |---|---|---|
 | `exception-management` | `sla_status` (read), `find_exceptions` (read) | `/api/a2a/exception-management` |
+
+## Yard, dock and outbound
+
+| Agent | Skills | Route |
+|---|---|---|
+| `yard-management` | `yard_status` (read), `request_yard_move` (write) | `/api/a2a/yard-management` (built on develop, not deployed) |
+| `dock-scheduling` | `appointment_options` (read), `book_or_reschedule_appointment` (write) | `/api/a2a/dock-scheduling` (built on develop, not deployed) |
+| `outbound-shipping` | `shipment_status` (read), `cutoff_risk` (read) | `/api/a2a/outbound-shipping` (built on develop, not deployed) |
+
+## Storefront
+
+| Agent | Skills | Route |
+|---|---|---|
+| `storefront-bff` | `find_products_with_delivery` (read), `prepare_checkout` (write) | `/api/a2a/storefront-bff` (built on develop, not deployed) |
+
+## Platform governance
+
+| Agent | Skills | Route |
+|---|---|---|
+| `iqvo-assets-control` | `find_capability` (read), `assess_change_impact` (read) | `/api/a2a/iqvo-assets-control` (built on develop, not deployed) |
 
 ## Skills
 
@@ -335,3 +359,38 @@ Exception Management agent for the warehouse (read-only): answers how the open e
 
 - **`sla_status`** (read): How the open caseload sits against its SLA clocks at generatedAt: openCases, breached (open cases past their SLA due time), escalated (cases the SLA sweeper flagged) and the open counts bySeverity and byQueue.
 - **`find_exceptions`** (read): Reads exception cases, newest opened first.
+
+### yard-management
+
+Yard Management agent for the Warehouse Execution System: answers where a trailer is, what is on a site's yard and which exceptions need attention first (holds, overdue moves, expired hostler leases), ranked by rule, and requests the move of a trailer to a free spot or door, exactly as the REST and MCP request-move operation does.
+
+- **`yard_status`** (read): Read (L1): where a trailer is, what is on a site and what needs attention first.
+- **`request_yard_move`** (write): Write (L3): asks for a trailer to be moved to a free spot or door of its site, exactly as the REST and MCP request-move operation does.
+
+### dock-scheduling
+
+Dock Scheduling agent for the warehouse yard domain: it owns the door calendar of every site.
+
+- **`appointment_options`** (read): Read (L1): everything needed to book a dock visit in one call.
+- **`book_or_reschedule_appointment`** (write): Write (L3): books a carrier visit on a dock door (operation=book) or moves a BOOKED appointment to another window and/or door (operation=reschedule), through the same use cases, transactional outbox and idempotency guard as the MCP tools book_appointment and reschedule_appointment.
+
+### outbound-shipping
+
+Outbound Shipping agent of the warehouse (read-only): it answers whether a load shipped, when, on which trailer and under which bill of lading (optionally with the load's pre-departure consistency audit or its closure checklist), and which open loads are at risk of missing their cutoff.
+
+- **`shipment_status`** (read): Answer whether one outbound load shipped, when, on which trailer and under which bill of lading.
+- **`cutoff_risk`** (read): List the open outbound loads whose cutoff falls within the horizon, ordered by cutoff, with the minutes left and the staged, loaded and missed package counts of the projector-fed board (so a load whose staged and loaded counts lag its package count is the one at risk).
+
+### storefront-bff
+
+Storefront agent of the retail network: one entry point for an outside shopping agent.
+
+- **`find_products_with_delivery`** (read): Search the catalog for a text and answer the matching products, each with its effective price in minor units, whether it is in stock and purchasable, and an advisory delivery estimate of one unit for the destination (options per tier with their window; an estimate is not an offer and promises nothing).
+- **`prepare_checkout`** (write): Prepare an existing cart for checkout (the same use case as the MCP tool prepare_checkout): refresh the delivery quote when the cart has none or one expired, then answer a status, the messages behind it and a continueUrl to give to the shopper.
+
+### iqvo-assets-control
+
+Agent registry and design-time architecture registry of the IQVO fleet, read-only: answers which agent or tool can do something and at what authority level (L1 read, L2 recommend, L3 write on human approval) behind which declared address, and what a change to a system, service, message or channel would affect, from the latest completed import of the release bundles.
+
+- **`find_capability`** (read): Read: the MCP tools and A2A skills of the fleet's release bundles that match q (words or a sentence, matched against names, descriptions, tags and the owning context), best first and always in the same order for the same question, each with its kind, the authority level it declares (L1, L2, L3, L4 or unknown), the owning system, the release and the endpoint its card declares.
+- **`assess_change_impact`** (read): Read: the systems that depend on target (&lt;type>:&lt;id> of a system, service, event, command, query or channel, e.g.

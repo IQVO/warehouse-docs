@@ -160,6 +160,217 @@
         ]
       }
     },
+    "dock-scheduling": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "apply_reschedule_plan",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "book_appointment",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "cancel_appointment",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "get_appointment",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_carrier",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_dock_briefing",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_dock_calendar",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_door_availability",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_appointments",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_at_risk_appointments",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_carriers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "propose_late_arrival_actions",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "propose_reschedule_plan",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "register_carrier",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "reinstate_carrier",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "report_eta",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "reschedule_appointment",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "suspend_carrier",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          }
+        ],
+        "resources": 3,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "appointment_options",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "book_or_reschedule_appointment",
+            "kind": "write",
+            "authority": "L3"
+          }
+        ]
+      }
+    },
+    "equipment-emulator": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "clear_fault",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "explain_robot",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_asrs",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_clock",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_robot",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_scenario_result",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "inject_fault",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "list_faults",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_robots",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_scenarios",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "reset_world",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "run_scenario",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          }
+        ],
+        "resources": 1,
+        "prompts": 1
+      },
+      "a2a": null
+    },
     "exception-management": {
       "mcp": {
         "tools": [
@@ -434,6 +645,184 @@
             "id": "revoke_reservation",
             "kind": "write",
             "authority": null
+          }
+        ]
+      }
+    },
+    "iqvo-assets-control": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "diff_snapshots",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "find_capability",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "find_consumers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "find_producers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_container",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_context_map",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_flow",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_graph_summary",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_impact",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_message",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_resource",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_resources",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_service",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_specification",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_system",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_agent_surfaces",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_channels",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_containers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_domains",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_findings",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_related",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_resources",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_specifications",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_systems",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "request_snapshot_refresh",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "search",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
+        "resources": 2,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "find_capability",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "assess_change_impact",
+            "kind": "read",
+            "authority": "L1"
           }
         ]
       }
@@ -805,6 +1194,54 @@
           }
         ]
       }
+    },
+    "outbound-shipping": {
+      "mcp": {
+        "tools": null,
+        "resources": 1,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "shipment_status",
+            "kind": "read",
+            "authority": "L2"
+          },
+          {
+            "id": "cutoff_risk",
+            "kind": "read",
+            "authority": "L1"
+          }
+        ]
+      }
+    },
+    "payment-provider-simulator": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "explain_payment",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_scenarios",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "mint_test_token",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          }
+        ],
+        "resources": 0,
+        "prompts": 0
+      },
+      "a2a": null
     },
     "pick-face-replenishment": {
       "mcp": {
@@ -1277,6 +1714,82 @@
         ]
       }
     },
+    "storefront-bff": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "create_cart",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "get_cart",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_order_status",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_product",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "prepare_checkout",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "rank_delivery_options",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "search_catalog",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "suggest_reorder",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "update_cart",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          }
+        ],
+        "resources": 0,
+        "prompts": 0
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "find_products_with_delivery",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "prepare_checkout",
+            "kind": "write",
+            "authority": "L3"
+          }
+        ]
+      }
+    },
     "task-interleaving": {
       "mcp": {
         "tools": [
@@ -1502,6 +2015,178 @@
           },
           {
             "id": "assign_labor",
+            "kind": "write",
+            "authority": "L3"
+          }
+        ]
+      }
+    },
+    "yard-management": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "cancel_move",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "check_time_on_site",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "complete_inspection",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "get_inspection",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_trailer",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_visit",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_yard_board",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_yard_dwell_report",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_yard_policy",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_gate_record_gaps",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "list_moves",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_trailer_inspections",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_trailers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_visits",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "open_inspection",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "open_yard_check",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "place_hold",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "propose_pickup_plan",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "recommend_next_door",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "record_inspection_item",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "record_seal",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "release_hold",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "release_securing",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "request_move",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
+            "name": "secure_trailer",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          }
+        ],
+        "resources": 2,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "yard_status",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "request_yard_move",
             "kind": "write",
             "authority": "L3"
           }
