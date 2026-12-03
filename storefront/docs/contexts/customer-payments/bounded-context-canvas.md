@@ -7,8 +7,8 @@ description: The ddd-crew Bounded Context Canvas v5 for Customer Payments, with 
 
 # Bounded Context Canvas
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `530c7cb`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `054b3de`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
 :::
 
 Following the ddd-crew [Bounded Context Canvas v5](https://github.com/ddd-crew/bounded-context-canvas).
@@ -45,6 +45,7 @@ flowchart LR
         in1(["storefront ops<br/>(human)"]):::actor
         in2["order-sourcing<br/>(network)"]:::net
         in3["shipping-and-tracking<br/>(network)"]:::net
+        in4(["AI clients<br/>(MCP tools, A2A agent)"]):::actor
     end
     subgraph BC["customer-payments - Generic subdomain - storefront tier"]
         direction TB
@@ -64,6 +65,8 @@ flowchart LR
     linkStyle 4 stroke:#e8590c,stroke-width:2.5px
     linkStyle 5 stroke:#e8590c,stroke-width:2.5px
     linkStyle 6 stroke:#e8590c,stroke-width:2.5px
+    in4 -.->|"qry - MCP / A2A<br/>get_payment_authorization,<br/>list_payment_authorizations,<br/>get_refund, list_refunds;<br/>get_payment_status,<br/>get_refund_status"| BC
+    linkStyle 7 stroke:#2f9e44,stroke-width:1.5px
     class BC bc
 ```
 
@@ -97,6 +100,9 @@ The diagrams omit assumptions, verification metrics, open questions and the
 ubiquitous language (sections below) and the relationship pattern per
 message (see the tables). The synchronous replies to checkout and storefront
 ops, and the provider's answers, are the only synchronous traffic.
+The `AI clients` collaborator is **as built** (`cmd/mcp` and `cmd/a2a`, service
+ADRs 0007 and 0005): the model has no agent row, and the agent surface is the
+four reads only.
 
 ## Name
 
@@ -148,6 +154,7 @@ To move money with the shipment facts. The context:
 | Storefront ops (human) | `RequestRefund` | Command | REST `POST /refunds` | UI |
 | Storefront ops (human) | `ListAuthorizations` | Query | REST `GET /payment-authorizations?orderId=\|checkoutSessionId=` | UI |
 | Storefront ops (human) | `ListRefunds` | Query | REST `GET /refunds?orderId=` | UI |
+| AI clients (agents; **as built**, not in the model) | `GetAuthorization`, `ListAuthorizations`, `GetRefund`, `ListRefunds` | Query, the A2A delegation entries | MCP tools `get_payment_authorization`, `list_payment_authorizations`, `get_refund`, `list_refunds` at `/api/mcp/customer-payments` (switched off in warehouse-infra); A2A skills `get_payment_status`, `get_refund_status` at `/api/a2a/customer-payments` through the Agent Router (deployed) | Open Host Service, read-only, L1 inform |
 | `checkout` | `CheckoutCompleted` | Event | Kafka `retailnetwork.checkout.events`, `com.retailnetwork.storefront.checkout.checkoutsession.CheckoutCompleted` | Customer/Supplier (we are the Customer) |
 | `order-sourcing` (network) | `FulfillmentShipped` | Event | Kafka `retailnetwork.order-sourcing.events`, `com.retailnetwork.commerce.order-sourcing.assignment.FulfillmentShipped` | Conformist |
 | `order-sourcing` (network) | `FulfillmentCancelled` | Event | Kafka `retailnetwork.order-sourcing.events`, `com.retailnetwork.commerce.order-sourcing.assignment.FulfillmentCancelled` | Conformist |
@@ -159,7 +166,11 @@ queries above, with two exceptions that are by design. `CaptureAllocation`,
 `ReleaseAllocation`, `ExpireAuthorization`, `ReauthorizePayment`, `BindOrder`
 and `RecordRefundOutcome` have no route: they arrive through events, policies
 and provider answers, never as REST writes. `RequestRefund` is both the ops
-route and the command the two refund policies issue.
+route and the command the two refund policies issue. **As built**, the four MCP
+tools and the two A2A skills are the same four reads (`GetAuthorization`,
+`ListAuthorizations`, `GetRefund`, `ListRefunds`), served by two read-only
+binaries (`cmd/mcp`, `cmd/a2a`); no agent surface authorizes, voids, captures,
+releases or refunds.
 
 ## Outbound Communication
 

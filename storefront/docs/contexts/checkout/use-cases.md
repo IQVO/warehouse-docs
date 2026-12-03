@@ -7,8 +7,8 @@ description: Every Checkout command use case with its actor or trigger, inbound 
 
 # Use Cases
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `ab4f0e9`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `51e0379`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
 :::
 
 One section per command of
@@ -27,7 +27,13 @@ steps of the use case that drives them, and also once each below.
 
 Reads are not use cases here: `GET /checkout-sessions/{sessionId}`
 (`GetSession`) reads the repository directly. While a session is `PLACING`
-after an in-doubt placement it is the endpoint the BFF polls.
+after an in-doubt placement it is the endpoint the BFF polls. **As built**
+(`51e0379`), `GetSession` is a use case in `internal/application/usecases`
+that three inbound adapters share: the REST route, the MCP tool
+`get_checkout_session` (`cmd/mcp`, L1 inform) and the A2A skill
+`checkout_session_status` (`cmd/a2a`, L1 inform). No other use case has an
+agent surface: `OpenSession` and `ConfirmSession` are REST only, so an agent
+can ask where a session stands and can never open, confirm or expire one.
 
 ## Triggers at a glance
 

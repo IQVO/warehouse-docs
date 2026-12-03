@@ -16,12 +16,14 @@ Following the ddd-crew [Bounded Context Canvas](https://github.com/ddd-crew/boun
 ```mermaid
 flowchart TB
     SF["shopper / storefront"]
+    AG["agent client<br/>MCP or A2A"]
     CO["customer-ordering"]
     NT["node-topology"]
     OS["order-sourcing"]
     CR["customer-returns"]
     OA["offer-availability"]
     SF -->|"REST authorize, label,<br/>cancel, read"| CR
+    AG -.->|"MCP read tools,<br/>A2A read skill"| CR
     CO -->|"evt OrderGroupView"| CR
     NT -->|"evt ReturnsNetworkView<br/>nodes and prefixes"| CR
     OS -->|"evt ReturnsNetworkView<br/>origins"| CR
@@ -29,7 +31,9 @@ flowchart TB
 ```
 
 Derived from: model.yaml → contexts[customer-returns].inbound, .publishes,
-.consumes; contexts[offer-availability].consumes.
+.consumes; contexts[offer-availability].consumes. The agent client is not in
+the model: that edge is the service's MCP and A2A adapters (service ADRs 0006,
+0009 and 0011), read on `develop` `5f2d5e6` on 2026-12-02.
 
 Omitted from the diagram only (not redrawn): `shipping-and-tracking` and
 `vendor-connectivity`. Their side of the reverse-label call and of the vendor
@@ -67,13 +71,18 @@ Service), Specification (the disposition decision).
 | --- | --- | --- | --- | --- |
 | shopper / storefront | command | `AuthorizeReturn`, `IssueLabel`, `CancelReturn` | REST `POST /return-authorizations`, `POST /return-authorizations/{authorizationId}/labels`, `POST /return-authorizations/{authorizationId}/cancellations` | OHS |
 | shopper / storefront | query | `ListReturnAuthorizations`, `GetReturnAuthorization` | REST `GET /return-authorizations?orderId=`, `GET /return-authorizations/{authorizationId}` | OHS |
+| an agent client (MCP) | query | `GetReturnAuthorization`, `ListReturnAuthorizations` | MCP tools `get_return_authorization`, `list_return_authorizations` (Streamable HTTP, Agent Router `/api/mcp/customer-returns`, both L1) | OHS |
+| a delegating agent (A2A) | query | `GetReturnAuthorization` | A2A skill `get_return_authorization` (JSON-RPC 2.0, Agent Router `/api/a2a/customer-returns`, tag `authority:L1`) | OHS |
 | `customer-ordering` | event | `CustomerOrderPlaced`, `ShopperNoticeDecided` | Kafka `retailnetwork.customer-ordering.events` | Conformist |
 | `node-topology` | event | `NodeRegistered`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `ServiceAreaAssigned` | Kafka `retailnetwork.node-topology.events` | Conformist |
 | `order-sourcing` | event | `FulfillmentReleasedToNode`, `FulfillmentLocked` | Kafka `retailnetwork.order-sourcing.events` | Conformist |
 | `vendor-connectivity` | event | `VendorReturnOutcomeSubmitted` | Kafka `retailnetwork.vendor-connectivity.events` | Customer/Supplier |
 
-All write routes take an `Idempotency-Key`. No authentication, as in every
-other context (`conventions.no_auth`).
+All write routes take an `Idempotency-Key`. No authentication on REST, MCP or
+A2A, as in every other context (`conventions.no_auth`): the in-cluster boundary
+is the access control. The MCP tools and the A2A skill call the same two read
+use cases as the REST `GET`s, and no tool or skill writes (service ADRs 0006
+and 0009).
 
 The consumer of the vendor's graded outcome (`VendorReturnOutcomeSubmitted`)
 completes the first fitting open authorization; `vendor-connectivity`

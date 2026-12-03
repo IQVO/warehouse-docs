@@ -7,8 +7,8 @@ description: "One section per Dock Scheduling command use case, with its trigger
 
 # Use Cases
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.3, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.3 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.3 commit `a1a029c` in warehouse-infra since 2026-11-16, checked 2026-12-02): dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. The MCP server (18 tools on `develop` `096db0a`, 14 in v0.1.3) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 One section per command in `contexts[dock-scheduling].aggregates[*].commands`
@@ -318,3 +318,30 @@ the separate `reports` binary from the analytics database.
 - **Errors:** `ErrNotFound`, `ErrConcurrentUpdate`.
 - **Events emitted:** `DoorClosureLifted` (consumed by `yard-management`).
 - **Idempotency:** `Idempotency-Key`; a replay returns the first response.
+
+## Agent surfaces: which use cases the MCP tools and the A2A skills call
+
+As built on `develop` `096db0a` (read 2026-12-02; `internal/adapters/inbound/mcp/tools*.go`
+and `internal/adapters/inbound/a2a/server.go`, service ADRs 0007, 0012, 0015 and 0016).
+REST and the two agent adapters call the **same** use cases. The MCP server has 18
+tools (8 L1, 2 L2, 8 L3; 14 in v0.1.3) and the A2A agent two skills; nothing on either
+surface records an arrival, a door release, a calendar change or the sweep. An L2 tool
+returns a proposal and changes nothing; an L3 tool or skill is a write: the human
+approval is held by the caller, every write takes an `idempotencyKey`, and the facts an
+agent write raises carry `initiated_by` (`via` `mcp` or `a2a`, `proposal_id`,
+`approved_by`, `agent_id`; service ADR 0016). The use cases the model has no command for
+are marked; they are described in the service's ADRs named here.
+
+| Surface | Tool or skill | Level | Use case called | REST twin |
+| --- | --- | --- | --- | --- |
+| MCP | `book_appointment` | L3 | `BookAppointment` | `POST /appointments` |
+| MCP | `reschedule_appointment` | L3 | `RescheduleAppointment` | `POST /appointments/{appointmentId}/reschedules` |
+| MCP | `cancel_appointment` | L3 | `CancelAppointment` | `POST /appointments/{appointmentId}/cancellations` |
+| MCP | `report_eta` | L3 | `ReportEta` | `POST /appointments/{appointmentId}/eta-reports` |
+| MCP | `propose_reschedule_plan` | L2 | `ProposeReschedulePlan` (no model command, ADR 0016): one stored plan for the `BOOKED` appointments of a door and window, a `RESCHEDULE` or `UNPLACED` row per appointment, valid one hour | none |
+| MCP | `propose_late_arrival_actions` | L2 | `ProposeLateArrivalActions` (no model command, ADR 0016): one stored plan under the site's opt-in late-arrival policy, a `RESCHEDULE` or `MARK_NO_SHOW` row per late appointment | none |
+| MCP | `apply_reschedule_plan` | L3 | `ApplyReschedulePlan` (no model command, ADR 0016): `RescheduleAppointment` per `RESCHEDULE` row and `MarkNoShow` per `MARK_NO_SHOW` row, once per plan after a person approved it | none |
+| MCP | `register_carrier`, `suspend_carrier`, `reinstate_carrier` | L3 | `RegisterCarrier`, `SuspendCarrier`, `ReinstateCarrier` (no model command, ADR 0012) | `PUT /carriers/{scac}`, `POST /carriers/{scac}/suspensions`, `POST /carriers/{scac}/reinstatements` |
+| MCP | `list_appointments`, `get_appointment`, `get_door_availability`, `get_dock_calendar`, `list_at_risk_appointments`, `list_carriers`, `get_carrier`, `get_dock_briefing` | L1 | `ListAppointments`, `GetAppointment`, `GetDoorAvailability`, `GetDockCalendar`, `ListAtRisk`, `ListCarriers`, `GetCarrier`, `GetDockBriefing` (ADR 0016) | the `GET` routes; the briefing has none |
+| A2A | `appointment_options` | L1 | `GetDockCalendar`, `GetCarrier`, `ListAppointments`, `GetDoorAvailability` | none (the read half of the `plan_dock_booking` prompt) |
+| A2A | `book_or_reschedule_appointment` | L3 | `BookAppointment` (`operation=book`) or `RescheduleAppointment` (`operation=reschedule`) | the MCP twins `book_appointment`, `reschedule_appointment` |

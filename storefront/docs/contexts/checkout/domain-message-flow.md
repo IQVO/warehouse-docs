@@ -2,17 +2,17 @@
 id: domain-message-flow
 title: Domain Message Flow
 sidebar_label: Domain Message Flow
-description: Five Checkout scenarios as ddd-crew domain message flows, covering opening a session, confirming through authorize and place to completion, a decline and another token, a late requote or contract failure, and an in-doubt placement.
+description: Six Checkout scenarios as ddd-crew domain message flows, covering opening a session, confirming through authorize and place to completion, a decline and another token, a late requote or contract failure, an in-doubt placement, and an agent reading a session over MCP or A2A.
 ---
 
 # Domain Message Flow
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `ab4f0e9`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `51e0379`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
 :::
 
 Following ddd-crew [Domain Message Flow Modelling](https://github.com/ddd-crew/domain-message-flow-modelling).
-Five scenarios. Participants are contexts and actors. Every arrow is a
+Six scenarios. Participants are contexts and actors. Every arrow is a
 message from the model, prefixed `cmd:` (command), `qry:` (query) or `evt:`
 (event). A `Note` names a command the session runs on itself. Kafka is drawn
 as one participant. Event names are written `entity.EventName`; the full
@@ -230,3 +230,30 @@ from the void on. If the network is still unreachable the session stays
 Omitted: the BFF's polling cadence, which the model does not define; and the
 interplay with `customer-payments`' `VoidUnboundAuthorizations`, which voids an
 authorization with no `CheckoutCompleted` after 24 h (hotspot H6).
+
+## 6. An agent asks where a checkout session stands (MCP / A2A)
+
+```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 110, "actorMargin": 12, "messageMargin": 28, "boxMargin": 6, "noteMargin": 6, "mirrorActors": false}}}%%
+sequenceDiagram
+    autonumber
+    participant AG as AI client
+    participant CK as checkout
+    AG->>CK: qry: get_checkout_session (MCP)<br/>or checkout_session_status (A2A)<br/>sessionId
+    Note over CK: GetSession, the read behind<br/>GET /checkout-sessions/sessionId<br/>no state change, no event
+    CK-->>AG: qry: reply state, lines, groups,<br/>binding total, authorizationId, orderId
+```
+
+Derived from: **as built** (`51e0379`), not from the model:
+`internal/adapters/inbound/mcp/tools.go` (`get_checkout_session`, L1 inform),
+`internal/adapters/inbound/a2a/skills.go` (`checkout_session_status`, L1
+inform), `internal/application/usecases/queries.go` (`GetSession`), service
+[ADR 0005](https://github.com/IQVO/checkout/blob/develop/docs/adr/0005-mcp-server.md)
+and [ADR 0007](https://github.com/IQVO/checkout/blob/develop/docs/adr/0007-a2a-inbound-adapter.md).
+
+The agent surface is this one read: an agent asks where a session stands and
+gets the same session the BFF polls, through the Agent Router
+(`/api/mcp/checkout`, switched off in warehouse-infra; `/api/a2a/checkout`,
+deployed). A2A is delegation only: no fact travels over it, and the agent never
+opens or confirms a session. Omitted: the REST route, which the BFF uses in
+scenarios 2 and 5, and the transports' own handshakes.

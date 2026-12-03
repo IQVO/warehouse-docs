@@ -36,14 +36,19 @@ flowchart LR
     CR["customer-returns<br/>Supporting"]
     OA["offer-availability<br/>Supporting"]
     SF["storefront<br/>external"]
+    AG["agent clients<br/>MCP and A2A"]
     NF["network-fulfillment<br/>fleet"]
     CR -->|"U to D: CF<br/>Kafka ReturnCompleted"| OA
     CR -->|"OHS<br/>REST returns API"| SF
+    CR -->|"OHS<br/>MCP read tools,<br/>A2A read skill"| AG
     CR -. "Separate Ways<br/>no channel" .- NF
 ```
 
 Derived from: model.yaml → contexts[customer-returns].inbound, .publishes,
 .consumes; contexts[offer-availability].consumes; meta.hard_boundary.
+The agent clients node is not a model edge: it is the service's MCP server and
+A2A agent (service ADRs 0006, 0009 and 0011), read on `develop` `5f2d5e6` on
+2026-12-02; its row is in the table below.
 
 Omitted: the contexts with no edge to this one in the model
 (`delivery-promise`, `linehaul-transportation`, `last-mile-delivery`,
@@ -61,6 +66,7 @@ were not redrawn.
 | `order-sourcing` | U → D | Conformist | Kafka `retailnetwork.order-sourcing.events` | `FulfillmentReleasedToNode`, `FulfillmentLocked` | Which node fulfilled the group, and whose stock each line took, are sourcing facts. Kept in `ReturnsNetworkView`. |
 | `offer-availability` | U → D (CR upstream) | Conformist (`offer-availability` conforms) | Kafka `retailnetwork.customer-returns.events` | `ReturnCompleted` | The restock is a fact about what came back; `offer-availability` applies it to the owner listing. |
 | Storefront (external) | U → D | Open Host Service | REST (no auth) | authorize, label, cancel, read | A published returns API; the storefront is the only caller. |
+| Agent clients (MCP and A2A) | U → D | Open Host Service | MCP Streamable HTTP `/api/mcp/customer-returns`; A2A JSON-RPC `/api/a2a/customer-returns`; both through the Agent Router, no auth | MCP `get_return_authorization`, `list_return_authorizations`; A2A skill `get_return_authorization` | The two reads of the returns API as agent surfaces, both L1 and read-only (service ADRs 0006, 0009, 0011). `warehouse-ops-agent` wires none of them on its `develop` (`abc8472`). A2A is delegation only: a skill never proxies another context's data. |
 | `network-fulfillment` (warehouse-systems fleet) | none | Separate Ways | none | none | The hard boundary: the fleet reaches the network through the Vendor API of `vendor-connectivity` only. |
 
 ## The two returns seams
@@ -83,3 +89,6 @@ Both are built in this service and in the neighbour: the neighbour's
   producer.
 - **One synchronous call.** The reverse-label call is the only one the
   service makes; see the table above.
+- **Agent surfaces add no relationship.** MCP and A2A front the same two reads
+  as the REST API (service ADRs 0006 and 0009); no fact crosses through them
+  that the REST reads do not already answer, and nothing is written over either.

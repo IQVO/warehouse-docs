@@ -7,8 +7,8 @@ description: Customer Payments' slice of the storefront context map, with every 
 
 # Context Map
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `530c7cb`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `054b3de`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
 :::
 
 Following ddd-crew [Context Mapping](https://github.com/ddd-crew/context-mapping).
@@ -25,6 +25,7 @@ flowchart LR
     ST["shipping-and-tracking<br/>network, Generic"]
     PSP["payment-provider<br/>external system"]
     AN(["analytics<br/>consumers"])
+    AI(["AI clients<br/>MCP, A2A"])
     CP["customer-payments<br/>Generic"]
 
     CP -->|"U to D: C/S, CP is Supplier<br/>REST authorizations<br/>AuthorizePayment, VoidAuthorization,<br/>GetAuthorization"| CK
@@ -34,6 +35,7 @@ flowchart LR
     ST ==>|"U to D: CF<br/>Kafka PackageLost,<br/>PackageReturned"| CP
     CP -->|"U to D: ACL<br/>provider port, five verbs"| PSP
     CP ==>|"U to D, analytics only<br/>Kafka, seven payment<br/>and refund events"| AN
+    CP -->|"U to D: OHS, read-only (as built)<br/>MCP four L1 read tools, switched off;<br/>A2A get_payment_status, get_refund_status"| AI
 ```
 
 Derived from: `model.yaml → contexts[customer-payments].inbound`,
@@ -47,7 +49,8 @@ Legend: arrows point from upstream to downstream, except the Kafka arrow
 from `checkout`, whose label gives the true direction. The routes and the
 seven event names are listed in the Relationships table below. A solid arrow is a
 synchronous relationship (REST or the provider port) and a thick arrow is a
-Kafka event relationship.
+Kafka event relationship. The `AI clients` edge is **as built** (`cmd/mcp`,
+`cmd/a2a`; service ADRs 0007 and 0005) and not in the model.
 
 Omitted, because they have no edge with this context (**Separate Ways**):
 `pricing` (Core; the totals reach this context only inside checkout's
@@ -65,6 +68,7 @@ ACL. It never touches a `warehouse.*` topic (`meta.hard_boundary`).
 | `checkout` (Supporting) | CP upstream, checkout downstream | **Customer/Supplier** (checkout is the Customer) | REST `POST /payment-authorizations`, `POST /payment-authorizations/{authorizationId}/voids`, `GET /payment-authorizations/{authorizationId}` | `AuthorizePayment`, `VoidAuthorization`; `GetAuthorization` | The saga needs an answer before it places the order (authorized or declined) and a compensation after a definitive rejection; the contract is negotiated for the saga, with deterministic `Idempotency-Key` values (`<sessionId>:auth:<authAttempt>`, `<sessionId>:void`). |
 | `checkout` (Supporting) | checkout upstream, CP downstream | **Customer/Supplier** (CP is the Customer) | Kafka `retailnetwork.checkout.events` | `CheckoutCompleted` | The context binds `orderId` to the session's authorization on the fact, instead of checkout calling back synchronously. |
 | Storefront ops (human) | CP upstream, ops downstream | **UI** (inbound rows `relationship: UI`) | REST `POST /refunds`, `GET /payment-authorizations?orderId=\|checkoutSessionId=`, `GET /refunds?orderId=` | `RequestRefund`; `ListAuthorizations`, `ListRefunds` | The only human surface: a manual refund and the reads that explain a payment. No shopper-facing route exists. |
+| AI clients (agents; **as built**, not in the model) | CP upstream, agent clients downstream | **Open Host Service**, read-only | MCP `/api/mcp/customer-payments` (switched off in warehouse-infra); A2A `/api/a2a/customer-payments` through the Agent Router (deployed) | MCP `get_payment_authorization`, `list_payment_authorizations`, `get_refund`, `list_refunds`; A2A `get_payment_status`, `get_refund_status` | All six are the four reads behind the ops surface, L1 inform: an agent asks where a payment or a refund stands and changes nothing, and no card data or PSP token crosses. A2A is delegation only; facts still travel as CloudEvents. |
 | `order-sourcing` (network, Core) | OS upstream, CP downstream | **Conformist** | Kafka `retailnetwork.order-sourcing.events` | `FulfillmentShipped`, `FulfillmentCancelled` | The shipment and cancellation facts are taken as published and drive capture and release; the context redefines nothing. |
 | `shipping-and-tracking` (network, Generic) | ST upstream, CP downstream | **Conformist** | Kafka `retailnetwork.shipping-and-tracking.events` | `PackageLost`, `PackageReturned` | The lost and returned facts are taken as published and drive refunds. |
 | `payment-provider` (external) | CP upstream, provider downstream (the provider answers) | **Anti-Corruption Layer** | Provider port: `Authorize`, `Capture`, `Void`, `Refund`, `Reauthorize`; the adapter calls the payment-provider simulator | the five provider verbs | The provider's vocabulary, errors and token handling stay in one adapter; swapping the simulator for a real provider changes nothing else. |
@@ -92,7 +96,8 @@ ACL. It never touches a `warehouse.*` topic (`meta.hard_boundary`).
   synchronous call to any of the three.
 - **The provider is the only synchronous call out.** `sync_calls` holds
   exactly the provider port. Every other flow is a Kafka event or an inbound
-  REST call.
+  REST call. **As built**, the agent surface adds four MCP tools and two A2A
+  skills over the same four reads; none of them is a call out.
 - **This context is a dead end for events.** All seven published events are
   analytics-only; checkout learns the outcome of an authorize from the
   synchronous reply, and nobody downstream needs a payment event yet. The

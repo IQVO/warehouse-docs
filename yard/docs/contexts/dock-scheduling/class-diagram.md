@@ -7,8 +7,8 @@ description: "UML class diagrams of the Dock Scheduling domain (DockAppointment,
 
 # Class Diagram
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.3, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.3 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.3 commit `a1a029c` in warehouse-infra since 2026-11-16, checked 2026-12-02): dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. The MCP server (18 tools on `develop` `096db0a`, 14 in v0.1.3) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 UML class diagrams of the `internal/domain/**` packages
@@ -422,6 +422,8 @@ stored.
 flowchart LR
     subgraph IN["internal/adapters/inbound"]
         HTTP["http<br/>REST and cron calls"]
+        MCP["mcp<br/>cmd/mcp, 18 tools"]
+        A2A["a2a<br/>cmd/a2a, 2 skills"]
         KAF["kafka<br/>consumers"]
     end
     subgraph APP["internal/application/usecases"]
@@ -437,6 +439,10 @@ flowchart LR
     end
     HTTP --> UC1
     HTTP --> UC3
+    MCP --> UC1
+    MCP --> UC3
+    A2A --> UC1
+    A2A --> UC3
     KAF --> UC1
     KAF --> UC2
     KAF --> PRJ
@@ -487,11 +493,26 @@ lock is `AppointmentRepo.LockDoor`, and the read-model ports (`DoorView`, `AsnVi
 `FreshnessReader`) belong to the `reports` binary. The
 `http` adapter drives the carrier and planner commands and the sweep, which
 a Kubernetes CronJob calls over REST, so there is no `scheduler` adapter.
-The `kafka` adapter drives the policies (`ArrivalFromGate`, `ActualDoorWins`,
+The `mcp` adapter (`internal/adapters/inbound/mcp`, the `cmd/mcp` binary, service
+ADR 0007) and the `a2a` adapter (`internal/adapters/inbound/a2a`, the `cmd/a2a`
+binary, service ADR 0015) drive the same appointment and calendar use cases over
+the same `usecases.Service`: the MCP server has 18 tools on `develop` (eight L1
+reads, two L2 proposals `propose_reschedule_plan` and `propose_late_arrival_actions`,
+eight L3 writes; the registry golden
+`internal/adapters/inbound/mcp/testdata/tool_registry.golden.json` pins the set and
+the authority of each, and v0.1.3 ships 14 of them without the L2 tools), and the
+A2A agent has two skills (`appointment_options` L1, `book_or_reschedule_appointment`
+L3). The `kafka` adapter drives the policies (`ArrivalFromGate`, `ActualDoorWins`,
 `CompleteOnDoorRelease`, `CancelWhenAllAsnsCancelled`) and the
 projectors; the `AdherenceReport` projector reads this context's own
 analytics topic.
 
 Omitted: the HTTP read path (`GET` routes read the repositories and
-`DoorAvailabilityView` directly); the MCP adapter (`internal/adapters/inbound/mcp`, nine tools: five
-L1 reads and four L3 writes, service ADR 0007), the analytics projector and the report binary. There are no outbound HTTP clients: `sync_calls` is empty.
+`DoorAvailabilityView` directly); the use cases of the service the model has no
+command for, which the agent adapters reach: the carrier registry of service ADR
+0012 (`register_carrier`, `suspend_carrier` and `reinstate_carrier` are MCP tools,
+`UpdateCarrier` stays on REST), the plan proposals and their apply of service ADR
+0016 (`propose_reschedule_plan`, `propose_late_arrival_actions`,
+`apply_reschedule_plan`, which runs the reschedule and no-show use cases per plan
+row) and the dock briefing (`get_dock_briefing`); the analytics projector and the
+report binary. There are no outbound HTTP clients: `sync_calls` is empty.

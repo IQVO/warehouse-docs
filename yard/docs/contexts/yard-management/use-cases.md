@@ -7,8 +7,8 @@ description: "One section per Yard Management command use case, with its trigger
 
 # Use Cases
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.4, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.4 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.4 commit `44d605e` in warehouse-infra since 2026-11-18, checked 2026-12-02): yard-management switches on its API and relay (at the check the relay was 1/1 and the API 0/1 Pending on the NotReady agent node `k3s-agent2`); dock-scheduling runs its API only (it relays inline). The MCP server (25 tools on `develop` `3bcfc22`, 21 in v0.1.4) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 One section per command in `contexts[yard-management].aggregates[*].commands`
@@ -622,3 +622,35 @@ update the read models in their own transaction.
 | `LocationSlotRegistered`, `LocationSlotDecommissioned`, `ZoneRegistered` | projector | `LocationView` |
 | `ASNRegistered`, `ASNCancelled` | projector | `AsnContentView` |
 | `ReceiptOpened`, `ReceiptClosed` | projector | `ReceiptAtDoorView` |
+
+## Agent surfaces: which use cases the MCP tools and the A2A skills call
+
+As built on `develop` `3bcfc22` (read 2026-12-02; `internal/adapters/inbound/mcp/tools*.go`
+and `internal/adapters/inbound/a2a/server.go`, service ADRs 0007, 0013, 0015, 0020 and
+0021). REST and the two agent adapters call the **same** use cases. The MCP server has 25
+tools (11 L1, 3 L2, 11 L3; 21 in v0.1.4) and the A2A agent two skills; the gate
+check-in and check-out, the visit rejection, the move claim and completion, the door
+work, the observations and the closing of a yard check, the policy and the sweeps are on
+neither. An L2 tool returns a recommendation and changes nothing (it raises no event, so
+it takes no `idempotencyKey` and no attribution); an L3 tool or skill is a write: the
+human approval is held by the caller, every write takes an `idempotencyKey`, and the
+facts it raises carry `initiated_by` (`via` `mcp` or `a2a`, `proposal_id`, `approved_by`,
+`agent_id`). The use cases the model has no command for are marked; they are described
+in the service's ADRs named here.
+
+| Surface | Tool or skill | Level | Use case called | REST twin |
+| --- | --- | --- | --- | --- |
+| MCP | `request_move` | L3 | `RequestMove` | `POST /moves` |
+| MCP | `cancel_move` | L3 | `CancelMove` | `POST /moves/{moveId}/cancellations` |
+| MCP | `place_hold`, `release_hold` | L3 | `PlaceHold`, `ReleaseHold` | `POST /trailers/{trailerId}/holds`, `POST /trailers/{trailerId}/hold-releases` |
+| MCP | `record_seal` | L3 | `RecordSeal` | `POST /trailers/{trailerId}/seals` |
+| MCP | `secure_trailer`, `release_securing` | L3 | `SecureTrailer`, `ReleaseTrailerSecuring` (no model command, ADR 0013) | `POST /trailers/{trailerId}/securings`, `POST /trailers/{trailerId}/securing-releases` |
+| MCP | `open_yard_check` | L3 | `OpenYardCheck` | `POST /yard-checks` |
+| MCP | `open_inspection`, `record_inspection_item`, `complete_inspection` | L3 | `OpenInspection`, `RecordInspectionItem`, `CompleteInspection` (no model command, ADR 0015) | `POST /trailers/{trailerId}/inspections`, `PUT /inspections/{inspectionId}/items/{itemCode}`, `POST /inspections/{inspectionId}/completions` |
+| MCP | `recommend_next_door` | L2 | `RecommendNextDoor` (no model command, ADR 0021): the waiting trailers ranked for the next free door | none |
+| MCP | `propose_pickup_plan` | L2 | `ProposePickupPlan` (no model command, ADR 0021): the steps that prepare a pickup, timed backward from it | none |
+| MCP | `list_gate_record_gaps` | L2 | `ListGateRecordGaps` (no model command, ADR 0021): visits with a missing check-out and units a yard check saw that the board lacks | none |
+| MCP | `check_time_on_site` | L1 | `CheckTimeOnSite` (no model command, ADR 0021) | none |
+| MCP | `get_yard_board`, `list_trailers`, `get_trailer`, `list_moves`, `list_visits`, `get_visit`, `get_yard_policy`, `get_yard_dwell_report`, `get_inspection`, `list_trailer_inspections` | L1 | `GetYardBoard`, `ListTrailers`, `GetTrailer`, `ListMoves`, `ListVisits`, `GetVisit`, `GetYardPolicy`, `Reports.YardDwell`, `GetInspection`, `ListTrailerInspections` | the `GET` routes |
+| A2A | `yard_status` | L1 | `GetTrailer`, `ListTrailers`, `GetYardBoard` | the MCP twins `get_trailer`, `list_trailers`, `get_yard_board` |
+| A2A | `request_yard_move` | L3 | `RequestMove` | the MCP twin `request_move`; REST `POST /moves` |

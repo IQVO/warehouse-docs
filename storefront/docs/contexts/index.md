@@ -2,7 +2,7 @@
 id: index
 title: Bounded Contexts
 sidebar_label: Overview
-description: "The six digital-storefront bounded contexts at a glance: classification, aggregates, events, and the service each is built as on develop (not deployed)."
+description: "The six digital-storefront bounded contexts at a glance: classification, aggregates, events, and the service each is built as on develop (checkout and customer-payments released at v0.1.4 and applied to the k3s cluster)."
 slug: /contexts
 ---
 
@@ -10,7 +10,9 @@ slug: /contexts
 
 The six storefront contexts, all derived from
 [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml)
-and each **built on develop, not deployed**. Counts are recomputed from the
+and each **built on develop** (`checkout` and `customer-payments` are released
+at v0.1.4 and applied to the k3s cluster; the deployment of the other four was
+not checked in this refresh). Counts are recomputed from the
 model, which the 2026-10-27 as-built check aligned with each repo's
 `apis/asyncapi.yaml` (no event added or removed in any context):
 
@@ -34,12 +36,14 @@ to `retailnetwork.<context>.analytics`, all as CloudEvents 1.0 in structured mod
 | [`IQVO/product-content`](https://github.com/IQVO/product-content) | `2f09dc0` | `cmd/api` | `content.products.published` | 5 | not deployed |
 | [`IQVO/product-discovery`](https://github.com/IQVO/product-discovery) | `9c2f945` | `cmd/api`, `cmd/rebuild` | `discovery.searches.served` | 5 | not deployed |
 | [`IQVO/shopping-cart`](https://github.com/IQVO/shopping-cart) | `95bc5bc` | `cmd/api` | `cart.lines.added` | 5 | not deployed |
-| [`IQVO/checkout`](https://github.com/IQVO/checkout) | `ab4f0e9` | `cmd/api`, `cmd/mcp` | `checkout.sessions.confirmed` | 6 | not deployed |
-| [`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) | `530c7cb` | `cmd/api`, `cmd/mcp` | `payments.authorizations.decided` | 4 | not deployed |
+| [`IQVO/checkout`](https://github.com/IQVO/checkout) | `51e0379` | `cmd/api`, `cmd/mcp`, `cmd/a2a` | `checkout.sessions.confirmed` | 11 | released at v0.1.4, applied to the k3s cluster (api and a2a pods checked 2026-12-02); MCP registered in warehouse-infra, switched off |
+| [`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) | `054b3de` | `cmd/api`, `cmd/mcp`, `cmd/a2a` | `payments.authorizations.decided` | 8 | released at v0.1.4, applied to the k3s cluster (a2a 1/1, api 0/1 Pending on the NotReady node `k3s-agent2`, checked 2026-12-02); MCP registered in warehouse-infra, switched off |
 
-None of the six has an entry in warehouse-infra's `terraform/apps.yaml`
-(warehouse-infra `develop`, 2026-10-27), so no Helm values, gateway route or
-database is provisioned for them yet. The edge (`storefront-bff`), the web app
+Every storefront service now has an entry in warehouse-infra's `terraform/apps.yaml`
+and a `helm-values/<service>.yaml` (warehouse-infra `develop` `d12d05f`, checked
+2026-12-02); `checkout` and `customer-payments` are applied to the k3s cluster
+with their A2A agents and without their MCP servers (see their index pages),
+and the deployment of the other four was not checked in this refresh. The edge (`storefront-bff`), the web app
 (`storefront-web`) and the payment provider stand-in
 (`payment-provider-simulator`) are on
 [Edge and supporting components](/storefront/components); every repo's ADRs are

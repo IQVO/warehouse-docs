@@ -102,7 +102,44 @@ sequenceDiagram
     CR-->>SF: 200 CANCELLED
 ```
 
+## 4. An agent reads a return authorization (MCP or A2A)
+
+One flow for both agent surfaces: the MCP tool `get_return_authorization` and
+the A2A skill of the same name front the `GetReturnAuthorization` use case the
+REST `GET` answers. Nothing is written on either path.
+
+```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 120, "actorMargin": 24, "messageMargin": 28, "boxMargin": 6, "noteMargin": 6, "mirrorActors": false}}}%%
+sequenceDiagram
+    autonumber
+    participant AG as agent client
+    participant AR as Agent Router<br/>/api/mcp or /api/a2a
+    participant CR as customer-returns<br/>cmd/mcp or cmd/a2a
+    participant R as AuthorizationRepo
+    AG->>AR: qry: get_return_authorization ret-0f3a91<br/>MCP tool or A2A skill
+    AR->>CR: rewritten to /mcp (port 8090)<br/>or / (port 8093)
+    CR->>R: GetReturnAuthorization
+    R-->>CR: the authorization, or not found
+    alt known id
+        CR-->>AG: the view: disposition, state, lines,<br/>tracking numbers, expiry
+    else unknown id
+        CR-->>AG: tool error not-found,<br/>or A2A problem 404 not-found
+    end
+    Note over AG,CR: L1 on both surfaces: no write, no event, no outbox row
+```
+
+Source: `internal/adapters/inbound/mcp/tools.go` and `resources.go`,
+`cmd/mcp/router.go`, `internal/adapters/inbound/a2a/skills.go` and `server.go`,
+`cmd/a2a/router.go` (service `develop` `5f2d5e6`, read 2026-12-02); the routes
+from the chart's `mcp-route.yaml` and `a2a-route.yaml` (Agent Router,
+warehouse-infra ADR 0014 and 0015).
+Omits: the `list_return_authorizations` tool (the same `ListReturnAuthorizations`
+use case as the REST list), the Kong edge on `localhost:8000`, which serves
+neither route (the Agent Router's host edge is `localhost:8010`), the A2A
+one-line summary text part, and the REST `GET` that answers the same view.
+
 Derived from: model.yaml → contexts[customer-returns].policies
 (`DispositionDecidedAtAuthorization`, `ReturnlessKeep`, `ReverseLabelCall`,
 `FirstFittingOutcomeCompletes`, `LazyExpiry`), .publishes, .consumes;
-contexts[offer-availability].policies[RestockOnReturnCompleted].
+contexts[offer-availability].policies[RestockOnReturnCompleted]; section 4
+from the service's MCP and A2A adapters (service ADRs 0006, 0009, 0011).

@@ -7,8 +7,8 @@ description: "The ddd-crew Bounded Context Canvas v5 for Yard Management, with e
 
 # Bounded Context Canvas
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.4, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.4 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.4 commit `44d605e` in warehouse-infra since 2026-11-18, checked 2026-12-02): yard-management switches on its API and relay (at the check the relay was 1/1 and the API 0/1 Pending on the NotReady agent node `k3s-agent2`); dock-scheduling runs its API only (it relays inline). The MCP server (25 tools on `develop` `3bcfc22`, 21 in v0.1.4) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 Following the ddd-crew [Bounded Context Canvas v5](https://github.com/ddd-crew/bounded-context-canvas).
@@ -45,6 +45,7 @@ flowchart LR
         in3(["Yard supervisor"]):::actor
         in4(["Any context"]):::actor
         in5["Scheduler cron<br/>two sweeps"]:::self
+        in9(["warehouse-ops-agent<br/>or AI client<br/>over the Agent Router"]):::actor
         in6["dock-scheduling"]:::ctx
         in7["facility-layout"]:::ctx
         in8["inbound-receiving"]:::ctx
@@ -62,6 +63,8 @@ flowchart LR
     in6 ==>|"evt - Kafka<br/>DockAppointment x4,<br/>DoorClosure x2"| BC
     in7 ==>|"evt - Kafka<br/>LocationSlotRegistered,<br/>LocationSlotDecommissioned,<br/>ZoneRegistered"| BC
     in8 ==>|"evt - Kafka<br/>ASNRegistered, ASNCancelled,<br/>ReceiptOpened, ReceiptClosed"| BC
+    in9 -.->|"qry - MCP and A2A<br/>board, trailers, moves, visits,<br/>policy, dwell report,<br/>inspections, recommendations"| BC
+    in9 -->|"cmd - MCP and A2A<br/>RequestMove, CancelMove,<br/>PlaceHold, ReleaseHold,<br/>RecordSeal, securing,<br/>yard check, inspections"| BC
     linkStyle 0 stroke:#1971c2,stroke-width:1.5px
     linkStyle 1 stroke:#1971c2,stroke-width:1.5px
     linkStyle 2 stroke:#1971c2,stroke-width:1.5px
@@ -71,6 +74,8 @@ flowchart LR
     linkStyle 6 stroke:#e8590c,stroke-width:2.5px
     linkStyle 7 stroke:#e8590c,stroke-width:2.5px
     linkStyle 8 stroke:#e8590c,stroke-width:2.5px
+    linkStyle 9 stroke:#2f9e44,stroke-width:1.5px
+    linkStyle 10 stroke:#1971c2,stroke-width:1.5px
     class BC bc
 ```
 
@@ -170,6 +175,11 @@ present of the yard.
 | Any context | `GetYardPolicy` | Query | REST `GET /sites/{siteId}/yard-policy` | OHS |
 | Scheduler (cron) | `DwellSweep` | Command | REST `POST /dwell-sweeps` | UI |
 | Scheduler (cron) | `ExpireLease` | Command | REST `POST /move-lease-sweeps` | UI |
+| `warehouse-ops-agent`, AI clients | `GetYardBoard`, `ListTrailers`, `GetTrailer`, `ListMoves`, `ListVisits`, `GetVisit`, `GetYardPolicy`, `Reports.YardDwell`, `GetInspection`, `ListTrailerInspections`, `CheckTimeOnSite` (L1 tools; the ops agent wires ten of the eleven) | Query | MCP `/api/mcp/yard-management` (Agent Router, rewritten to `/mcp`) | OHS |
+| AI clients | `RecommendNextDoor`, `ProposePickupPlan`, `ListGateRecordGaps` (L2 tools: a recommendation, no change) | Query | MCP `/api/mcp/yard-management` | OHS |
+| AI clients | `RequestMove`, `CancelMove`, `PlaceHold`, `ReleaseHold`, `RecordSeal`, `SecureTrailer`, `ReleaseTrailerSecuring`, `OpenYardCheck`, `OpenInspection`, `RecordInspectionItem`, `CompleteInspection` (L3 tools, each with `idempotencyKey` and `initiated_by`) | Command | MCP `/api/mcp/yard-management` | OHS |
+| Delegating agent (any agent client; `warehouse-ops-agent` calls neither) | `yard_status` (L1 skill: `GetTrailer`, `ListTrailers`, `GetYardBoard`) | Query | A2A `/api/a2a/yard-management` (Agent Router, rewritten to `/`) | OHS |
+| Delegating agent | `request_yard_move` (L3 skill: `RequestMove`) | Command | A2A `/api/a2a/yard-management` | OHS |
 | `dock-scheduling` | `DockAppointmentBooked` | Event | Kafka `warehouse.dock-scheduling.events`, `com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked` | Customer/Supplier |
 | `dock-scheduling` | `DockAppointmentRescheduled` | Event | Kafka `warehouse.dock-scheduling.events`, `com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled` | Customer/Supplier |
 | `dock-scheduling` | `DockAppointmentCancelled` | Event | Kafka `warehouse.dock-scheduling.events`, `com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled` | Customer/Supplier |
@@ -187,6 +197,15 @@ present of the yard.
 The CloudEvents `type` strings of the consumed events are the ones in each producer's
 AsyncAPI: `apis/` for `facility-layout` and `inbound-receiving`, `yard/apis/dock-scheduling/` for
 `dock-scheduling` (merged on develop).
+
+The MCP and A2A rows are as built on `develop` `3bcfc22` (read 2026-12-02; service ADRs
+0007, 0013, 0015, 0020 and 0021), not rows of the model: the 25 MCP tools (11 L1, 3 L2,
+11 L3) and the two A2A skills call the same use cases as their REST twins, listed on
+[Use Cases](/yard/contexts/yard-management/use-cases#agent-surfaces-which-use-cases-the-mcp-tools-and-the-a2a-skills-call).
+The gate, hostler and dock operator actions are on neither surface. Both surfaces are
+built on `develop` and switched off: `mcp.enabled: false` in warehouse-infra, no `a2a`
+block there, and v0.1.4 ships the MCP server with 21 tools and no A2A agent (see
+[Service and operations](/yard/contexts/yard-management#service-and-operations)).
 
 ## Outbound Communication
 

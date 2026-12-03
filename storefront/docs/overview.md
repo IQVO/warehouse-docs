@@ -23,11 +23,15 @@ card data (only `shopperId`, `shipToAddressId` and PSP tokens). The network
 owns what can be promised and how it is fulfilled; the storefront owns what a
 shopper sees and pays.
 
-:::info[Built on develop, not deployed]
+:::info[Built on develop, registered in warehouse-infra]
 All six bounded contexts and the three supporting repos (`storefront-bff`,
 `storefront-web`, `payment-provider-simulator`) are built and merged on their
-`develop` branches (refreshed here 2026-10-27). None is deployed yet: no
-storefront service has an entry in warehouse-infra's `terraform/apps.yaml`.
+`develop` branches (refreshed here 2026-10-27). Every storefront service has an
+entry in warehouse-infra's `terraform/apps.yaml` (warehouse-infra `develop`
+`d12d05f`, checked 2026-12-02); `checkout`, `customer-payments`, `storefront-bff`
+and `payment-provider-simulator` are applied to the k3s cluster (the two
+contexts with their A2A agents; no MCP server is switched on), and the
+deployment of the other five was not checked here.
 The canonical model is
 [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml);
 the services were built from it, the 2026-10-27 as-built check folded the
@@ -51,7 +55,9 @@ Each context is its own Go service repo (`IQVO/<context>`), with
 CloudEvents 1.0 (structured mode), and the fleet observability standard (logs,
 metrics and traces over OTLP, one Tier-2 business counter each), adopted on
 2026-10-26/27. `checkout` and `customer-payments` also ship a read-only MCP
-server (`cmd/mcp`). Every context page has a *Service and operations* section.
+server (`cmd/mcp`, registered in warehouse-infra and switched off) and a
+read-only A2A agent (`cmd/a2a`, deployed; see the [A2A agents](/architecture/a2a-agents)
+page). Every context page has a *Service and operations* section.
 
 The experience layer — `storefront-bff` (Go, the only storefront edge under
 `/api/storefront`, no database and no Kafka) and `storefront-web` (React 19,
