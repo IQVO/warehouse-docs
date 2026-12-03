@@ -7,8 +7,8 @@ description: Checkout's slice of the storefront context map, with every upstream
 
 # Context Map
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `ab4f0e9`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `51e0379`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
 :::
 
 Following ddd-crew [Context Mapping](https://github.com/ddd-crew/context-mapping).
@@ -26,6 +26,7 @@ flowchart LR
     DP["delivery-promise<br/>network, Core"]
     CO["customer-ordering<br/>network, Generic"]
     AN(["analytics<br/>consumers"])
+    AI(["AI clients<br/>MCP, A2A"])
     CK["checkout<br/>Supporting"]
 
     CK -->|"U to D: UI<br/>REST /checkout-sessions"| BFF
@@ -37,6 +38,7 @@ flowchart LR
     CK -.->|"D to U: OHS<br/>REST GET /delivery-offers/offerId<br/>GetDeliveryOffer"| DP
     CK -.->|"D to U: OHS behind an ACL<br/>REST POST /checkout<br/>PlaceOrder"| CO
     CK ==>|"U to D, analytics only<br/>Kafka CheckoutOpened, CheckoutDeclined,<br/>CheckoutRequoteRequired, CheckoutFailed"| AN
+    CK -->|"U to D: OHS, read-only (as built)<br/>MCP get_checkout_session, switched off;<br/>A2A checkout_session_status, /api/a2a/checkout"| AI
 ```
 
 Derived from: `model.yaml → contexts[checkout].inbound`, `.publishes`,
@@ -50,7 +52,8 @@ Legend: arrows point from upstream to downstream, except the dotted
 synchronous calls, which are drawn with the caller (checkout) on the left and
 labelled with the true direction. A thick arrow is a Kafka event relationship.
 The path parameters `{cartId}` and `{offerId}` are written `cartId` and
-`offerId` inside the diagram.
+`offerId` inside the diagram. The `AI clients` edge is **as built**
+(`cmd/mcp`, `cmd/a2a`; service ADRs 0005 and 0007) and not in the model.
 
 Omitted, because they have no edge with this context (**Separate Ways**):
 `product-content` and `product-discovery` (checkout reads neither; the cart
@@ -66,6 +69,7 @@ through its provider port. Checkout never touches a `warehouse.*` topic
 | Neighbour | Direction | Pattern | Channel | Messages | Why this pattern |
 | --- | --- | --- | --- | --- | --- |
 | `storefront-bff` (experience layer) | checkout upstream, BFF downstream | **UI** (inbound rows `relationship: UI`) | REST `POST /checkout-sessions`, `POST /checkout-sessions/{sessionId}/confirmations`, `GET /checkout-sessions/{sessionId}` | `OpenSession`, `ConfirmSession`; `GetSession` | The BFF is the only storefront edge; it mints the `Idempotency-Key`, shows the binding total and polls a `PLACING` session. |
+| AI clients (agents; **as built**, not in the model) | checkout upstream, agent clients downstream | **Open Host Service**, read-only | MCP `/api/mcp/checkout` (switched off in warehouse-infra); A2A `/api/a2a/checkout` through the Agent Router (deployed) | MCP `get_checkout_session`; A2A `checkout_session_status` | Both are the `GetSession` read, L1 inform: an agent asks where a session stands and changes nothing. A2A is delegation only; facts still travel as CloudEvents on Kafka. |
 | `shopping-cart` (Supporting) | cart upstream, checkout downstream | **Customer/Supplier** (checkout is the Customer) | REST `GET /carts/{cartId}` | `GetCart` | Checkout reads the cart, its version and its readiness inside the session-open request; the read shape is negotiated for the saga. |
 | `shopping-cart` (Supporting) | checkout upstream, cart downstream | **Customer/Supplier** (SC is the Customer) | Kafka `retailnetwork.checkout.events` | `CheckoutCompleted` | The cart closes itself (`CloseOnCheckoutCompleted`) on the fact, instead of checkout calling back synchronously. |
 | `pricing` (Core) | pricing upstream, checkout downstream | **Customer/Supplier** (checkout is the Customer) | REST `POST /price-quotes` | `IssuePriceQuote` (command) | Same domain, negotiated contract: pricing issues the binding, expiring quote and checkout records its id, totals and expiry. |
@@ -85,7 +89,8 @@ through its provider port. Checkout never touches a `warehouse.*` topic
   a plain Open Host Service read.
 - **Checkout is Customer to everything it calls.** All six synchronous calls
   are checkout asking; nobody calls checkout except the BFF, which is the point
-  of a saga orchestrator.
+  of a saga orchestrator. **As built**, AI clients join the BFF as readers, never
+  commanders: the MCP tool and the A2A skill are the one `GetSession` read.
 - **No Shared Kernel.** The service-tier enum and the offer shape are
   re-declared inside `SessionGroup` and `RequotedOffer`; `offerId`,
   `priceQuoteId` and `authorizationId` are values copied from messages.

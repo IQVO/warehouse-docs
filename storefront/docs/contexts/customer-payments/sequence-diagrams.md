@@ -7,8 +7,8 @@ description: UML sequence diagrams for every Customer Payments command use case,
 
 # Sequence Diagrams
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `530c7cb`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `054b3de`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
 :::
 
 One UML sequence diagram per command use case on
@@ -17,6 +17,8 @@ names are the packages and ports the model designs, from the
 [Class Diagram](/storefront/contexts/customer-payments/class-diagram):
 
 - `http`, `kafka consumer` and `scheduler` are the inbound adapters.
+  **As built** (`054b3de`), two more, `mcp` (`cmd/mcp`) and `a2a` (`cmd/a2a`),
+  serve the four reads only (diagram 9).
 - The use case is in `internal/application/usecases`.
 - `PaymentProvider` is the outbound adapter behind the Anti-Corruption Layer
   port (`Authorize`, `Capture`, `Void`, `Refund`, `Reauthorize`, `ReduceAuthorization`); the
@@ -416,3 +418,52 @@ Derived from: `model.yaml → contexts[customer-payments].aggregates[PaymentAuth
 Omitted: the trigger's own flow (sequence 7). `ExpireAuthorization` is raised
 by a provider decline on re-authorization (H2); the diagram draws the two
 transitions into `EXPIRED` and the event they raise.
+
+## 9. Payment status over MCP or A2A (read-only)
+
+```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 120, "actorMargin": 24, "messageMargin": 28, "boxMargin": 6, "noteMargin": 6, "mirrorActors": false}}}%%
+sequenceDiagram
+    autonumber
+    actor Agent
+    participant H as mcp or a2a (cmd/mcp, cmd/a2a)
+    participant UC as GetAuthorization, ListAuthorizations,<br/>GetRefund, ListRefunds
+    participant DB as Postgres
+    Agent->>H: tools/call get_payment_authorization, ...<br/>or message/send get_payment_status, ...
+    H->>UC: Execute, one of the four reads
+    UC->>DB: load by id, or list by order or session
+    alt found
+        DB-->>UC: authorization(s) or refund(s)
+        UC-->>H: view
+        H-->>Agent: tool result, agent message with a summary
+    else unknown id
+        DB-->>UC: ErrNotFound
+        UC-->>H: not found
+        H-->>Agent: not-found, 404 problem
+    end
+    Note over H,DB: read-only: no provider call, no unit of work, no outbox, no event
+```
+
+Source: `internal/adapters/inbound/mcp/tools.go`, `resources.go`, `prompts.go`,
+`internal/adapters/inbound/a2a/skills.go`, `cmd/mcp/main.go`, `cmd/a2a/main.go`.
+
+**As built** (`054b3de`): the four reads are use cases in
+`internal/application/usecases`, and they are the whole agent surface. MCP
+(`cmd/mcp`, the complete surface of service
+[ADR 0007](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0007-agent-authority-levels-and-complete-mcp-surface.md)):
+`get_payment_authorization`, `list_payment_authorizations`, `get_refund` and
+`list_refunds`, all L1 inform with `_meta` `com.warehouse/authority: L1` in the
+pinned registry `tool_registry.golden.json`, plus one scoped resource,
+`warehouse://customer-payments/orders/{orderId}/payment-status`, and one prompt,
+`investigate_order_payment`; served stateless on `:8090` at `/mcp`. A2A
+(`cmd/a2a`, service [ADR 0005](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0005-a2a-inbound-adapter.md)):
+`get_payment_status` (`GetAuthorization` or `ListAuthorizations`) and
+`get_refund_status` (`GetRefund` or `ListRefunds`), both tagged `authority:L1`;
+one message per request (`streaming: false`), served on `:8093` at `/` and
+`/a2a` with the Agent Card at `/.well-known/agent-card.json`. Neither binary
+holds a write use case, a unit of work, the outbox, a consumer or the payment
+provider: an agent can ask where a payment or a refund stands and can never
+authorize, void, capture, release or refund. No PSP token or payment instrument
+crosses either. There is no auth on either; the in-cluster boundary is the
+access control. Omitted: the MCP `initialize` handshake, the resource and
+prompt calls, and the A2A JSON-RPC envelope.

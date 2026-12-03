@@ -33,8 +33,8 @@ This page is generated from [`model/model.yaml`](https://github.com/IQVO/warehou
 """
 
 
-STATUS = """:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Both contexts are merged on `develop` (2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling) and [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.2 and applied to the k3s cluster on 2026-11-10 in a reduced footprint (dock-scheduling: API only, it relays inline; yard-management: API and relay). MCP servers, analytics projectors, report services and sweeps are registered in infra but switched off until the cluster has room. The cross-context journey is proven by the `@yard-journey` scenarios of IQVO/e2e-tests (local processes, not the cluster). The model records the as-built contracts: `scripts/check_model.py` compares it with the contract copies under `yard/apis/`.
+STATUS = """:::info[Built, released at v0.1.3 and v0.1.4, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Both contexts are merged on `develop` (2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling) and [IQVO/yard-management](https://github.com/IQVO/yard-management) and applied to the k3s cluster since 2026-11-10 in a reduced footprint (dock-scheduling: API only, it relays inline; yard-management: API and relay), first at v0.1.2; the current releases are v0.1.3 (dock-scheduling) and v0.1.4 (yard-management), whose images warehouse-infra has pinned since 2026-11-16 and 2026-11-18 (checked 2026-12-02). The MCP servers (dock-scheduling 18 tools, yard-management 25 tools, on `develop` `096db0a` and `3bcfc22`) are registered in infra but switched off until the cluster has room; the A2A agents (two skills each) are built on develop (2026-12-02), not released and not deployed. Analytics projectors, report services and sweeps are registered but switched off. The cross-context journey is proven by the `@yard-journey` scenarios of IQVO/e2e-tests (local processes, not the cluster). The model records the as-built contracts: `scripts/check_model.py` compares it with the contract copies under `yard/apis/`.
 :::
 """
 

@@ -41,6 +41,7 @@ the goods, and what came back sellable?*
 | `node-topology` | Upstream facts: which returns centres exist and are `ACTIVE`, and which region a postal prefix belongs to. |
 | `order-sourcing` | Upstream facts: which node fulfilled the group and whose stock each line took. |
 | `offer-availability` | Downstream: raises the owner listing's available quantity from `ReturnCompleted`. |
+| An agent client, over MCP or A2A | Reads one authorization, or lists an order's authorizations, through the two MCP tools or the one A2A skill. It never writes: authorizing, labelling and cancelling are REST-only (service ADRs 0006, 0009, 0011). |
 | `shipping-and-tracking` | Issues the reverse label. Decided in that service's ADR 0017; the route is not in its `develop` contract yet, so the model draws no call. |
 | `vendor-connectivity` and the vendor's returns centre | Would learn of the authorization as a return advice and answer with the graded outcome. Decided in that service's ADR 0014; not in its `develop` contracts yet, so the model draws no edge. |
 
@@ -89,3 +90,8 @@ the goods, and what came back sellable?*
 - **Exchanges, partial-quantity returns of a line and return shipping
   charges.** The contract has none of them: a returned line is the whole
   quantity placed on that order line.
+- **Authentication.** The fleet has no auth on REST, MCP or A2A; the in-cluster
+  boundary is the access control. The agent surfaces are read-only by
+  construction: the two MCP tools and the one A2A skill answer the same reads
+  as the REST `GET`s, each at authority L1 (service ADRs 0006, 0009 and 0011),
+  and a skill never proxies another context's data.

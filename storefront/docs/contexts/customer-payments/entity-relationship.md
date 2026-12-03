@@ -7,8 +7,8 @@ description: "The Postgres schema of Customer Payments as built: every table of 
 
 # Entity Relationship
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `530c7cb`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `054b3de`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
 :::
 
 The schema **as built**: [`0001_customer_payments_schema.up.sql`](https://github.com/IQVO/customer-payments/blob/develop/internal/adapters/outbound/postgres/migrations/0001_customer_payments_schema.up.sql) on `develop` (`530c7cb`), applied at boot with golang-migrate (which adds its own `schema_migrations` table). Customer Payments owns its database and shares no table with another context.

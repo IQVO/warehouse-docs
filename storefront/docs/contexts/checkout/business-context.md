@@ -7,8 +7,8 @@ description: Why the purchase saga is the storefront's Supporting subdomain, the
 
 # Business Context
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `ab4f0e9`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `51e0379`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
 :::
 
 ## The problem in plain language
@@ -52,6 +52,14 @@ live in the network's [customer-ordering](/network/contexts/customer-ordering).
 
 The shopper is a synthetic person reached through `storefront-web` and the BFF;
 no shopper calls a checkout route directly.
+
+The fleet has no auth on REST, MCP or A2A: the in-cluster boundary is the
+access control. **As built**, the agent surface is read-only and no actor above
+gains a write: an AI client asks where a session stands through the MCP tool
+`get_checkout_session` or the A2A skill `checkout_session_status` (both L1
+inform, both the `GetSession` read behind `GET /checkout-sessions/{sessionId}`;
+see [Service and operations](/storefront/contexts/checkout#service-and-operations)),
+and opening or confirming a session stays on the BFF's REST routes.
 
 ## Decisions this context makes
 

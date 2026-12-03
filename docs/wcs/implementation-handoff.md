@@ -5,14 +5,14 @@ sidebar_label: Implementation handoff
 description: What the next phase needs to build the WCS - the build order, the equipment emulator's scope, acceptance criteria per flow, and the questions left open by the strategic design.
 ---
 
-{/* drift-allow-file: the WCS tier mixes built (asrs-control) and proposed contexts; routes here are design proposals except where the page says a context is built */}
+{/* drift-allow-file: the WCS tier's three contexts are built and released; routes here are design proposals except where the page says a context is built */}
 
 # WCS implementation handoff
 
 This page hands the strategic design to the implementation phase. The tactical
 design of each context (Aggregate Design Canvas, Bounded Context Canvas,
 EventStorming board) is produced in each repository, as every fleet context does,
-and synced here once the repositories exist.
+and synced here from the repositories (all three exist; see the build order).
 
 ## Build order
 
@@ -43,6 +43,22 @@ bounded context, and it holds no business rule.
   [failure path](/wcs/message-flows#the-failure-path) must be reproducible.
 - **Seeded from the fleet**: the robot map from `facility-layout`'s travel graph
   and the AS/RS layout from configuration.
+- **An MCP listener for agents** (the emulator's ADR 0007, with ADR 0008; both
+  accepted 2026-12-02; built on `develop` `0313271`). The MCP server is a
+  second listener of the `emulator` process on `MCP_ADDR` (binary default
+  `:8090`; an empty value disables it), not a `cmd/mcp`, because all state lives
+  in that process's memory. Twelve tools: eight L1 reads (`list_robots`,
+  `get_robot`, `get_asrs`, `list_faults`, `get_clock`, `list_scenarios`,
+  `get_scenario_result`, `explain_robot`) and four L3 tools that change the
+  simulated world on human approval (`inject_fault`, `clear_fault`,
+  `reset_world`, `run_scenario`; every write takes `dry_run`, and `reset_world`
+  also needs `confirm=true`). An agent never orders a robot, submits a PLC job
+  or drives the clock: those stay on MQTT. There is no A2A agent. The chart's
+  `mcp.enabled` defaults to `false` and has no route family (no HTTPRoute, no
+  Agent Router parentRefs), and `warehouse-infra`
+  `helm-values/equipment-emulator.yaml` has no `mcp` block, so the listener is
+  off on the cluster and reachable only inside it once switched on; the
+  release the cluster runs, `v0.1.0` (`b58201e`), predates the adapter.
 
 ## Acceptance criteria per flow
 

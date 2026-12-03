@@ -7,8 +7,8 @@ description: "Dock Scheduling's neighbourhood on the yard context map, with the 
 
 # Context Map
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.3, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.3 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.3 commit `a1a029c` in warehouse-infra since 2026-11-16, checked 2026-12-02): dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. The MCP server (18 tools on `develop` `096db0a`, 14 in v0.1.3) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 Following ddd-crew [Context Mapping](https://github.com/ddd-crew/context-mapping).
@@ -33,6 +33,8 @@ flowchart LR
     EM["exception-<br/>management"]
     OS["outbound-<br/>shipping"]
     ANY(["any context"])
+    OPS["warehouse-<br/>ops-agent"]
+    AGT(["delegating<br/>agent client"])
 
     YM1 -->|"U/D: C/S<br/>Kafka VisitCheckedIn,<br/>VisitRejected,<br/>TrailerDocked,<br/>TrailerUndocked"| DS
     FL -->|"U/D: CF<br/>Kafka slots, zones"| DS
@@ -47,6 +49,8 @@ flowchart LR
     DS -->|"U/D: OHS+PL<br/>Kafka Booked"| OS
     DS -->|"U/D: OHS+PL<br/>Kafka NoShow"| EM
     DS -.->|"OHS - REST GET<br/>appointments, doors,<br/>dock-calendar"| ANY
+    DS -.->|"OHS - MCP reads<br/>7 L1 tools wired<br/>Agent Router<br/>/api/mcp/dock-scheduling"| OPS
+    DS -->|"OHS - A2A delegation<br/>appointment_options L1,<br/>book_or_reschedule_appointment L3<br/>Agent Router /api/a2a/dock-scheduling"| AGT
 ```
 
 Derived from: `model.yaml → contexts[dock-scheduling].inbound`,
@@ -64,9 +68,8 @@ model names no pattern for them.
 Omitted: Kafka and Postgres as infrastructure; the analytics-only events
 (`DockAppointmentCheckedIn`, `DockAppointmentCompleted`, `DockAppointmentAtRisk`,
 `DoorOperatingHoursDeclared`), which have no named consumer; the
-changes to `warehouse-console`, `warehouse-floor-client` and
-`warehouse-ops-agent` (they are clients of the REST routes, listed in
-`fleet_changes`). **Separate Ways** (no edge at all): the retail network
+changes to `warehouse-console` and `warehouse-floor-client` (they are
+clients of the REST routes, listed in `fleet_changes`). **Separate Ways** (no edge at all): the retail network
 (`retailnetwork.*` topics and services); the model's `hard_boundary` rules
 out any yard context consuming a `retailnetwork.*` topic or calling a
 retail-network service.
@@ -85,7 +88,8 @@ retail-network service.
 | `warehouse-planning` | Downstream | OHS + PL (this pack's reading) | Kafka `warehouse.dock-scheduling.events` | `DockAppointmentBooked`, `DockAppointmentRescheduled`, `DockAppointmentCancelled`, `DockAppointmentNoShow` | Inbound labour demand. `warehouse-planning` reads these events instead of `inbound-receiving`'s (its ADR 0020, merged on develop); they gain `site_id` and `direction`. |
 | `exception-management` | Downstream | OHS + PL (this pack's reading) | Kafka `warehouse.dock-scheduling.events` | `DockAppointmentNoShow` | Opens a problem case per no-show (merged on develop). |
 | `outbound-shipping` | Downstream | OHS + PL (this pack's reading) | Kafka `warehouse.dock-scheduling.events` | `DockAppointmentBooked` | Ship-confirm context; it also reads the yard's departure facts (`outbound-shipping` is released as v0.1.0, registered and image-pinned in warehouse-infra develop, PR 205, and applied to k3s on 2026-11-12 at `857edfd`, with the consumer group `outbound-shipping-dock` set, so the edge is live: both ends run). |
-| MCP clients (the model plans `warehouse-ops-agent`; it is **not wired**, checked 2026-11-10 on `develop` of `warehouse-ops-agent` and `warehouse-infra`) | Downstream | OHS | MCP `cmd/mcp` of this service | 5 L1 read tools, 4 L3 write tools (`book_appointment`, `reschedule_appointment`, `cancel_appointment`, `report_eta`, each with `initiated_by`) | Arrival, door release, calendar changes and the sweep are not exposed over MCP. Verified fact: `warehouse-ops-agent` `develop` has no client for this service (no `mcpclient` file, no `DOCK_SCHEDULING_MCP_ENDPOINT` in its config, no mention in `cmd`, `internal` or its chart), and `helm-values/warehouse-ops-agent.yaml` in `warehouse-infra` `develop` has no `upstreams` entry for it. This service's own MCP server is also off there (`mcp.enabled: false` in `helm-values/dock-scheduling.yaml`). |
+| `warehouse-ops-agent` (MCP client) and any AI client | Downstream | OHS / Customer with an ACL (the agent's MCP client adapter) | MCP Streamable HTTP through the Agent Router, `/api/mcp/dock-scheduling` rewritten to `/mcp` | This service's `cmd/mcp` server: 18 tools on `develop` (8 L1 reads, 2 L2 proposals, 8 L3 writes with `initiated_by`); the ops agent wires seven of the eight L1 reads (`get_appointment`, `get_carrier`, `get_dock_calendar`, `get_door_availability`, `list_appointments`, `list_at_risk_appointments`, `list_carriers`) | **Wired on `develop`** (checked 2026-12-02 at `abc8472`, its ADR 0032): `DOCK_SCHEDULING_MCP_ENDPOINT` builds the client, read by `RescheduleOutlook` and `YardDockBrief` (its ADR 0035); unset, both fail open (`ErrDockSchedulingNotConfigured`). **Off in the cluster**: `helm-values/warehouse-ops-agent.yaml` sets no endpoint, and this service's MCP server is off there (`mcp.enabled: false` in `helm-values/dock-scheduling.yaml`). The agent never writes over MCP; arrival, door release, calendar changes and the sweep are on no MCP tool. |
+| `warehouse-ops-agent` (A2A delegating client) and any agent client | Downstream (delegating a goal) | OHS / Customer: the delegation carries the goal, never facts | A2A JSON-RPC 2.0 through the Agent Router, `/api/a2a/dock-scheduling` rewritten to `/` | `appointment_options` (L1) and `book_or_reschedule_appointment` (L3; the ops agent only ever sends `operation=reschedule`) | Built on `develop` (service ADR 0015, first commit `d78d414`, 2026-12-02), not in v0.1.3 and not deployed: the chart component is off by default, warehouse-infra has no `a2a` block, and the agent's `DOCK_SCHEDULING_A2A_URL` is unset, so its reschedule proposal stays a token-less L2. |
 | Any context | Downstream | **OHS** | REST `GET /appointments`, `GET /appointments/{appointmentId}`, `GET /doors/{doorCode}/availability`, `GET /sites/{siteId}/dock-calendar` | `ListAppointments`, `GetAppointment`, `GetDoorAvailability`, `GetDockCalendar` | Read access for tools and diagnostics; no decision path of a sibling depends on it (decisions use events). |
 
 ## Notes on the patterns

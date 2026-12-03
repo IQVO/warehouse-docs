@@ -151,7 +151,8 @@ flowchart LR
     subgraph IN["inbound adapters"]
         H["http: return-authorizations"]
         K["kafka: four consumers"]
-        M["mcp and a2a: reads only"]
+        M["mcp: cmd/mcp, two read tools,<br/>one resource, one prompt"]
+        A["a2a: cmd/a2a, one read skill"]
     end
     subgraph APP["application"]
         U["usecases: AuthorizeReturn, IssueLabel,<br/>CancelReturn, outcome and view consumers,<br/>reads"]
@@ -167,11 +168,17 @@ flowchart LR
     H --> U
     K --> U
     M --> U
+    A --> U
     U --> D
     U --> P
     U --> L
     P --> R
 ```
 
-Derived from: the service's ADRs 0002 to 0006 (package names) and
+Derived from: the service's ADRs 0002 to 0006 and 0009 (package names) and
 model.yaml → contexts[customer-returns].inbound, .policies[ReverseLabelCall].
+As built the two agent adapters are `internal/adapters/inbound/mcp` (`cmd/mcp`,
+the two read tools, one resource template and one prompt of service ADRs 0006
+and 0011) and `internal/adapters/inbound/a2a` (`cmd/a2a`, the one skill of
+ADR 0009); both hold the read-only slice of the application service and no
+write seam, so neither reaches the aggregate, the outbox or the label client.

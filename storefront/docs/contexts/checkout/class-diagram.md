@@ -7,8 +7,8 @@ description: UML class diagrams of Checkout's domain model, events and policies,
 
 # Class Diagram
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `ab4f0e9`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `51e0379`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
 :::
 
 UML class diagrams of the `internal/domain/**` packages as the model designs them, plus
@@ -18,7 +18,7 @@ identifiers (`checkoutsession.CheckoutSession`, `ports.OrderPlacer`,
 `checkoutsession.Group.AmountMinor`) and value objects. Fields are unexported in Go
 and shown with `-`; methods are shown with `+`.
 
-**As built** (`IQVO/checkout` develop `ab4f0e9`): the domain packages are `internal/domain/checkoutsession`. Exported types per package: `checkoutsession`: `CheckoutSession`, `CheckoutOpened`, `CheckoutDeclined`, `CheckoutPlacementInDoubt`, `CheckoutCompleted`, `CheckoutRequoteRequired`, `CheckoutFailed`, `CheckoutSessionExpired`, `CartLine`, `CartGroup`, `CartSnapshot`, `OfferStatus`, `QuoteLine`, `QuoteCharge`, `PriceQuote`, `OpenInput`, `Snapshot`, `ID`, `State`, `Tier`, `Line`, `Group`, `RequotedOffer`, `StoredPlacement`, `VoidOwed`. Application packages: `internal/application/exchange`, `internal/application/idempotency`, `internal/application/outbox`, `internal/application/ports`, `internal/application/usecases`, `internal/application/views`; adapters: `internal/adapters/inbound/http`, `internal/adapters/inbound/mcp`, `internal/adapters/inbound/requestlog`, `internal/adapters/inbound/scheduler`, `internal/adapters/outbound/alerts`, `internal/adapters/outbound/clock`, `internal/adapters/outbound/customerordering`, `internal/adapters/outbound/customerpayments`, `internal/adapters/outbound/deliverypromise`, `internal/adapters/outbound/httpx`, `internal/adapters/outbound/ids`, `internal/adapters/outbound/kafka`, `internal/adapters/outbound/memory`, `internal/adapters/outbound/outbox`, `internal/adapters/outbound/postgres`, `internal/adapters/outbound/pricing`, `internal/adapters/outbound/repocontract`, `internal/adapters/outbound/shoppingcart`, `internal/adapters/outbound/telemetry`. Where a type name below differs (the UML keeps the design names), the [Ubiquitous Language](/storefront/contexts/checkout/ubiquitous-language) page carries the built identifier.
+**As built** (`IQVO/checkout` develop `51e0379`): the domain packages are `internal/domain/checkoutsession`. Exported types per package: `checkoutsession`: `CheckoutSession`, `CheckoutOpened`, `CheckoutDeclined`, `CheckoutPlacementInDoubt`, `CheckoutCompleted`, `CheckoutRequoteRequired`, `CheckoutFailed`, `CheckoutSessionExpired`, `CartLine`, `CartGroup`, `CartSnapshot`, `OfferStatus`, `QuoteLine`, `QuoteCharge`, `PriceQuote`, `OpenInput`, `Snapshot`, `ID`, `State`, `Tier`, `Line`, `Group`, `RequotedOffer`, `StoredPlacement`, `VoidOwed`. Application packages: `internal/application/exchange`, `internal/application/idempotency`, `internal/application/outbox`, `internal/application/ports`, `internal/application/usecases`, `internal/application/views`; adapters: `internal/adapters/inbound/a2a`, `internal/adapters/inbound/http`, `internal/adapters/inbound/mcp`, `internal/adapters/inbound/requestlog`, `internal/adapters/inbound/scheduler`, `internal/adapters/outbound/alerts`, `internal/adapters/outbound/clock`, `internal/adapters/outbound/customerordering`, `internal/adapters/outbound/customerpayments`, `internal/adapters/outbound/deliverypromise`, `internal/adapters/outbound/httpx`, `internal/adapters/outbound/ids`, `internal/adapters/outbound/kafka`, `internal/adapters/outbound/memory`, `internal/adapters/outbound/outbox`, `internal/adapters/outbound/postgres`, `internal/adapters/outbound/pricing`, `internal/adapters/outbound/repocontract`, `internal/adapters/outbound/shoppingcart`, `internal/adapters/outbound/telemetry`. Where a type name below differs (the UML keeps the design names), the [Ubiquitous Language](/storefront/contexts/checkout/ubiquitous-language) page carries the built identifier.
 
 ## 1. The CheckoutSession aggregate
 
@@ -203,9 +203,11 @@ Omitted: the CloudEvents envelope (built in the Kafka adapter).
 flowchart TB
     subgraph IN["internal/adapters/inbound"]
         HTTP["http<br/>BFF writes and polling reads"]
+        MCP["mcp<br/>get_checkout_session<br/>read-only, cmd/mcp"]
+        A2A["a2a<br/>checkout_session_status<br/>read-only, cmd/a2a"]
         SCH["scheduler<br/>ExpireSession,<br/>ResolveInDoubtPlacements"]
     end
-    APP["<b>internal/application/usecases</b><br/>OpenSession, ConfirmSession<br/>RecordAuthorization, RecordDecline<br/>RecordPlacementInDoubt, RecordPlaced<br/>RecordRequoteRequired, RecordFailure<br/>ExpireSession<br/>ResolveInDoubtPlacements"]
+    APP["<b>internal/application/usecases</b><br/>OpenSession, ConfirmSession<br/>RecordAuthorization, RecordDecline<br/>RecordPlacementInDoubt, RecordPlaced<br/>RecordRequoteRequired, RecordFailure<br/>ExpireSession<br/>ResolveInDoubtPlacements<br/>GetSession (read)"]
     DOM["<b>internal/domain</b><br/>checkoutsession.CheckoutSession<br/>checkoutsession.SessionLine, checkoutsession.SessionGroup<br/>checkoutsession.RequotedOffer"]
     PORTS["<b>internal/application/ports</b><br/>SessionRepository<br/>CartReader, OfferChecker, QuoteIssuer<br/>PaymentAuthorizer, OrderPlacer<br/>Outbox, IdempotencyStore<br/>UnitOfWork, Clock"]
     subgraph OUT["internal/adapters/outbound"]
@@ -215,6 +217,8 @@ flowchart TB
         A4["customerordering<br/>the Anti-Corruption Layer<br/>POST /checkout"]
     end
     HTTP --> APP
+    MCP --> APP
+    A2A --> APP
     SCH --> APP
     HTTP -. reads .-> PORTS
     APP --> DOM
@@ -246,3 +250,16 @@ convention and are not named in the model; only `customerordering` is. The
 scheduler is an inbound adapter: time triggers `ExpireSession` and
 `ResolveInDoubtPlacements`. The read route (`GetSession`) reads the repository
 through its port without a use case.
+
+**As built** (`51e0379`), two more inbound adapters exist, and the model does not
+name either: `mcp` (`cmd/mcp`, [service ADR 0005](https://github.com/IQVO/checkout/blob/develop/docs/adr/0005-mcp-server.md))
+and `a2a` (`cmd/a2a`, [service ADR 0007](https://github.com/IQVO/checkout/blob/develop/docs/adr/0007-a2a-inbound-adapter.md)).
+Both are read-only and call the `GetSession` use case (`internal/application/usecases`),
+the same one the REST read route uses: the MCP tool `get_checkout_session` and
+the A2A skill `checkout_session_status`, both L1 inform. No write use case is
+wired into either binary, so neither can reach the outbox, Kafka or a sibling
+service. Both are separate deployables: `cmd/mcp` on `:8090` (route
+`/api/mcp/checkout` through the Agent Router, switched off in warehouse-infra),
+`cmd/a2a` on `:8093` (route `/api/a2a/checkout`, deployed). There is no auth on
+REST, MCP or A2A; the in-cluster boundary is the access control. See
+[Service and operations](/storefront/contexts/checkout#service-and-operations).

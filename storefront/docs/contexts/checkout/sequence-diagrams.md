@@ -7,8 +7,8 @@ description: UML sequence diagrams for every Checkout command use case, from inb
 
 # Sequence Diagrams
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `ab4f0e9`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `51e0379`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
 :::
 
 One UML sequence diagram per command use case on
@@ -17,7 +17,9 @@ One UML sequence diagram per command use case on
 Participant names are the packages and ports the model designs, from the
 [Class Diagram](/storefront/contexts/checkout/class-diagram):
 
-- `http` and `scheduler` are the inbound adapters.
+- `http` and `scheduler` are the inbound adapters. **As built** (`51e0379`),
+  two more, `mcp` (`cmd/mcp`) and `a2a` (`cmd/a2a`), serve the `GetSession`
+  read only (diagram 6).
 - The use case is in `internal/application/usecases`.
 - `Clients` stands for the outbound REST adapters `shoppingcart`,
   `deliverypromise` and `pricing`; `Payments` for `customerpayments`.
@@ -297,10 +299,54 @@ Derived from: `model.yaml → contexts[checkout].policies[ExpireOnQuoteExpiry]`,
 `AUTHORIZING` between the load and the call is rejected by the version check
 and by the aggregate.
 
+## 6. GetSession (REST, MCP or A2A)
+
+```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 110, "actorMargin": 12, "messageMargin": 28, "boxMargin": 6, "noteMargin": 6, "mirrorActors": false}}}%%
+sequenceDiagram
+    autonumber
+    actor Client
+    participant H as http, mcp or a2a
+    participant UC as GetSession
+    participant DB as Postgres
+    Client->>H: GET /checkout-sessions/sessionId,<br/>tools/call get_checkout_session,<br/>or message/send checkout_session_status
+    H->>UC: Execute(sessionId)
+    UC->>DB: load session by id
+    alt found
+        DB-->>UC: session view
+        UC-->>H: view
+        H-->>Client: 200 session, tool result,<br/>agent message with a summary
+    else unknown or over-long id
+        DB-->>UC: ErrNotFound
+        UC-->>H: not found
+        H-->>Client: 404 not-found, tool error, 404 problem
+    end
+    Note over H,DB: read-only: no version check, no outbox, no event, no sibling call
+```
+
+Source: `internal/application/usecases/queries.go`,
+`internal/adapters/inbound/http/server.go`, `internal/adapters/inbound/mcp/tools.go`,
+`internal/adapters/inbound/a2a/skills.go`, `cmd/mcp/main.go`, `cmd/a2a/main.go`.
+
+**As built** (`51e0379`): the model does not draw this read as a use case;
+`GetSession` is one, in `internal/application/usecases`, and three inbound
+adapters share it. The MCP tool (`get_checkout_session`, L1 inform, service
+[ADR 0005](https://github.com/IQVO/checkout/blob/develop/docs/adr/0005-mcp-server.md))
+and the A2A skill (`checkout_session_status`, L1 inform, service
+[ADR 0007](https://github.com/IQVO/checkout/blob/develop/docs/adr/0007-a2a-inbound-adapter.md))
+are read-only: no write use case is wired into `cmd/mcp` or `cmd/a2a`, so
+neither can reach the outbox, Kafka or a sibling. The A2A agent answers one
+message per request (a message-only agent; `streaming: false` on its card)
+with a Data part carrying the session and a Text part carrying a one-line
+summary. MCP is served on `:8090` at `/mcp`, A2A on `:8093` at `/` and `/a2a`
+with the Agent Card at `/.well-known/agent-card.json`; there is no auth on
+either. Omitted: the MCP `initialize` handshake and the A2A JSON-RPC envelope.
+
 ## Not drawn
 
 `RecordAuthorization`, `RecordDecline`, `RecordPlacementInDoubt`,
 `RecordPlaced`, `RecordRequoteRequired` and `RecordFailure` are the steps
 drawn inside diagrams 2 to 4; they have no entry point of their own. `GetSession`
-(REST `GET /checkout-sessions/{sessionId}`) reads the repository through its
-port and changes nothing.
+(REST `GET /checkout-sessions/{sessionId}`, the MCP tool `get_checkout_session`,
+the A2A skill `checkout_session_status`) is diagram 6: it reads the session
+through its port and changes nothing.

@@ -7,8 +7,8 @@ description: "UML sequence diagrams for Yard Management: the live unload, the dr
 
 # Sequence Diagrams
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.4, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.4 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.4 commit `44d605e` in warehouse-infra since 2026-11-18, checked 2026-12-02): yard-management switches on its API and relay (at the check the relay was 1/1 and the API 0/1 Pending on the NotReady agent node `k3s-agent2`); dock-scheduling runs its API only (it relays inline). The MCP server (25 tools on `develop` `3bcfc22`, 21 in v0.1.4) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 Two parts. **Part A** has the four scenarios the pack must show, each as one story
@@ -21,6 +21,9 @@ six participants or fewer. `alt` blocks show error branches, optimistic-concurre
 `version` checks and idempotency (REST `Idempotency-Key`, Kafka inbox on the CloudEvents
 `id`). Error names are the model's; HTTP statuses of domain errors follow decision D-10: 409 conflicts, 422 value rules (see
 [Use Cases](/yard/contexts/yard-management/use-cases#conventions-for-every-use-case)).
+The MCP tools and the A2A skills call the same use cases through the same
+transaction (their mapping is on [Use Cases](/yard/contexts/yard-management/use-cases#agent-surfaces-which-use-cases-the-mcp-tools-and-the-a2a-skills-call);
+the delegated flow is on [Domain Message Flow](/yard/contexts/yard-management/domain-message-flow#6-agent-reads-and-one-delegated-yard-move)).
 Route parameters are written without braces. The relay publishes integration events to
 `warehouse.yard-management.events` and, as a twin, to `warehouse.yard-management.analytics`; analytics-only events
 go to the analytics topic alone. Both are keyed by the aggregate root id.

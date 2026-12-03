@@ -7,8 +7,8 @@ description: UML class diagrams of Customer Payments' domain model, events and p
 
 # Class Diagram
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `530c7cb`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `054b3de`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
 :::
 
 UML class diagrams of the `internal/domain/**` packages as the model designs them, plus
@@ -17,7 +17,7 @@ identifiers (`paymentauthorization.PaymentAuthorization`,
 `paymentauthorization.Allocation`, `refund.Refund`) and value objects. Fields are
 unexported in Go and shown with `-`; methods are shown with `+`.
 
-**As built** (`IQVO/customer-payments` develop `530c7cb`): the domain packages are `internal/domain/paymentauthorization`, `internal/domain/refund`. Exported types per package: `paymentauthorization`: `Outcome`, `AllocationAmount`, `PaymentAuthorized`, `PaymentCaptured`, `PaymentReleased`, `PaymentAuthorizationExpired`, `PaymentDeclined`, `PaymentReauthorized`, `ID`, `State`, `AllocState`, `Allocation`, `AllocationInput`, `Draft`, `PaymentAuthorization`, `Snapshot`; `refund`: `RefundIssued`, `RefundFailed`, `ID`, `State`, `Reason`, `Request`, `Limits`, `Refund`, `Snapshot`. Application packages: `internal/application/idempotency`, `internal/application/outbox`, `internal/application/parked`, `internal/application/ports`, `internal/application/provider`, `internal/application/usecases`, `internal/application/views`; adapters: `internal/adapters/inbound/http`, `internal/adapters/inbound/kafka`, `internal/adapters/inbound/mcp`, `internal/adapters/inbound/requestlog`, `internal/adapters/outbound/clock`, `internal/adapters/outbound/ids`, `internal/adapters/outbound/kafka`, `internal/adapters/outbound/memory`, `internal/adapters/outbound/outbox`, `internal/adapters/outbound/paymentprovider`, `internal/adapters/outbound/postgres`, `internal/adapters/outbound/repocontract`, `internal/adapters/outbound/telemetry`. Where a type name below differs (the UML keeps the design names), the [Ubiquitous Language](/storefront/contexts/customer-payments/ubiquitous-language) page carries the built identifier.
+**As built** (`IQVO/customer-payments` develop `054b3de`): the domain packages are `internal/domain/paymentauthorization`, `internal/domain/refund`. Exported types per package: `paymentauthorization`: `Outcome`, `AllocationAmount`, `PaymentAuthorized`, `PaymentCaptured`, `PaymentReleased`, `PaymentAuthorizationExpired`, `PaymentDeclined`, `PaymentReauthorized`, `ID`, `State`, `AllocState`, `Allocation`, `AllocationInput`, `Draft`, `PaymentAuthorization`, `Snapshot`; `refund`: `RefundIssued`, `RefundFailed`, `ID`, `State`, `Reason`, `Request`, `Limits`, `Refund`, `Snapshot`. Application packages: `internal/application/idempotency`, `internal/application/outbox`, `internal/application/pagination`, `internal/application/parked`, `internal/application/ports`, `internal/application/provider`, `internal/application/usecases`, `internal/application/views`; adapters: `internal/adapters/inbound/a2a`, `internal/adapters/inbound/http`, `internal/adapters/inbound/kafka`, `internal/adapters/inbound/mcp`, `internal/adapters/inbound/requestlog`, `internal/adapters/outbound/clock`, `internal/adapters/outbound/ids`, `internal/adapters/outbound/kafka`, `internal/adapters/outbound/memory`, `internal/adapters/outbound/outbox`, `internal/adapters/outbound/paymentprovider`, `internal/adapters/outbound/postgres`, `internal/adapters/outbound/repocontract`, `internal/adapters/outbound/telemetry`. Where a type name below differs (the UML keeps the design names), the [Ubiquitous Language](/storefront/contexts/customer-payments/ubiquitous-language) page carries the built identifier.
 
 ## 1. The PaymentAuthorization aggregate and its allocations
 
@@ -276,9 +276,11 @@ flowchart TB
     subgraph IN["internal/adapters/inbound"]
         HTTP["http<br/>checkout writes and reads,<br/>ops refunds and reads"]
         KC["kafka<br/>consumers: checkout,<br/>order-sourcing,<br/>shipping-and-tracking"]
+        MCP["mcp<br/>four L1 read tools<br/>read-only, cmd/mcp"]
+        A2A["a2a<br/>get_payment_status,<br/>get_refund_status<br/>read-only, cmd/a2a"]
         SCH["scheduler<br/>reauthorize, void unbound"]
     end
-    APP["<b>internal/application/usecases</b><br/>AuthorizePayment, VoidAuthorization<br/>CaptureAllocation, ReleaseAllocation<br/>BindOrder, ReauthorizePayment<br/>ExpireAuthorization<br/>RequestRefund, RecordRefundOutcome"]
+    APP["<b>internal/application/usecases</b><br/>AuthorizePayment, VoidAuthorization<br/>CaptureAllocation, ReleaseAllocation<br/>BindOrder, ReauthorizePayment<br/>ExpireAuthorization<br/>RequestRefund, RecordRefundOutcome<br/>GetAuthorization, ListAuthorizations<br/>GetRefund, ListRefunds (reads)"]
     DOM["<b>internal/domain</b><br/>paymentauthorization.PaymentAuthorization<br/>paymentauthorization.Allocation, ProviderRef<br/>refund.Refund"]
     PORTS["<b>internal/application/ports</b><br/>AuthorizationRepository<br/>RefundRepository<br/>ParkedFactsStore<br/>PaymentProvider (ACL)<br/>Outbox, Inbox<br/>IdempotencyStore<br/>UnitOfWork, Clock"]
     subgraph OUT["internal/adapters/outbound"]
@@ -288,6 +290,8 @@ flowchart TB
     end
     HTTP --> APP
     KC --> APP
+    MCP --> APP
+    A2A --> APP
     SCH --> APP
     HTTP -. reads .-> PORTS
     APP --> DOM
@@ -322,3 +326,20 @@ tracing. The scheduler is an inbound adapter: time triggers
 `ReauthorizePayment` and `VoidAuthorization`. The read routes
 (`GetAuthorization`, `ListAuthorizations`, `ListRefunds`) read the
 repositories through their ports without a use case.
+
+**As built** (`054b3de`), the four reads (`GetAuthorization`,
+`ListAuthorizations`, `GetRefund`, `ListRefunds`) are use cases in
+`internal/application/usecases`, and two more inbound adapters, which the model
+does not name, serve them and nothing else: `mcp` (`cmd/mcp`, the complete MCP
+surface of [service ADR 0007](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0007-agent-authority-levels-and-complete-mcp-surface.md))
+with four L1 tools (`get_payment_authorization`, `list_payment_authorizations`,
+`get_refund`, `list_refunds`), and `a2a` (`cmd/a2a`, [service ADR 0005](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0005-a2a-inbound-adapter.md))
+with two L1 skills (`get_payment_status`, `get_refund_status`). Neither holds a
+write use case, a unit of work, the outbox or the payment provider, so neither
+can authorize, void, capture, release or refund, and neither exposes a PSP
+token. Both are separate deployables: `cmd/mcp` on `:8090` (route
+`/api/mcp/customer-payments` through the Agent Router, switched off in
+warehouse-infra), `cmd/a2a` on `:8093` (route `/api/a2a/customer-payments`,
+deployed). There is no auth on REST, MCP or A2A; the in-cluster boundary is the
+access control. See
+[Service and operations](/storefront/contexts/customer-payments#service-and-operations).

@@ -28,7 +28,7 @@ network's Vendor API.
 :::info[As built]
 All twelve contexts are built as services (eleven re-checked against each
 repository's `develop` on 2026-10-26; `customer-returns`, the twelfth, read from
-its `develop` on 2026-11-16) and wired in warehouse-infra `develop`;
+its `develop` on 2026-12-02) and wired in warehouse-infra `develop`;
 each has adopted the fleet observability standard. Each ships a read-only MCP server (`cmd/mcp`,
 Streamable HTTP on `:8090`, no auth, its own reads only) exposed by the
 gateway as `/api/mcp/` + the context id — for example
@@ -44,7 +44,11 @@ report screens yet. The two seams of `customer-returns` are built on both sides:
 the reverse-label route of `shipping-and-tracking` and the return advices and
 outcomes of `vendor-connectivity` are in those services' `develop` contracts,
 and the model draws them (see the
-[context](/network/contexts/customer-returns)). The model is derived from public fulfillment-network research and the fleet's repositories. The canonical model is
+[context](/network/contexts/customer-returns)). `customer-returns` also ships a
+read-only A2A agent (`cmd/a2a`, one L1 skill; released at `v0.1.10` and applied
+to the k3s cluster, pods checked 2026-12-02), reached with its MCP server
+through the Agent Router at `/api/a2a/customer-returns` and
+`/api/mcp/customer-returns`. The model is derived from public fulfillment-network research and the fleet's repositories. The canonical model is
 [`network/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/network/model/model.yaml);
 every page is derived from it, and a CI gate fails the build when a page names
 a message the model does not have. Where a service had to decide something the model left open, the decision is an assumption in that service's ADRs and appears in the [gap register](/network/strategic-design/model-gap-register).

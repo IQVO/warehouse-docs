@@ -7,8 +7,8 @@ description: "UML class diagrams of the Yard Management domain (YardVisit, Trail
 
 # Class Diagram
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.4, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/yard-management](https://github.com/IQVO/yard-management), released at v0.1.4 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.4 commit `44d605e` in warehouse-infra since 2026-11-18, checked 2026-12-02): yard-management switches on its API and relay (at the check the relay was 1/1 and the API 0/1 Pending on the NotReady agent node `k3s-agent2`); dock-scheduling runs its API only (it relays inline). The MCP server (25 tools on `develop` `3bcfc22`, 21 in v0.1.4) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 UML class diagrams of the `internal/domain/**` packages of the built service (`yardvisit`,
@@ -491,6 +491,8 @@ Inbound side: adapters, use cases and domain packages.
 flowchart LR
     subgraph IN["adapters/inbound"]
         HTTP["http<br/>and cron sweeps"]
+        MCP["mcp<br/>cmd/mcp, 25 tools"]
+        A2A["a2a<br/>cmd/a2a, 2 skills"]
         KAF["kafka"]
     end
     subgraph APP["application/usecases"]
@@ -509,6 +511,10 @@ flowchart LR
     HTTP --> UC2
     HTTP --> UC3
     HTTP --> UC4
+    MCP --> UC2
+    MCP --> UC3
+    MCP --> UC4
+    A2A --> UC3
     KAF --> UC2
     KAF --> UC3
     UC1 --> D1
@@ -547,11 +553,15 @@ Derived from: `model.yaml → contexts[yard-management].inbound`, `.consumes`,
 `.read_models`, `.policies`, `conventions.integration_rules` (own database,
 transactional outbox, idempotent consumers, Postgres and Kafka only).
 
-All paths are under `internal/` (`internal/adapters/inbound/{http,kafka,mcp}`,
+All paths are under `internal/` (`internal/adapters/inbound/{http,kafka,mcp,a2a}`,
 `internal/application/usecases`, `internal/domain`, `internal/application/ports`,
-`internal/adapters/outbound/{postgres,kafka,analyticsstore,memory,system}`). The service has five binaries under
-`cmd/` (`api`, `mcp`, `relay`, `yard-projector`, `yard-reports`); `http` is the `api` binary and `mcp` serves the
-14 tools of the service's MCP server (8 reads, 6 L3 writes). The ports are named as in `ports.go`: the five
+`internal/adapters/outbound/{postgres,kafka,analyticsstore,memory,system}`). The service has six binaries under
+`cmd/` on `develop` (`api`, `mcp`, `a2a`, `relay`, `yard-projector`, `yard-reports`; v0.1.4 ships five, without
+`a2a`); `http` is the `api` binary, `mcp` serves the 25 tools of the service's MCP server (11 L1 reads, 3 L2
+recommendations, 11 L3 writes; the registry golden
+`internal/adapters/inbound/mcp/testdata/tool_registry.golden.json` pins the set and the authority of each, and
+v0.1.4 ships 21 of them without the L2 tools) and `a2a` the two skills of the service's A2A agent (`yard_status`
+L1, `request_yard_move` L3, service ADR 0020), each over the same `usecases.Yard`. The ports are named as in `ports.go`: the five
 repositories, the read ports `Locations`, `Appointments`, `Closures`, `Asns` and `Receipts` with a feed each,
 `LocationLock`, `EventPublisher`, `ProcessedEvents`, `IDGen`, `Clock`, `IdempotencyStore` and `UnitOfWork`. The
 KPI reports read an analytics store (`analyticsstore`) fed from the analytics topic. The dashed arrows mean every use case
@@ -565,6 +575,11 @@ projectors (updates of `LocationView`, `AppointmentView` and the other views, no
 as a node).
 
 Omitted: the HTTP read path (the `GET` routes read the repositories and read models
-directly); `Clock` has no adapter package. There are no outbound HTTP clients:
-`sync_calls` is empty. A gate camera, ANPR or kiosk is a further inbound adapter that
-issues `CheckInVisit`, not a new context.
+directly); the use cases of the service the model has no command for, which the `mcp`
+adapter reaches: the compliance inspections of service ADR 0015 (`open_inspection`,
+`record_inspection_item` and `complete_inspection` are L3 tools, `get_inspection` and
+`list_trailer_inspections` L1 tools) and the four agent features of service ADR 0021
+(`recommend_next_door`, `propose_pickup_plan` and `list_gate_record_gaps`, L2;
+`check_time_on_site`, L1), none of which the `a2a` adapter calls; `Clock` has no adapter
+package. There are no outbound HTTP clients: `sync_calls` is empty. A gate camera,
+ANPR or kiosk is a further inbound adapter that issues `CheckInVisit`, not a new context.

@@ -7,8 +7,8 @@ description: The ddd-crew Bounded Context Canvas v5 for Checkout, with purpose, 
 
 # Bounded Context Canvas
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `ab4f0e9`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `checkout` service is built on develop ([`IQVO/checkout`](https://github.com/IQVO/checkout) at `51e0379`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/checkout#service-and-operations) section lists it.
 :::
 
 Following the ddd-crew [Bounded Context Canvas v5](https://github.com/ddd-crew/bounded-context-canvas).
@@ -42,6 +42,7 @@ flowchart LR
     subgraph IN["Inbound - who commands or queries it"]
         direction TB
         in0(["Shopper via storefront-bff<br/>(experience layer)"]):::actor
+        in1(["AI clients<br/>(MCP tool, A2A agent)"]):::actor
     end
     subgraph BC["checkout - Supporting subdomain - storefront tier"]
         direction TB
@@ -49,8 +50,10 @@ flowchart LR
     end
     in0 -->|"cmd - REST<br/>OpenSession, ConfirmSession"| BC
     in0 -.->|"qry - REST<br/>GetSession"| BC
+    in1 -.->|"qry - MCP / A2A<br/>get_checkout_session,<br/>checkout_session_status"| BC
     linkStyle 0 stroke:#1971c2,stroke-width:1.5px
     linkStyle 1 stroke:#2f9e44,stroke-width:1.5px
+    linkStyle 2 stroke:#2f9e44,stroke-width:1.5px
     class BC bc
 ```
 
@@ -98,6 +101,9 @@ The diagrams omit assumptions, verification metrics, open questions and the
 ubiquitous language (sections below) and the relationship pattern per
 message (see the tables). The model lists no consumed event for this context
 (`consumes: []`): everything it learns it learns from a synchronous answer.
+The `AI clients` collaborator is **as built** (`cmd/mcp` and `cmd/a2a`, service
+ADRs 0005 and 0007): the model has no agent row, and the agent surface is the
+`GetSession` read only.
 
 ## Name
 
@@ -143,14 +149,19 @@ To run the purchase saga. The context:
 | --- | --- | --- | --- | --- |
 | Shopper via `storefront-bff` | `OpenSession` | Command | REST `POST /checkout-sessions` | UI |
 | Shopper via `storefront-bff` | `ConfirmSession` | Command | REST `POST /checkout-sessions/{sessionId}/confirmations` | UI |
-| Shopper via `storefront-bff` | `GetSession` | Query | REST `GET /checkout-sessions/{sessionId}` | UI |
+| Shopper via `storefront-bff` | `GetSession` | Query | REST `GET /checkout-sessions/{sessionId}`; the same read over MCP (as built) | UI |
+| AI clients (agents; **as built**, not in the model) | `GetSession` | Query, the A2A delegation entry | MCP tool `get_checkout_session` at `/api/mcp/checkout` (switched off in warehouse-infra); A2A skill `checkout_session_status` at `/api/a2a/checkout` through the Agent Router (deployed) | Open Host Service, read-only, L1 inform |
 
 Route-to-command note: the three routes map onto `OpenSession`,
 `ConfirmSession` and `GetSession`. The other seven commands of the aggregate
 (`RecordAuthorization`, `RecordDecline`, `RecordPlacementInDoubt`,
 `RecordPlaced`, `RecordRequoteRequired`, `RecordFailure`, `ExpireSession`)
 have no inbound route: they are the outcomes the saga records on itself, from
-the answers of its outbound calls and from the two policies.
+the answers of its outbound calls and from the two policies. **As built**, the
+MCP tool `get_checkout_session` and the A2A skill `checkout_session_status` are
+the same `GetSession` read, served by two read-only binaries (`cmd/mcp`,
+`cmd/a2a`) over the use case the REST route uses; no agent surface opens or
+confirms a session, because both move a shopper's money.
 
 ## Outbound Communication
 

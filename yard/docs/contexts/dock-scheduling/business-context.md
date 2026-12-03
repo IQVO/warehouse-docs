@@ -7,8 +7,8 @@ description: "Why the warehouse fleet needs one owner of door time: a calendar t
 
 # Business Context
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.3, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.3 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.3 commit `a1a029c` in warehouse-infra since 2026-11-16, checked 2026-12-02): dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. The MCP server (18 tools on `develop` `096db0a`, 14 in v0.1.3) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 ## The problem in plain language
@@ -155,7 +155,9 @@ and makes no claim about any vendor's internal design. The names here
   or calls a retail-network service; the only channel stays
   `network-fulfillment` and the Vendor API. Outbound pickups are known from
   the fleet's own CPT schedule (YD-0005).
-- **Authentication and driver data.** The fleet has no auth on REST or MCP;
-  no driver PII is stored here (a driver is an opaque `driver_ref` in
-  `yard-management`).
+- **Authentication and driver data.** The fleet has no auth on REST, MCP or
+  A2A (the in-cluster boundary is the access control; the agent surfaces reach
+  the cluster through the Agent Router, `/api/mcp/dock-scheduling` and
+  `/api/a2a/dock-scheduling`); no driver PII is stored here (a driver is an
+  opaque `driver_ref` in `yard-management`).
 - **Automatic rescheduling.** An at-risk appointment is advisory only.

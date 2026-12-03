@@ -7,8 +7,8 @@ description: "One UML sequence diagram per Dock Scheduling command use case, fro
 
 # Sequence Diagrams
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.3, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.3 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.3 commit `a1a029c` in warehouse-infra since 2026-11-16, checked 2026-12-02): dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. The MCP server (18 tools on `develop` `096db0a`, 14 in v0.1.3) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 One UML sequence diagram per command use case of
@@ -16,7 +16,9 @@ One UML sequence diagram per command use case of
 hexagonal layout of the built service: inbound adapter → use case → aggregate → repositories and
 views → outbox (same transaction) → relay → Kafka. The outbox, the relay and Kafka
 share one lifeline ("outbox and relay to Kafka") to keep each diagram at five
-participants.
+participants. The MCP tools and the A2A skill call the same use cases through the
+same transaction (their mapping is on [Use Cases](/yard/contexts/dock-scheduling/use-cases#agent-surfaces-which-use-cases-the-mcp-tools-and-the-a2a-skills-call);
+the delegated flow is on [Domain Message Flow](/yard/contexts/dock-scheduling/domain-message-flow#5-a-delegated-reschedule-the-ops-agent-proposes-a-person-approves-the-a2a-skill-reschedules)).
 `alt` blocks show error branches, optimistic-concurrency `version` checks and
 idempotency (REST `Idempotency-Key`, Kafka inbox on the CloudEvents `id`).
 Errors named `ErrNotFound`, `ErrIllegalTransition`, `ErrConcurrentUpdate` and

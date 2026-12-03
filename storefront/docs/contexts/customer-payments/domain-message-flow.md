@@ -2,17 +2,17 @@
 id: domain-message-flow
 title: Domain Message Flow
 sidebar_label: Domain Message Flow
-description: Six Customer Payments scenarios as ddd-crew domain message flows, covering authorize and void at checkout, capture on shipment, parked facts applied on bind, release on cancellation, refund on a lost or returned package, and re-authorization before expiry.
+description: Seven Customer Payments scenarios as ddd-crew domain message flows, covering authorize and void at checkout, capture on shipment, parked facts applied on bind, release on cancellation, refund on a lost or returned package, re-authorization before expiry, and an agent reading payment status over MCP or A2A.
 ---
 
 # Domain Message Flow
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `530c7cb`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `054b3de`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
 :::
 
 Following ddd-crew [Domain Message Flow Modelling](https://github.com/ddd-crew/domain-message-flow-modelling).
-Six scenarios. Participants are contexts, actors and the external provider.
+Seven scenarios. Participants are contexts, actors and the external provider.
 Every arrow is a message from the model, prefixed `cmd:` (command), `qry:`
 (query) or `evt:` (event). A `Note` names a command a context runs on itself.
 Kafka is drawn as one participant. Event names are written
@@ -214,3 +214,32 @@ Omitted: `VoidUnboundAuthorizations`, the other clock policy (no
 `CheckoutCompleted` after 24 h: void). The `opt` block shows where the model
 allows an expiry; it does not say what runs `ExpireAuthorization` or what
 happens when the provider declines the reauthorization.
+
+## 7. An agent asks where a payment or a refund stands (MCP / A2A)
+
+```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 120, "actorMargin": 24, "messageMargin": 28, "boxMargin": 6, "noteMargin": 6, "mirrorActors": false}}}%%
+sequenceDiagram
+    autonumber
+    participant AG as AI client
+    participant CP as customer-payments
+    AG->>CP: qry: get_payment_authorization, get_refund,<br/>list_payment_authorizations, list_refunds (MCP),<br/>get_payment_status, get_refund_status (A2A)
+    Note over CP: GetAuthorization, ListAuthorizations,<br/>GetRefund, ListRefunds, the reads<br/>behind the ops routes, no provider call
+    CP-->>AG: qry: reply authorizations or refunds,<br/>never a PSP token or card data
+```
+
+Derived from: **as built** (`054b3de`), not from the model:
+`internal/adapters/inbound/mcp/tools.go` (four L1 tools),
+`internal/adapters/inbound/a2a/skills.go` (two L1 skills), the four read use
+cases in `internal/application/usecases`, service
+[ADR 0007](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0007-agent-authority-levels-and-complete-mcp-surface.md)
+and [ADR 0005](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0005-a2a-inbound-adapter.md).
+
+The agent surface is these four reads: an agent asks by id, order or checkout
+session and gets what storefront ops get on their routes, through the Agent
+Router (`/api/mcp/customer-payments`, switched off in warehouse-infra;
+`/api/a2a/customer-payments`, deployed). A2A is delegation only: no fact
+travels over it, and no tool or skill authorizes, voids, captures, releases or
+refunds. Omitted: the MCP server's resource
+`warehouse://customer-payments/orders/{orderId}/payment-status` and prompt
+`investigate_order_payment`, and the transports' own handshakes.

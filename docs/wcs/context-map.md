@@ -5,7 +5,7 @@ sidebar_label: Context map
 description: The three WCS bounded contexts and every relationship to the existing fleet and to the emulated equipment, with the context-mapping pattern, the channel and what crosses each one. All three contexts are built on develop (the shared floor map's PK1/FWD1/CLR1 handoff points completed by plan WCS-06).
 ---
 
-{/* drift-allow-file: the WCS tier mixes built (asrs-control) and proposed contexts; routes here are design proposals except where the page says a context is built */}
+{/* drift-allow-file: the WCS tier's three contexts are built and released; the facility-layout ACL (relationship 3) stays a design proposal, and routes here are design proposals except where the page says a context is built */}
 
 # WCS context map
 
@@ -28,7 +28,7 @@ flowchart TB
     FL["facility-layout"]
   end
   EM["exception-management<br/>existing"]
-  subgraph WCS["WCS tier - asrs-control built, amr-fleet-control and material-flow-control designed"]
+  subgraph WCS["WCS tier - three contexts built"]
     direction LR
     MFC["material-flow-control<br/>Supporting"]
     AMR["amr-fleet-control<br/>Generic"]
@@ -93,8 +93,11 @@ Arrows point from upstream to downstream.
   subsystem-controller interface, so a vendor controller behind an adapter can
   replace either context without changing `material-flow-control`.
 - **Read-only consumers are not drawn.** `warehouse-ops-agent` and
-  `warehouse-console` will read equipment state and container position the way
-  they read every other context.
+  `warehouse-console` read equipment state and container position the way
+  they read every other context. The three contexts also expose read-only
+  MCP servers and A2A agents (every tool and skill L1; see
+  [Agent surfaces](/wcs#agent-surfaces-mcp-and-a2a)); those surfaces
+  are not relationships on this map either.
 
 ## Why a REST command at relationship 1
 

@@ -2,13 +2,13 @@
 id: domain-message-flow
 title: Domain Message Flow
 sidebar_label: Domain Message Flow
-description: "Four Dock Scheduling scenarios as ddd-crew domain message flows: booking, arrival to completion, late ETA and no-show, and closure with ASN cancellation."
+description: "Dock Scheduling as ddd-crew domain message flows: booking, arrival to completion, late ETA and no-show, closure with ASN cancellation, and the agent surfaces (MCP reads, one A2A-delegated reschedule after a human approval)."
 ---
 
 # Domain Message Flow
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.3, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.3 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.3 commit `a1a029c` in warehouse-infra since 2026-11-16, checked 2026-12-02): dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. The MCP server (18 tools on `develop` `096db0a`, 14 in v0.1.3) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 Following ddd-crew [Domain Message Flow Modelling](https://github.com/ddd-crew/domain-message-flow-modelling).
@@ -173,3 +173,59 @@ leave an active appointment outside the hours (decision D-8); the phase-2 pickup
 [Domain Events](/yard/contexts/dock-scheduling/domain-events). The refusal that
 lists the appointment ids is the model's only help for a planner closing a
 door; `ListAppointments` takes filters (for example `atRisk`), which are in the OpenAPI contract.
+
+## 5. A delegated reschedule: the ops agent proposes, a person approves, the A2A skill reschedules
+
+As built on `develop` (read 2026-12-02; dock-scheduling ADR 0015 and 0016,
+warehouse-ops-agent ADR 0035). Unlike the four flows above these messages are
+not rows of the model: they are the agent surfaces of the service. This is the
+one write an agent reaches on this context, a delegation over A2A after a human
+approval, with the attribution on the raised fact; the reads before it go over
+MCP. Neither surface is deployed today (`mcp.enabled: false`, no `a2a` block,
+no endpoint set on the agent).
+
+```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 120, "actorMargin": 24, "messageMargin": 28, "boxMargin": 6, "noteMargin": 6, "mirrorActors": false}}}%%
+sequenceDiagram
+    autonumber
+    actor DP as Dock<br/>planner
+    participant OPS as warehouse-<br/>ops-agent
+    participant DS as dock-<br/>scheduling
+    participant YM as yard-<br/>management
+    participant WP as warehouse-<br/>planning
+    participant IR as inbound-<br/>receiving
+    OPS->>DS: qry: MCP list_at_risk_appointments,<br/>get_dock_calendar,<br/>get_door_availability (L1)
+    DS-->>OPS: at-risk appointments,<br/>slot grid, free windows
+    Note over OPS: policy.NextValidSlot picks one slot<br/>on the appointment's own door (L2,<br/>token-less while DOCK_SCHEDULING_A2A_URL is unset)
+    DP->>OPS: cmd: POST /yard-dock/reschedule/proposals<br/>siteId, appointmentId
+    OPS-->>DP: proposalId ydp-nonce,<br/>one token bound to appointment,<br/>door, window and version
+    DP->>OPS: cmd: POST /yard-dock/reschedule/proposals/<br/>proposalId/approvals token, approvedBy
+    OPS->>DS: cmd: A2A book_or_reschedule_appointment<br/>operation reschedule, expectedVersion,<br/>idempotencyKey reschedule-proposalId,<br/>proposalId, approvedBy, agentId (L3)
+    Note over DS: RescheduleAppointment under the<br/>idempotency guard, DoorSchedule.CheckNoOverlap<br/>refuses an overlap
+    alt the appointment changed since the proposal
+        DS-->>OPS: problem precondition-failed
+        OPS-->>DP: 409 appointment-changed
+    else rescheduled
+        Note over DS: outbox row stamped initiated_by<br/>via a2a, proposal_id, approved_by, agent_id
+        DS-->>OPS: appointment BOOKED, new window, version
+        OPS-->>DP: 200 appointment
+        DS->>YM: evt: dockappointment.<br/>DockAppointmentRescheduled
+        DS->>WP: evt: dockappointment.<br/>DockAppointmentRescheduled
+        DS->>IR: evt: dockappointment.<br/>DockAppointmentRescheduled
+    end
+```
+
+Source: dock-scheduling `docs/adr/0015-a2a-inbound-adapter.md` and
+`0016-agent-planning-and-attribution.md`, `internal/adapters/inbound/a2a/server.go`,
+`write.go` and `skills.go`, `internal/adapters/inbound/mcp/tools_read.go` (`096db0a`);
+warehouse-ops-agent `docs/docs/adr/0035-yard-and-dock-slice.md`, `cmd/agent/yard_dock.go`,
+`internal/application/usecases/reschedule_outlook.go` (`abc8472`).
+
+Omitted: the Agent Card fetch (`/.well-known/agent-card.json`), the idempotency
+replay (the same `idempotencyKey` replays the stored answer), the analytics twin of
+the event, the api's relay hop (`cmd/a2a` starts no relay: the event leaves through
+the outbox and the relay of `cmd/api`), and the agent's own LLM steps (the slot choice
+is code, the model only words the answer). The two L2 tools of the MCP server
+(`propose_reschedule_plan`, `propose_late_arrival_actions`) and their `apply_reschedule_plan`
+are a planner's flow over MCP, not drawn; see
+[Use Cases](/yard/contexts/dock-scheduling/use-cases#agent-surfaces-which-use-cases-the-mcp-tools-and-the-a2a-skills-call).

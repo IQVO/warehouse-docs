@@ -17,7 +17,8 @@ One application service per command in
 [Sequence Diagrams](/network/contexts/customer-returns/sequence-diagrams).
 Reads (`GetReturnAuthorization`, `ListReturnAuthorizations`) go to the
 repository; a read of an expired, untouched authorization cancels it first
-(`LazyExpiry`).
+(`LazyExpiry`). The same two reads back the MCP tools and the A2A skill; see
+[Reads over REST, MCP and A2A](#reads-over-rest-mcp-and-a2a).
 
 ## Conventions for every use case
 
@@ -115,6 +116,32 @@ repository; a read of an expired, untouched authorization cancels it first
   (`AUTHORIZED → IN_TRANSIT`, `AUTHORIZED → PICKUP_FAILED`) with no route and
   no consumer.
 - **Events:** none.
+
+## Reads over REST, MCP and A2A
+
+- **Use cases:** `GetReturnAuthorization` and `ListReturnAuthorizations`
+  (`internal/application/usecases/queries.go`). REST, MCP and A2A call the same
+  two; there is no agent-only read and no agent write (service ADRs 0006, 0009
+  and 0011, read on `develop` `5f2d5e6` on 2026-12-02).
+- **REST:** `GET /return-authorizations/{authorizationId}` and
+  `GET /return-authorizations?orderId=` (keyset pages of 20 by default, at most
+  100).
+- **MCP** (`cmd/mcp`, port 8090, Streamable HTTP at `/api/mcp/customer-returns`
+  through the Agent Router): tools `get_return_authorization` (argument
+  `authorizationId`) and `list_return_authorizations` (`orderId`, optional
+  `cursor` and `limit`), both L1 with `readOnlyHint`. The one resource template,
+  `warehouse://customer-returns/return-authorizations/{authorizationId}`, loads
+  the same authorization without a tool call, and the prompt
+  `review_return_authorization` names both tools without calling them.
+- **A2A** (`cmd/a2a`, port 8093, JSON-RPC 2.0 at `/api/a2a/customer-returns`
+  through the Agent Router): one skill, `get_return_authorization` (argument
+  `authorizationId`, tag `authority:L1`), answering the authorization as a data
+  part plus a one-line summary; an unknown id is a `404 not-found` problem.
+- **Errors:** the REST slugs above, as tool errors and as A2A problems
+  (`not-found`, `validation-failed`; `internal-error` never leaks its cause).
+- **Not exposed:** `AuthorizeReturn`, `IssueLabel`, `CancelReturn` and
+  `ApplyOutcome` have no tool and no skill; they stay REST-only and
+  consumer-only.
 
 ## Read-model consumers
 

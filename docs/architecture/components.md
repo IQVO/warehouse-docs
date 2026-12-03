@@ -77,22 +77,38 @@ in this fleet: there are no `chi`, `pgx`, `kafka-go` or SQL types anywhere
 under `internal/domain/`, and no JSON struct tags either — because a JSON tag
 would mean the domain model had started serving a transport concern.
 
-## The three inbound adapters, and why there are three
+## The four inbound adapters, and why there are four
 
-Every context exposes the same three driving surfaces over the same use cases.
-They are genuinely different contracts, not three spellings of one:
+Every context exposes the same four driving surfaces over the same use cases.
+They are genuinely different contracts, not four spellings of one:
 
 | Adapter | Contract | Consumer | Writes? |
 | --- | --- | --- | --- |
 | `inbound/http` | REST, specified in `apis/openapi.yaml`, Spectral-linted in CI | Other contexts, the console, humans | Yes |
 | `inbound/kafka` | The upstream context's published language, specified in `apis/asyncapi.yaml` | This context reacting to others' events | Yes |
-| `inbound/mcp` | MCP tools over Streamable HTTP | `warehouse-ops-agent` and AI clients | **No — read-only by charter** |
+| `inbound/mcp` | MCP tools over Streamable HTTP | `warehouse-ops-agent` and AI clients | By authority level ([Agentic Standard v2](/architecture/agentic-standard)): L1 tools read and change nothing, and are the default; an L2 tool returns a proposal and changes nothing; an L3 tool writes behind a human approval, and only where an ADR in the owning context grants it |
+| `inbound/a2a` | A2A skills as JSON-RPC over HTTP; the Agent Card at `/.well-known/agent-card.json` | AI agents delegating a goal through the Agent Router | Only behind an L3 skill with a human approval |
 
 The MCP surface is deliberately curated and intent-level ("get the backlog
 telemetry"), never a generic query interface over the database. It runs as its
 own `cmd/mcp` binary so that agent traffic cannot destabilise the OLTP
 process, and it is additive: it was added to every context without changing a
-single existing REST or Kafka contract.
+single existing REST or Kafka contract. The first MCP servers were read-only
+by charter; Agentic Standard v2 replaced that fleet-wide charter with a
+declared authority level per tool (the `_meta["com.warehouse/authority"]` key:
+L1 reads by default, a write L3 or above behind an ADR in the owning context),
+and each context's own ADR still decides what its server offers, held by a
+read-only fitness test per repository.
+
+The A2A adapter (`cmd/a2a`, port 8093) has the same shape one step further
+out, and it is **delegation only**: a client hands the context's agent a
+goal-shaped skill, the agent answers from its own state through its own use
+cases, and facts still travel as CloudEvents on Kafka; a skill never proxies
+another context's data. Every skill declares its level as an `authority:L1`
+to `authority:L4` tag. REST, MCP and A2A stay unauthenticated by the fleet
+decision: the in-cluster boundary is the access control, REST reaches Kong at
+`/api/<ctx>`, and MCP and A2A reach the Agent Router at `/api/mcp/<ctx>` and
+`/api/a2a/<ctx>` (warehouse-infra ADR 0014 and 0015).
 
 ## The outbound ports, and the substitution they enable
 

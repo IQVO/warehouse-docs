@@ -7,8 +7,8 @@ description: "The ddd-crew Bounded Context Canvas v5 for Dock Scheduling, with e
 
 # Bounded Context Canvas
 
-:::info[Built, released at v0.1.2, applied to k3s (reduced footprint)]
-Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.2 (first release v0.1.0 on 2026-11-09) and applied to the k3s cluster on 2026-11-10 in a reduced footprint: dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. Their MCP servers, analytics projectors, report services and sweeps are registered in warehouse-infra but switched off until the cluster has room, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
+:::info[Built, released at v0.1.3, applied to k3s (reduced footprint); MCP and A2A built, not deployed]
+Built on develop (merged 2026-11-08) in [IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), released at v0.1.3 (first release v0.1.0 on 2026-11-09; applied to the k3s cluster on 2026-11-10 at v0.1.2 in a reduced footprint, and the image pinned to the v0.1.3 commit `a1a029c` in warehouse-infra since 2026-11-16, checked 2026-12-02): dock-scheduling runs its API only (it relays inline); yard-management runs its API and relay. The MCP server (18 tools on `develop` `096db0a`, 14 in v0.1.3) is registered in warehouse-infra but switched off until the cluster has room; the A2A agent (two skills) is built on develop (2026-12-02), not released and not deployed (the chart carries it off by default and warehouse-infra has no `a2a` block); the analytics projectors, report services and sweeps are registered but switched off, so the KPI reports of yard-management ADR 0011 are released, not yet served. The page still derives from [`yard/model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/yard/model/model.yaml); where the as-built service differs, the model and this page say so (see the as-built notes).
 :::
 
 Following the ddd-crew [Bounded Context Canvas v5](https://github.com/ddd-crew/bounded-context-canvas).
@@ -45,6 +45,7 @@ flowchart LR
         in1(["Dock planner"]):::actor
         in2(["Any context"]):::actor
         in3["Scheduler cron<br/>no-show sweep"]:::self
+        in8(["warehouse-ops-agent<br/>or AI client<br/>over the Agent Router"]):::actor
         in4["yard-management"]:::ctx
         in5["facility-layout"]:::ctx
         in6["inbound-receiving"]:::ctx
@@ -62,6 +63,8 @@ flowchart LR
     in5 ==>|"evt - Kafka<br/>LocationSlotRegistered,<br/>LocationSlotDecommissioned,<br/>ZoneRegistered"| BC
     in6 ==>|"evt - Kafka<br/>ASNRegistered,<br/>ASNCancelled"| BC
     in7 ==>|"evt - Kafka<br/>CPTScheduleChanged"| BC
+    in8 -.->|"qry - MCP and A2A<br/>ListAppointments, GetAppointment,<br/>GetDoorAvailability, GetDockCalendar,<br/>ListAtRisk, GetDockBriefing, GetCarrier"| BC
+    in8 -->|"cmd - MCP and A2A<br/>BookAppointment, RescheduleAppointment,<br/>CancelAppointment, ReportEta,<br/>plan proposals and apply,<br/>carrier registry"| BC
     linkStyle 0 stroke:#1971c2,stroke-width:1.5px
     linkStyle 1 stroke:#1971c2,stroke-width:1.5px
     linkStyle 2 stroke:#2f9e44,stroke-width:1.5px
@@ -70,6 +73,8 @@ flowchart LR
     linkStyle 5 stroke:#e8590c,stroke-width:2.5px
     linkStyle 6 stroke:#e8590c,stroke-width:2.5px
     linkStyle 7 stroke:#e8590c,stroke-width:2.5px
+    linkStyle 8 stroke:#2f9e44,stroke-width:1.5px
+    linkStyle 9 stroke:#1971c2,stroke-width:1.5px
     class BC bc
 ```
 
@@ -145,7 +150,7 @@ from the other, and neither records the other's facts.
 | Role | Evidence in the model |
 | --- | --- |
 | **Specification** (door calendar) | `DockCalendar` holds operating hours, closures and settings; every booking is checked against it; `GetDockCalendar` and `GetDoorAvailability` publish it. |
-| **Gateway for carriers** (Open Host Service) | The carrier scheduler books, reschedules, cancels and reports ETAs over REST (`relationship: OHS`); any context queries over REST (OHS). |
+| **Gateway for carriers** (Open Host Service) | The carrier scheduler books, reschedules, cancels and reports ETAs over REST (`relationship: OHS`); any context queries over REST (OHS); agent clients reach the same reads and the booking writes over MCP and the A2A skill (built, switched off). |
 | **Analysis** (adherence) | Read model `AdherenceReport`: on-time, early, late and no-show share per site and carrier, built from the analytics topic; route `GET /reports/schedule-adherence`. |
 
 ## Inbound Communication
@@ -171,6 +176,11 @@ full type string (`process-path-management` is in the `wes` tier:
 | Any context | `GetDoorAvailability` | Query | REST `GET /doors/{doorCode}/availability` | OHS |
 | Any context | `GetDockCalendar` | Query | REST `GET /sites/{siteId}/dock-calendar` | OHS |
 | Scheduler (cron) | `MarkNoShow` | Command | REST `POST /no-show-sweeps` | UI |
+| `warehouse-ops-agent`, AI clients | `ListAppointments`, `GetAppointment`, `GetDoorAvailability`, `GetDockCalendar`, `ListAtRisk`, `GetDockBriefing`, `ListCarriers`, `GetCarrier` (L1 tools; the ops agent wires seven of the eight) | Query | MCP `/api/mcp/dock-scheduling` (Agent Router, rewritten to `/mcp`) | OHS |
+| AI clients | `propose_reschedule_plan`, `propose_late_arrival_actions` (L2 tools: a stored proposal, no change) | Query | MCP `/api/mcp/dock-scheduling` | OHS |
+| AI clients | `BookAppointment`, `RescheduleAppointment`, `CancelAppointment`, `ReportEta`, `ApplyReschedulePlan`, `RegisterCarrier`, `SuspendCarrier`, `ReinstateCarrier` (L3 tools, each with `idempotencyKey` and `initiated_by`) | Command | MCP `/api/mcp/dock-scheduling` | OHS |
+| Delegating agent (`warehouse-ops-agent` with `DOCK_SCHEDULING_A2A_URL` set, or any agent client) | `appointment_options` (L1 skill) | Query | A2A `/api/a2a/dock-scheduling` (Agent Router, rewritten to `/`) | OHS |
+| Delegating agent | `book_or_reschedule_appointment` (L3 skill: `BookAppointment` or `RescheduleAppointment`) | Command | A2A `/api/a2a/dock-scheduling` | OHS |
 | `yard-management` | `VisitCheckedIn` | Event | Kafka `warehouse.yard-management.events`, `com.warehouse.wms.yard-management.yardvisit.VisitCheckedIn` | Customer/Supplier |
 | `yard-management` | `VisitRejected` | Event | Kafka `warehouse.yard-management.events`, `com.warehouse.wms.yard-management.yardvisit.VisitRejected` | Customer/Supplier |
 | `yard-management` | `TrailerDocked` | Event | Kafka `warehouse.yard-management.events`, `com.warehouse.wms.yard-management.trailer.TrailerDocked` | Customer/Supplier |
@@ -185,6 +195,14 @@ full type string (`process-path-management` is in the `wes` tier:
 Reports: `GET /reports/schedule-adherence` and `GET /reports/freshness` are served by
 the separate `reports` binary from `apis/openapi-reports.yaml` (read-only, on the analytics
 database) and have an `inbound` row of their own (dock planner, query).
+
+The MCP and A2A rows are as built on `develop` `096db0a` (read 2026-12-02; service ADRs
+0007, 0012, 0015 and 0016), not rows of the model: the 18 MCP tools (8 L1, 2 L2, 8 L3)
+and the two A2A skills call the same use cases as their REST twins, listed on
+[Use Cases](/yard/contexts/dock-scheduling/use-cases#agent-surfaces-which-use-cases-the-mcp-tools-and-the-a2a-skills-call).
+Both surfaces are built on `develop` and switched off: `mcp.enabled: false` in
+warehouse-infra, no `a2a` block there, and v0.1.3 ships the MCP server with 14 tools
+and no A2A agent (see [Status](/yard/contexts/dock-scheduling#status)).
 
 ## Outbound Communication
 

@@ -7,8 +7,8 @@ description: Why moving money with the shipment facts is the storefront's Generi
 
 # Business Context
 
-:::info[Built on develop, not deployed]
-Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `530c7cb`, checked 2026-10-27) and not deployed (no warehouse-infra entry). Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
+:::info[Released at v0.1.4, applied to the k3s cluster]
+Derived from [`model/model.yaml`](https://github.com/IQVO/warehouse-docs/blob/main/storefront/model/model.yaml). The `customer-payments` service is built on develop ([`IQVO/customer-payments`](https://github.com/IQVO/customer-payments) at `054b3de`, checked 2026-12-02), released at v0.1.4 and applied to the k3s cluster: the api and the A2A agent are deployed, the MCP server is registered in warehouse-infra and switched off. Every `Err...` name, REST route and CloudEvents type of this context named on this page exists in the service; where the built service differs from the model's design, the page says so (**As built**) or the context's [Service and operations](/storefront/contexts/customer-payments#service-and-operations) section lists it.
 :::
 
 ## The problem in plain language
@@ -56,6 +56,15 @@ stores no PII, and it never sees a card number — only PSP tokens.
 The shopper is a synthetic person who never calls a payment route: the
 card details are entered into the provider's hosted fields, and the
 storefront hands only the resulting token to `checkout`.
+
+The fleet has no auth on REST, MCP or A2A: the in-cluster boundary is the
+access control. **As built**, an AI client can ask where a payment or a refund
+stands through four MCP tools (`get_payment_authorization`,
+`list_payment_authorizations`, `get_refund`, `list_refunds`) or two A2A skills
+(`get_payment_status`, `get_refund_status`), all L1 inform, and gets what
+storefront ops get on their read routes, never a PSP token or card data; no
+tool or skill authorizes, voids, captures, releases or refunds (see
+[Service and operations](/storefront/contexts/customer-payments#service-and-operations)).
 
 ## Decisions this context makes
 
