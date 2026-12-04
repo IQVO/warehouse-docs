@@ -6,9 +6,14 @@ The fleet's A2A agents (one per bounded context) each serve an Agent Card at
 docs/architecture/a2a-agents.json (the registry) and the page generated from
 it (docs/architecture/a2a-agents.md) in step with those live cards.
 
-  a2a-cards.py --write BASE      fetch every registered agent's live card from
-                                 BASE (e.g. http://localhost:8000), rewrite the
-                                 registry JSON and the page
+  a2a-cards.py --write BASE [AGENT ...]
+                                 fetch every registered agent's live card from
+                                 BASE (the Agent Router edge, e.g.
+                                 http://localhost:8010), rewrite the
+                                 registry JSON and the page. With AGENT names only
+                                 those agents are re-read; the others keep their
+                                 registry entries (a partially degraded cluster
+                                 must not flip healthy agents to "not exposed yet")
   a2a-cards.py --add-built DIR   OFFLINE: register the BUILT agents (merged on develop, not applied to the
                                  cluster) from DIR/<context>.json, each rendered by the context's own Card();
                                  marks them "deployed": false. Re-run --write after the apply to flip them
@@ -50,7 +55,8 @@ TIERS = {
                        "offer-availability", "seller-inbound", "vendor-connectivity", "linehaul-transportation",
                        "last-mile-delivery", "shipping-and-tracking", "returns-processing", "pricing"],
     "E-commerce": ["checkout", "customer-ordering", "customer-payments", "shopping-cart",
-                   "product-content", "product-discovery"],
+                   "product-content", "product-discovery", "customer-returns"],
+    "Warehouse control": ["asrs-control", "amr-fleet-control", "material-flow-control"],
     "Cross-cutting": ["exception-management"],
     "Yard, dock and outbound": ["yard-management", "dock-scheduling", "outbound-shipping"],
     "Storefront": ["storefront-bff"],
@@ -176,11 +182,14 @@ def render(reg: dict) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def cmd_write(base: str) -> int:
-    reg = {"agents": {}}
+def cmd_write(base: str, only: list[str] | None = None) -> int:
+    if only and not set(only) <= set(ALL_AGENTS):
+        print(f"unknown agent(s) {sorted(set(only) - set(ALL_AGENTS))}; choose from {ALL_AGENTS}", file=sys.stderr)
+        return 2
     old = load_registry()["agents"]
+    reg = {"agents": dict(old)} if only else {"agents": {}}
     missing = []
-    for n in ALL_AGENTS:
+    for n in only or ALL_AGENTS:
         card = fetch_card(base, n)
         reg["agents"][n] = entry(card) if card else None
         if not card and n in BUILT and old.get(n):
@@ -190,7 +199,8 @@ def cmd_write(base: str) -> int:
             missing.append(n)
     REGISTRY.write_text(json.dumps(reg, indent=2, sort_keys=False) + "\n")
     PAGE.write_text(render(reg))
-    print(f"wrote {REGISTRY.name} and {PAGE.name}: {len(ALL_AGENTS) - len(missing)} exposed, {len(missing)} not reachable {missing}")
+    exposed = sum(1 for v in reg["agents"].values() if v)
+    print(f"wrote {REGISTRY.name} and {PAGE.name}: {exposed} exposed, {len(missing)} not reachable {missing}")
     return 0
 
 
@@ -310,7 +320,7 @@ def cmd_check_live(base: str) -> int:
 
 def main(argv: list[str]) -> int:
     if len(argv) >= 3 and argv[1] == "--write":
-        return cmd_write(argv[2])
+        return cmd_write(argv[2], argv[3:] or None)
     if len(argv) >= 3 and argv[1] == "--add-built":
         return cmd_add_built(argv[2])
     if len(argv) == 2 and argv[1] == "--check-page":

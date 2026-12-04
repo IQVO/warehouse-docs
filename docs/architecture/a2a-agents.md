@@ -30,7 +30,7 @@ is the same prefix (`POST /api/a2a/<context>/`, header
 `A2A-Version: 1.0`). A request is a data part
 `{"skill": "<id>", "arguments": {...}}`.
 
-**35 agents exposed, 6 write skills.**
+**39 agents exposed, 6 write skills.**
 
 A further 5 agents (3 write skills) are built on their context's `develop` and not
 applied to the cluster yet; their cards below are rendered from the repository, not from a live pod.
@@ -55,7 +55,7 @@ applied to the cluster yet; their cards below are rendered from the repository, 
 | `workforce-management` | `staffing_status` (read), `assign_labor` (write) | `/api/a2a/workforce-management` |
 | `labor-performance` | `associate_scorecard` (read), `task_type_status` (read) | `/api/a2a/labor-performance` |
 | `task-interleaving` | `station_hint_status` (read), `site_interleaving_overview` (read) | `/api/a2a/task-interleaving` |
-| `process-path-management` | `get_process_path` (read), `list_process_paths` (read) | `/api/a2a/process-path-management` |
+| `process-path-management` | `get_process_path` (read), `list_process_paths` (read), `get_process_flow` (read), `list_process_flows` (read) | `/api/a2a/process-path-management` |
 | `warehouse-planning` | `path_capacity` (read), `evaluate_capacity_plan` (write) | `/api/a2a/warehouse-planning` |
 
 ## Retail network
@@ -88,6 +88,15 @@ applied to the cluster yet; their cards below are rendered from the repository, 
 | `shopping-cart` | `get_cart` (read), `list_shopper_carts` (read) | `/api/a2a/shopping-cart` |
 | `product-content` | `get_product_content` (read), `list_categories` (read) | `/api/a2a/product-content` |
 | `product-discovery` | `search_products` (read), `get_product` (read) | `/api/a2a/product-discovery` |
+| `customer-returns` | `get_return_authorization` (read) | `/api/a2a/customer-returns` |
+
+## Warehouse control
+
+| Agent | Skills | Route |
+|---|---|---|
+| `asrs-control` | `job_status` (read), `asrs_capacity` (read) | `/api/a2a/asrs-control` |
+| `amr-fleet-control` | `get_fleet` (read), `list_open_legs` (read), `get_leg` (read), `get_robot` (read) | `/api/a2a/amr-fleet-control` |
+| `material-flow-control` | `transport_status` (read), `container_position` (read), `station_queue` (read), `subsystem_capacity` (read), `equipment_units` (read) | `/api/a2a/material-flow-control` |
 
 ## Cross-cutting
 
@@ -200,6 +209,8 @@ Process Path Management agent for the Warehouse Execution System: the read-only 
 
 - **`get_process_path`** (read): Read the full definition of one process path by its canonical pathId (e.g.
 - **`list_process_paths`** (read): Read the process-path catalogue: every ACTIVE path by default, or, with activeOnly=false, deactivated paths too (the audit view).
+- **`get_process_flow`** (read): Read one process flow by flowId (ADR 0042): the ordered stages a workload passes through, each a pathId naming a process path and the processType of the work done there (PICK, REBIN, PACK, SLAM, DISPATCH, ARRIVAL, RELOCATE or REPLENISH), plus name, status (ACTIVE or RETIRED), version and timestamps.
+- **`list_process_flows`** (read): Read the process flows in id order: every ACTIVE flow by default, or, with activeOnly=false, retired ones too.
 
 ### warehouse-planning
 
@@ -240,7 +251,7 @@ Node Performance agent for the retail network (read-only): answers how a node is
 
 Network Inventory Planning agent for the Warehouse Execution System, read-only: reports where one inter-warehouse transfer stands (state, quantities, sites, reservation, rejection reason and the full audit trail of state transitions) and finds the transfers that have stopped advancing (non-terminal state unchanged for longer than a threshold, stalest first).
 
-- **`transfer_status`** (read): Reads one inter-warehouse transfer by id: its current state (DRAFT, PROPOSED, APPROVED, ALLOCATING, ALLOCATED, PICKED, IN_TRANSIT, ARRIVED, RECEIVED, UNFULFILLABLE or CANCELLED), sku, quantity, picked quantity, origin and destination sites, reservation id once allocated, rejection reason once unfulfillable, and the audit trail of state transitions (timestamp and cause of each).
+- **`transfer_status`** (read): Reads one inter-warehouse transfer by id: its current state (DRAFT, PROPOSED, APPROVED, ALLOCATING, ALLOCATED, RELEASING, PICKED, IN_TRANSIT, ARRIVED, RECEIVED, UNFULFILLABLE or CANCELLED), sku, quantity, picked quantity, origin and destination sites, reservation id once allocated, rejection reason once unfulfillable, and the audit trail of state transitions (timestamp and cause of each).
 - **`find_stuck_transfers`** (read): Finds transfers in a NON-terminal state (RECEIVED, UNFULFILLABLE and CANCELLED are finished and never reported) whose state has been unchanged for MORE than olderThanMinutes, stalest first, with the total number of matches before paging.
 
 ### order-sourcing
@@ -352,6 +363,38 @@ Product Discovery agent for the digital storefront: the read-only source of trut
 
 - **`search_products`** (read): Find purchasable products.
 - **`get_product`** (read): Read the full view of one catalogue item by catalogItemId: title, hazmat and fragile flags, description, bullets, attributes, media, categoryId and categoryPath (once content is published), list and effective price (once priced), inStock and purchasable.
+
+### customer-returns
+
+Customer Returns agent of the retail network (read-only): the shopper-facing front door for returning goods.
+
+- **`get_return_authorization`** (read): Answer one return authorization as this service recorded it: the order and group, the reason code, the disposition decided at authorization (KEEP returnless, NEAREST_RETURNS_CENTER or ORIGIN_NODE), the method (DROP_OFF, or PICKUP while dormant), the state (AUTHORIZED, IN_TRANSIT, RECEIVED, CLOSED_KEEP, CANCELLED, PICKUP_FAILED), the authorized lines with the caller-declared prices and owner refs, the linked reverse-label tracking numbers, the expiry (authorizedAt + 30d) and pricesAbsent.
+
+### asrs-control
+
+asrs-control agent (read-only): the WCS subsystem controller of the automated storage and retrieval systems.
+
+- **`job_status`** (read): Answer one STORE or RETRIEVE job as asrs-control recorded it: kind, container, port, status (QUEUED, DISPATCHED, ACKNOWLEDGED, CANCEL_REQUESTED, AWAITING_ARRIVAL, DONE, FAILED, CANCELLED), the failure reason and PLC reason code, accepted and ended times.
+- **`asrs_capacity`** (read): Answer one AS/RS's capacity snapshot (what AsrsCapacityChanged publishes): units total and available, positions total and free, open external jobs.
+
+### amr-fleet-control
+
+AMR Fleet Control agent of the warehouse WCS tier (read-only): the VDA 5050 master control of the autonomous mobile robots.
+
+- **`get_fleet`** (read): The map version, handoff points, every robot's PackML state, battery and errors, and the capacity counts.
+- **`list_open_legs`** (read): The fleet's QUEUED, ASSIGNED, PICKED_UP and CANCEL_REQUESTED legs in acceptance order.
+- **`get_leg`** (read): One leg: container, from and to handoff points, status, robot, and once failed the reason and the robot's errorType.
+- **`get_robot`** (read): One robot: connection, PackML state, battery, charging, availability, node, mission, errors.
+
+### material-flow-control
+
+material-flow-control (read-only): transport status, container position, station queues, subsystem capacity and AS/RS unit states of the WCS material flow controller.
+
+- **`transport_status`** (read): Answer one transport request: status (IN_PROGRESS, CANCEL_REQUESTED, COMPLETED, FAILED, REJECTED), reason, the container's last confirmed location and every leg with its subsystem, kind (RETRIEVE, MOVE, STORE), status, the subsystem's job or leg id and the robot.
+- **`container_position`** (read): Answer where a container physically is (IN_ASRS, AT_PORT, ON_ROBOT with the robot, AT_STATION, AT_HANDOFF, AT_CLARIFICATION, UNKNOWN), its active transport and its clarification reason.
+- **`station_queue`** (read): Answer a goods-to-person station queue: buffer limit, the containers occupying it in position order and the containers waiting upstream in admission order (priority, then due time).
+- **`subsystem_capacity`** (read): Answer the capacity of the AMR fleet, the AS/RS and every station as SubsystemCapacityChanged publishes it (status, units total and available, open work, capacity per hour, queue depth).
+- **`equipment_units`** (read): Answer the last reported state of every shuttle-and-lift unit of one AS/RS (IDLE, EXECUTE, HELD), as asrs-control's EquipmentStateChanged reported it.
 
 ### exception-management
 

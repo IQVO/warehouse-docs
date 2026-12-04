@@ -455,7 +455,7 @@
     },
     "process-path-management": {
       "name": "process-path-management",
-      "description": "Process Path Management agent for the Warehouse Execution System: the read-only source of truth for the fleet's process-path catalogue. It answers what a process path is (its matchPrefix routing rule, whether it is direct, the capabilities required to work it, cycle time, eligibility and which demand sources may route onto it) and which paths currently exist. It never changes the catalogue, and it does not decide dispatch, routing or assignment.",
+      "description": "Process Path Management agent for the Warehouse Execution System: the read-only source of truth for the fleet's process-path catalogue. It answers what a process path is (its matchPrefix routing rule, whether it is direct, the capabilities required to work it, cycle time, eligibility and which demand sources may route onto it), which paths currently exist, and which ordered stages of paths a process flow passes through. It never changes the catalogue, and it does not decide dispatch, routing or assignment.",
       "interface": "http://process-path-management-a2a.warehouse-systems.svc.cluster.local:8093/",
       "binding": "JSONRPC",
       "streaming": false,
@@ -490,6 +490,37 @@
           "examples": [
             "{\"skill\":\"list_process_paths\",\"arguments\":{}}",
             "{\"skill\":\"list_process_paths\",\"arguments\":{\"activeOnly\":false}}"
+          ]
+        },
+        {
+          "id": "get_process_flow",
+          "name": "Look up one process flow",
+          "kind": "read",
+          "description": "Read one process flow by flowId (ADR 0042): the ordered stages a workload passes through, each a pathId naming a process path and the processType of the work done there (PICK, REBIN, PACK, SLAM, DISPATCH, ARRIVAL, RELOCATE or REPLENISH), plus name, status (ACTIVE or RETIRED), version and timestamps. Works for retired flows too. Answers a 404 problem when no flow has that id. Persists nothing.",
+          "tags": [
+            "process-flow",
+            "flows",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"get_process_flow\",\"arguments\":{\"flowId\":\"single-unit-outbound\"}}"
+          ]
+        },
+        {
+          "id": "list_process_flows",
+          "name": "List the process flows",
+          "kind": "read",
+          "description": "Read the process flows in id order: every ACTIVE flow by default, or, with activeOnly=false, retired ones too. Each entry carries the same fields as get_process_flow. Persists nothing.",
+          "tags": [
+            "process-flow",
+            "flows",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"list_process_flows\",\"arguments\":{}}",
+            "{\"skill\":\"list_process_flows\",\"arguments\":{\"activeOnly\":false}}"
           ]
         }
       ]
@@ -707,7 +738,7 @@
           "id": "transfer_status",
           "name": "Status of one transfer",
           "kind": "read",
-          "description": "Reads one inter-warehouse transfer by id: its current state (DRAFT, PROPOSED, APPROVED, ALLOCATING, ALLOCATED, PICKED, IN_TRANSIT, ARRIVED, RECEIVED, UNFULFILLABLE or CANCELLED), sku, quantity, picked quantity, origin and destination sites, reservation id once allocated, rejection reason once unfulfillable, and the audit trail of state transitions (timestamp and cause of each). Answered as a 404 problem for an unknown id.",
+          "description": "Reads one inter-warehouse transfer by id: its current state (DRAFT, PROPOSED, APPROVED, ALLOCATING, ALLOCATED, RELEASING, PICKED, IN_TRANSIT, ARRIVED, RECEIVED, UNFULFILLABLE or CANCELLED), sku, quantity, picked quantity, origin and destination sites, reservation id once allocated, rejection reason once unfulfillable, and the audit trail of state transitions (timestamp and cause of each). Answered as a 404 problem for an unknown id.",
           "tags": [
             "transfers",
             "status",
@@ -1615,6 +1646,223 @@
         }
       ],
       "deployed": false
+    },
+    "asrs-control": {
+      "name": "asrs-control",
+      "description": "asrs-control agent (read-only): the WCS subsystem controller of the automated storage and retrieval systems. It answers where one storage job stands and how much capacity an AS/RS has. It never changes data: requesting and cancelling jobs and confirming pickups stay on the REST API.",
+      "interface": "http://asrs-control-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "binding": "JSONRPC",
+      "streaming": false,
+      "securitySchemes": null,
+      "skills": [
+        {
+          "id": "job_status",
+          "name": "Storage job status",
+          "kind": "read",
+          "description": "Answer one STORE or RETRIEVE job as asrs-control recorded it: kind, container, port, status (QUEUED, DISPATCHED, ACKNOWLEDGED, CANCEL_REQUESTED, AWAITING_ARRIVAL, DONE, FAILED, CANCELLED), the failure reason and PLC reason code, accepted and ended times. Arguments: asrsId and storageJobId (both required). Answers a 404 problem for an unknown AS/RS or job. Persists nothing.",
+          "tags": [
+            "asrs",
+            "storage-job",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"job_status\",\"arguments\":{\"asrsId\":\"ASRS1\",\"storageJobId\":\"sj-3f2a\"}}"
+          ]
+        },
+        {
+          "id": "asrs_capacity",
+          "name": "AS/RS capacity",
+          "kind": "read",
+          "description": "Answer one AS/RS's capacity snapshot (what AsrsCapacityChanged publishes): units total and available, positions total and free, open external jobs. Arguments: asrsId (required). Answers a 404 problem for an unknown AS/RS. Persists nothing.",
+          "tags": [
+            "asrs",
+            "capacity",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"asrs_capacity\",\"arguments\":{\"asrsId\":\"ASRS1\"}}"
+          ]
+        }
+      ]
+    },
+    "amr-fleet-control": {
+      "name": "amr-fleet-control",
+      "description": "AMR Fleet Control agent of the warehouse WCS tier (read-only): the VDA 5050 master control of the autonomous mobile robots. It answers where a leg stands, what the robots are doing and how much capacity the fleet has. It never changes data: legs are requested and cancelled by material-flow-control over REST.",
+      "interface": "http://amr-fleet-control-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "binding": "JSONRPC",
+      "streaming": false,
+      "securitySchemes": null,
+      "skills": [
+        {
+          "id": "get_fleet",
+          "name": "Read the fleet",
+          "kind": "read",
+          "description": "The map version, handoff points, every robot's PackML state, battery and errors, and the capacity counts. Arguments: fleetId (required). Answers a fleet-not-found problem for a fleet the map does not name. Persists nothing.",
+          "tags": [
+            "amr-fleet-control",
+            "fleet",
+            "capacity",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"get_fleet\",\"arguments\":{\"fleetId\":\"AMR1\"}}"
+          ]
+        },
+        {
+          "id": "list_open_legs",
+          "name": "List the open legs",
+          "kind": "read",
+          "description": "The fleet's QUEUED, ASSIGNED, PICKED_UP and CANCEL_REQUESTED legs in acceptance order. Arguments: fleetId (required). Answers a fleet-not-found problem for a fleet the map does not name (never an empty list). Persists nothing.",
+          "tags": [
+            "amr-fleet-control",
+            "leg",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"list_open_legs\",\"arguments\":{\"fleetId\":\"AMR1\"}}"
+          ]
+        },
+        {
+          "id": "get_leg",
+          "name": "Read one leg",
+          "kind": "read",
+          "description": "One leg: container, from and to handoff points, status, robot, and once failed the reason and the robot's errorType. Arguments: fleetId, legId (required). Answers a fleet-not-found problem for an unknown fleet and a leg-not-found problem for an unknown leg.",
+          "tags": [
+            "amr-fleet-control",
+            "leg",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"get_leg\",\"arguments\":{\"fleetId\":\"AMR1\",\"legId\":\"leg-0f3a91\"}}"
+          ]
+        },
+        {
+          "id": "get_robot",
+          "name": "Read one robot",
+          "kind": "read",
+          "description": "One robot: connection, PackML state, battery, charging, availability, node, mission, errors. Arguments: fleetId, manufacturer, serialNumber (required). Answers a fleet-not-found problem for an unknown fleet and a robot-not-found problem for a robot not seen yet (a robot appears on its first report, so a later read may find it).",
+          "tags": [
+            "amr-fleet-control",
+            "robot",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"get_robot\",\"arguments\":{\"fleetId\":\"AMR1\",\"manufacturer\":\"EMU\",\"serialNumber\":\"R1\"}}"
+          ]
+        }
+      ]
+    },
+    "material-flow-control": {
+      "name": "material-flow-control",
+      "description": "material-flow-control (read-only): transport status, container position, station queues, subsystem capacity and AS/RS unit states of the WCS material flow controller. Authority L1: it reads, it never moves a container.",
+      "interface": "http://material-flow-control-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "binding": "JSONRPC",
+      "streaming": false,
+      "securitySchemes": null,
+      "skills": [
+        {
+          "id": "transport_status",
+          "name": "Transport status",
+          "kind": "read",
+          "description": "Answer one transport request: status (IN_PROGRESS, CANCEL_REQUESTED, COMPLETED, FAILED, REJECTED), reason, the container's last confirmed location and every leg with its subsystem, kind (RETRIEVE, MOVE, STORE), status, the subsystem's job or leg id and the robot. Arguments: transportRequestId (required). Answers a transport-request-not-found problem for an unknown id and a transport-request-expired problem for an id whose ended order the retention purged. Persists nothing.",
+          "tags": [
+            "transport",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"transport_status\",\"arguments\":{\"transportRequestId\":\"task-1.1\"}}"
+          ]
+        },
+        {
+          "id": "container_position",
+          "name": "Container position",
+          "kind": "read",
+          "description": "Answer where a container physically is (IN_ASRS, AT_PORT, ON_ROBOT with the robot, AT_STATION, AT_HANDOFF, AT_CLARIFICATION, UNKNOWN), its active transport and its clarification reason. Arguments: containerId (required). Answers a container-track-not-found problem for an unknown container. Persists nothing.",
+          "tags": [
+            "container",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"container_position\",\"arguments\":{\"containerId\":\"TOTE-1\"}}"
+          ]
+        },
+        {
+          "id": "station_queue",
+          "name": "Station queue",
+          "kind": "read",
+          "description": "Answer a goods-to-person station queue: buffer limit, the containers occupying it in position order and the containers waiting upstream in admission order (priority, then due time). Arguments: stationId (required). Answers a station-not-found problem for an unknown station. Persists nothing.",
+          "tags": [
+            "station",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"station_queue\",\"arguments\":{\"stationId\":\"ST1\"}}"
+          ]
+        },
+        {
+          "id": "subsystem_capacity",
+          "name": "Subsystem capacity",
+          "kind": "read",
+          "description": "Answer the capacity of the AMR fleet, the AS/RS and every station as SubsystemCapacityChanged publishes it (status, units total and available, open work, capacity per hour, queue depth). No arguments. Persists nothing.",
+          "tags": [
+            "capacity",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"subsystem_capacity\",\"arguments\":{}}"
+          ]
+        },
+        {
+          "id": "equipment_units",
+          "name": "AS/RS unit states",
+          "kind": "read",
+          "description": "Answer the last reported state of every shuttle-and-lift unit of one AS/RS (IDLE, EXECUTE, HELD), as asrs-control's EquipmentStateChanged reported it. Arguments: asrsId (required). Answers an asrs-not-found problem for an AS/RS the layout does not name. Persists nothing.",
+          "tags": [
+            "asrs",
+            "equipment",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"equipment_units\",\"arguments\":{\"asrsId\":\"ASRS1\"}}"
+          ]
+        }
+      ]
+    },
+    "customer-returns": {
+      "name": "customer-returns",
+      "description": "Customer Returns agent of the retail network (read-only): the shopper-facing front door for returning goods. It answers where one return stands (the authorization with its disposition, method, state, lines, reverse labels and expiry). It never changes data: authorizing, cancelling and linking labels stay on the REST API.",
+      "interface": "http://customer-returns-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "binding": "JSONRPC",
+      "streaming": false,
+      "securitySchemes": null,
+      "skills": [
+        {
+          "id": "get_return_authorization",
+          "name": "Read one return authorization",
+          "kind": "read",
+          "description": "Answer one return authorization as this service recorded it: the order and group, the reason code, the disposition decided at authorization (KEEP returnless, NEAREST_RETURNS_CENTER or ORIGIN_NODE), the method (DROP_OFF, or PICKUP while dormant), the state (AUTHORIZED, IN_TRANSIT, RECEIVED, CLOSED_KEEP, CANCELLED, PICKUP_FAILED), the authorized lines with the caller-declared prices and owner refs, the linked reverse-label tracking numbers, the expiry (authorizedAt + 30d) and pricesAbsent. Arguments: authorizationId (required). Answers a 404 problem for an unknown id. Persists nothing.",
+          "tags": [
+            "return",
+            "authorization",
+            "read",
+            "authority:L1"
+          ],
+          "examples": [
+            "{\"skill\":\"get_return_authorization\",\"arguments\":{\"authorizationId\":\"ret-0f3a91\"}}"
+          ]
+        }
+      ]
     }
   }
 }

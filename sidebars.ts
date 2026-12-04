@@ -258,6 +258,7 @@ const sidebars: SidebarsConfig = {
         "architecture/agentic-standard",
         "architecture/agent-catalogue",
         "architecture/consumer-contract-testing",
+        "architecture/iqvo-assets-control",
       ],
     },
   ],

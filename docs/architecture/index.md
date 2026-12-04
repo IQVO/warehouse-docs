@@ -29,6 +29,7 @@ before the content.
 | [Domain Model](/architecture/domain-model) | UML class | What are the aggregates, and what invariant does each one protect? |
 | [Data Models](/architecture/data-models) | Entity-relationship | What is the real Postgres schema behind each context? |
 | [Runtime Flows](/architecture/runtime-flows) | UML sequence | In what order do messages travel for the key scenarios, including failure branches? |
+| [IQVO Assets Control](/architecture/iqvo-assets-control) | — | Where is the fleet's design-time registry, what does it read, and what are its own surfaces? |
 
 ## How the views fit together
 

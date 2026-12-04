@@ -18,20 +18,36 @@ Source: `Makefile`, `.github/workflows/ci.yml`, `.gremlins.yaml`, `features/`, `
 
 | Layer | Where | Count | Needs | Notes |
 |---|---|---|---|---|
-| Domain unit | `internal/domain/{outboundload,shippingpackage,billoflading,shared}` | 70 test functions | nothing | Invariants, transitions, rehydration validation, short-ship validity. Pure Go, no I/O. |
-| Use-case unit | `internal/application/usecases/*_test.go` | 44 | nothing | The consumer policies and REST commands over the in-memory doubles (`internal/adapters/outbound/memory`): expect, scan, load commands, on-departure, edges, projector, queries. |
+| Domain unit | `internal/domain/{outboundload,shippingpackage,billoflading,shared}` | 71 test functions | nothing | Invariants, transitions, rehydration validation, short-ship validity. Pure Go, no I/O. |
+| Use-case unit | `internal/application/usecases/*_test.go` | 49 | nothing | The consumer policies and REST commands over the in-memory doubles (`internal/adapters/outbound/memory`): expect, scan, load commands, on-departure, edges, projector, queries. |
 | Adapter unit | `internal/adapters/kafka/cloudevents`, `internal/adapters/outbound/kafka` | 8 | nothing | CloudEvents build and decode, writer settings. |
-| BDD (godog) | `features/ship_confirm_on_departure.feature`, runner `features/features_test.go` (`TestFeatures`) | 1 feature file, **6 scenarios** | nothing | Drives the same use cases `cmd/api` wires, over the in-memory doubles, with an outbox recorder standing in for the relay. Strict mode. |
+| BDD (godog) | `features/*.feature` (10 files), runner `features/features_test.go` (`TestFeatures`), steps in `features_test.go`, `steps_rules_test.go`, `steps_rules_http_test.go`, `steps_rules_assert_test.go` | 10 feature files, **139 `Scenario`/`Scenario Outline` definitions, 177 executed scenarios** (1536 steps; none is tagged `@known-bug` any more) | nothing | Wires the use cases the REST and consumer surface needs (not only the first five), the in-memory board and idempotency stores and the real chi router with the `Idempotency-Key` middleware and `Readiness` (the same wiring as `cmd/api` `buildHTTPServer`), with an outbox recorder standing in for the relay. Strict mode. |
 | Contract | `internal/adapters/inbound/kafka/producer_contract_test.go`, `dock_contract_test.go`, `contracts/` | 5 | nothing | See below. |
 | Integration | `internal/adapters/outbound/postgres/service_integration_test.go` (`//go:build integration`) | 3 (one is `TestMain`) | Docker | Real Postgres through testcontainers (`internal/testing/pgtest`): `TestExpectPackagePlansExactlyOneLoadUnderConcurrency` (the one-open-load race backstop) and `TestServicePathOverPostgres` (a full path through the real adapters). |
 | Fitness (architecture) | `internal/architecture/` | 13 files, 37 test functions | nothing | See below. |
 | Mutation | `.gremlins.yaml` | n/a | `gremlins` v0.6.0 | See below. |
 
-There are **no handler tests** for the REST adapter (`internal/adapters/inbound/http`) and **none for the MCP adapter** (`internal/adapters/inbound/mcp`); both are covered only indirectly (architecture sensors, the BDD feature through the use cases). The Kafka consumers' decode paths are likewise exercised mostly through the use-case tests and the yard contract test. There is no end-to-end test of the Kafka consumers against a live broker in this repository (`internal/testing/kafkatest` exists as a helper; no test in the tree uses it).
+There are **no handler unit tests** for the REST adapter (`internal/adapters/inbound/http`; only the metrics tests and one problem-catalogue test) and **none for the MCP adapter beyond the governance test** (`internal/adapters/inbound/mcp`); the REST routes are covered by the BDD suite, which serves the real chi router with the `Idempotency-Key` middleware, and the MCP tools only indirectly (architecture sensors, the governance test, the `Queries` use case the BDD suite reads through). The Kafka consumers' decode paths are likewise exercised mostly through the use-case tests and the yard contract test. There is no end-to-end test of the Kafka consumers against a live broker in this repository (`internal/testing/kafkatest` exists as a helper; no test in the tree uses it).
 
 ### The BDD scenarios
 
-All six are in `features/ship_confirm_on_departure.feature`: manifest, stage, load, close and depart with one bill of lading; a departure while `LOADING` that never confirms and flags what missed; a departure that arrives before the load closes (handled, never confirmed, and a re-delivery changes nothing); a departure delivered twice confirms once; a diverted package short-ships and the load still closes; the missed-load sweep flags once even when it runs twice.
+All six original scenarios are in `features/ship_confirm_on_departure.feature`: manifest, stage, load, close and depart with one bill of lading; a departure while `LOADING` that never confirms and flags what missed; a departure that arrives before the load closes (handled, never confirmed, and a re-delivery changes nothing); a departure delivered twice confirms once; a diverted package short-ships and the load still closes; the missed-load sweep flags once even when it runs twice.
+
+Nine further `*_rules.feature` files pin the rules the documentation states (use-cases, aggregate canvas, troubleshooting, `apis/openapi.yaml`), one rule per scenario title:
+
+| File | Definitions | Rules |
+|---|---|---|
+| `api_convention_rules.feature` | 16 | `Idempotency-Key` (missing, 1, 128, 129 characters, replay, retryable release, reuse), malformed bodies, problem shape, query-parameter errors and `limit` bounds, `/readyz`, CloudEvents type, source and key |
+| `bill_of_lading_rules.feature` | 6 | content, void with reason, void twice, `bol-not-found` |
+| `consumer_policy_rules.feature` | 28 | `ExpectPackage` cutoff resolution (days of week, site timezone), schedule and layout replacement, `BookAppointment` (including the appointment-before-load gap as today's behaviour), `DockTrailer`, `DivertPackage` |
+| `load_and_package_rules.feature` | 30 | `StagePackage`, `LoadPackage`, `UnloadPackage`, `CloseLoad` (short-ships, outstanding packages, diverted once) |
+| `load_board_rules.feature` | 9 | the adherence report after each fold, `loads_at_risk` horizon |
+| `load_lifecycle_rules.feature` | 10 | reopen, cancel, confirmed loads, the cutoff key that plans a fresh load |
+| `load_listing_rules.feature` | 9 | list filters, pages and cursor (a last page that is exactly full has no `nextCursor`), packages by state |
+| `missed_load_rules.feature` | 14 | `SweepMissedLoads` at the cutoff, once across sweep and departure |
+| `ship_confirm_rules.feature` | 12 | every row of the `OnDeparture` table |
+
+Scenarios tagged `@known-bug` describe a spec the code does not honour yet; the runner skips them unless `BDD_TAGS` selects them (`BDD_TAGS=@known-bug go test ./features -run TestFeatures`). **None is open**: the two the first BDD wave found are fixed (a short-ship entry without a reason is `400 bad-request`; cancelling a ship-confirmed load is `409 load-confirmed`), and the other divergences were ruled in [ADR 0010](https://iqvo.github.io/outbound-shipping/docs/adr/0010-spec-rulings-from-the-bdd-wave). The one documented gap that remains, an appointment booked before its load, is pinned as today's behaviour and awaits [ADR 0011](https://iqvo.github.io/outbound-shipping/docs/adr/0011-door-for-an-appointment-booked-before-its-load) (Proposed).
 
 ### Contract tests: the yard-management and dock-scheduling pins
 
@@ -54,12 +70,13 @@ All six are in `features/ship_confirm_on_departure.feature`: manifest, stage, lo
 | `TestOutboxRelaysPassAttemptCap` (+ two sensor tests) | the relay is built with `WithMaxAttempts`. |
 | `TestMCPOptionalToolInputsCarryOmitempty` (+ sensor test) | optional MCP inputs are not published as required. |
 | `TestEveryMCPToolDeclaresAuthority`, `TestMCPWriteToolsAreAtLeastL3`, `TestA2ASkillsDeclareAuthority`, `TestMCPServerOffersResourceAndPrompt` (+ five sensor tests) | agent surface rules: every MCP tool declares an authority level, write tools are L3 or above, the server offers a resource and a prompt. |
-| `TestGovernance_ToolSetIsPinnedAndHasNoWriteVerb`, `TestGovernance_EveryToolIsReadOnlyIdempotentClosedWorldL1` (+ `TestGovernance_WriteVerbDetectorBites`), in `internal/adapters/inbound/mcp/governance_test.go` (a unit test of the adapter, not of `internal/architecture`) | the real `tools/list` is exactly `loads_at_risk` and `missed_loads`, no tool name carries a write verb, and each tool is read-only, idempotent, closed-world, non-destructive and authority L1. |
+| `TestA2AAdapterDependencyRule`, `TestA2AAgentIsReadOnly` (+ `TestA2AReadOnlySensorBites`) | the A2A adapter depends inward only and nothing depends on it; neither it nor `cmd/a2a` imports the Kafka client, relay, outbox or event sink, reads a Kafka or outbox variable, or builds a postgres write adapter (ADR 0013). |
+| `TestGovernance_ToolSetIsPinnedAndHasNoWriteVerb`, `TestGovernance_EveryToolIsReadOnlyIdempotentClosedWorldWithItsLevel` (+ `TestGovernance_WriteVerbDetectorBites`), in `internal/adapters/inbound/mcp/governance_test.go` (a unit test of the adapter, not of `internal/architecture`) | the real `tools/list` is exactly `audit_load`, `get_bill_of_lading`, `get_closure_checklist`, `get_load`, `list_loads`, `loads_at_risk` and `missed_loads`, no tool name carries a write verb, and each tool is read-only, idempotent, closed-world, non-destructive and at its pinned authority (`audit_load` L2, the rest L1; ADR 0014). `stateless_test.go` in the same package pins, with raw POSTs, that no `Mcp-Session-Id` is issued and `server/discover` answers. |
 | `TestKafkaIntegrationTestsUseTestcontainers`, `TestPostgresIntegrationTestsUseTestcontainers` (+ sensor test) | integration tests boot their own containers and never read `DATABASE_URL`. |
 
 ### Mutation testing
 
-`.gremlins.yaml` sets one worker, a timeout coefficient of 30 and thresholds `efficacy: 90` and `mutant-coverage: 90`. The fast gate (`make mutation`, CI `mutation-fast`) runs gremlins on each domain package in turn: `shared`, `outboundload`, `shippingpackage`, `billoflading`. The exhaustive run (`make mutation-full`, CI `mutation`) runs `./internal/domain` and is scheduled weekly (Monday 06:00 UTC), opening a `harness:red` issue when it fails.
+`.gremlins.yaml` sets one worker, a timeout coefficient of 30 and thresholds `efficacy: 90` and `mutant-coverage: 90`. The fast gate (`make mutation`, CI `mutation-fast`) runs gremlins on each domain package in turn: `shared`, `outboundload`, `shippingpackage`, `billoflading`, `loadreview` (88 mutants, all killed, when ADR 0014 landed). The exhaustive run (`make mutation-full`, CI `mutation`) runs `./internal/domain` and is scheduled weekly (Monday 06:00 UTC), opening a `harness:red` issue when it fails.
 
 ### Coverage gate
 
