@@ -5,6 +5,8 @@ sidebar_label: IQVO Assets Control
 description: "IQVO Assets Control (IQVO/iqvo-assets-control) is the fleet's design-time architecture registry and agent registry: what it imports into immutable snapshots, what it answers, and its REST, MCP, A2A and web surfaces as built on develop."
 ---
 
+{/* drift-allow-file: platform tool with no spec copy on this site - the registry's REST routes below are read from its Go route registrations (internal/adapters/inbound/http) at the cited commit; its authoritative contract is IQVO/iqvo-assets-control apis/openapi.yaml on develop */}
+
 # IQVO Assets Control
 
 :::info[Built on develop, released at v0.1.6, applied to k3s]
