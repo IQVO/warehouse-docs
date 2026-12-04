@@ -23,17 +23,20 @@ server to offer tools, at least one resource and at least one prompt. This page 
 
 | Measure | Declared | Total |
 |---|---|---|
-| MCP tools with an authority level | 183 | 217 |
-| A2A skills with an authority level | 50 | 78 |
-| MCP servers with a resource and a prompt | 32 | 43 |
+| MCP tools with an authority level | 197 | 231 |
+| A2A skills with an authority level | 64 | 92 |
+| MCP servers with a resource and a prompt | 36 | 47 |
 
 ## By context
 
 | Context | MCP tools | MCP levels | Resources | Prompts | A2A skills | A2A levels |
 |---|---|---|---|---|---|---|
+| `amr-fleet-control` | 4 | L1 4 | 1 | 1 | 4 | L1 4 |
+| `asrs-control` | 5 | L1 5 | 1 | 1 | 2 | L1 2 |
 | `checkout` | no pinned registry | unknown | 0 | 0 | 1 | none declared |
 | `customer-ordering` | 3 | L1 3 | 1 | 1 | 2 | L1 2 |
 | `customer-payments` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
+| `customer-returns` | no pinned registry | unknown | 1 | 1 | 1 | L1 1 |
 | `delivery-promise` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
 | `dock-scheduling` | 18 | L1 8, L2 2, L3 8 | 3 | 1 | 2 | L1 1, L3 1 |
 | `equipment-emulator` | 12 | L1 8, L3 4 | 1 | 1 | no A2A agent | - |
@@ -46,6 +49,7 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | `labor-performance` | 4 | none declared | 1 | 1 | 2 | none declared |
 | `last-mile-delivery` | 3 | none declared | 0 | 0 | 2 | none declared |
 | `linehaul-transportation` | 2 | none declared | 0 | 0 | 2 | none declared |
+| `material-flow-control` | 5 | L1 5 | 1 | 1 | 5 | L1 5 |
 | `network-fulfillment` | no pinned registry | unknown | 1 | 1 | 2 | none declared |
 | `network-inventory-planning` | no pinned registry | unknown | 0 | 0 | 2 | none declared |
 | `node-performance` | 2 | none declared | 0 | 0 | 2 | none declared |
@@ -57,7 +61,7 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | `payment-provider-simulator` | 3 | L1 2, L3 1 | 0 | 0 | no A2A agent | - |
 | `pick-face-replenishment` | 5 | L1 5 | 1 | 1 | 2 | L1 2 |
 | `pricing` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
-| `process-path-management` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
+| `process-path-management` | 4 | L1 4 | 1 | 1 | 4 | L1 4 |
 | `product-content` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `product-discovery` | 2 | L1 2 | 1 | 1 | 2 | none declared |
 | `product-master` | 8 | L1 6, L3 2 | 1 | 1 | 2 | L1 1, L3 1 |

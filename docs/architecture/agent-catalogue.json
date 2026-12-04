@@ -1,5 +1,113 @@
 {
   "contexts": {
+    "amr-fleet-control": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "get_fleet",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_leg",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_robot",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_open_legs",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
+        "resources": 1,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "get_fleet",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "list_open_legs",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "get_leg",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "get_robot",
+            "kind": "read",
+            "authority": "L1"
+          }
+        ]
+      }
+    },
+    "asrs-control": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "get_asrs_capacity",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_asrs_state",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_storage_job",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_asrs",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_storage_jobs",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
+        "resources": 1,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "job_status",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "asrs_capacity",
+            "kind": "read",
+            "authority": "L1"
+          }
+        ]
+      }
+    },
     "checkout": {
       "mcp": {
         "tools": null,
@@ -96,6 +204,22 @@
           },
           {
             "id": "get_refund_status",
+            "kind": "read",
+            "authority": "L1"
+          }
+        ]
+      }
+    },
+    "customer-returns": {
+      "mcp": {
+        "tools": null,
+        "resources": 1,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "get_return_authorization",
             "kind": "read",
             "authority": "L1"
           }
@@ -947,6 +1071,73 @@
         ]
       }
     },
+    "material-flow-control": {
+      "mcp": {
+        "tools": [
+          {
+            "name": "get_container_track",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_station",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_transport",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_equipment_units",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_subsystems",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
+        "resources": 1,
+        "prompts": 1
+      },
+      "a2a": {
+        "skills": [
+          {
+            "id": "transport_status",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "container_position",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "station_queue",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "subsystem_capacity",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "equipment_units",
+            "kind": "read",
+            "authority": "L1"
+          }
+        ]
+      }
+    },
     "network-fulfillment": {
       "mcp": {
         "tools": null,
@@ -1369,6 +1560,16 @@
           },
           {
             "id": "list_process_paths",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "get_process_flow",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "list_process_flows",
             "kind": "read",
             "authority": "L1"
           }

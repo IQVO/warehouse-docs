@@ -6,10 +6,10 @@ in the `wms` tier, `dock-scheduling` and `yard-management`.
 
 Served at `/yard/` inside [warehouse-docs](https://github.com/IQVO/warehouse-docs); not a standalone site.
 
-**Status: built, released at v0.1.2, applied to k3s in a reduced footprint** (as-built refresh 2026-11-10). Both services
+**Status: built, released (dock-scheduling v0.1.3, yard-management v0.1.4), applied to k3s in a reduced footprint** (as-built refresh 2026-12-02). Both services
 ([IQVO/dock-scheduling](https://github.com/IQVO/dock-scheduling), [IQVO/yard-management](https://github.com/IQVO/yard-management))
-are released at v0.1.2 and run on k3s since 2026-11-10 (dock-scheduling: api; yard-management: api and relay); their MCP servers, projectors, report services and
-sweeps are registered in warehouse-infra and switched off until the cluster has room. The model records the as-built contracts and the
+run on k3s since 2026-11-10 (first at v0.1.2; the images are pinned to the v0.1.3 and v0.1.4 release commits: dock-scheduling api; yard-management api and relay); their MCP servers, projectors, report services and
+sweeps are registered in warehouse-infra and switched off until the cluster has room, and their A2A agents are built on `develop` (2026-12-02), not released and not deployed. The model records the as-built contracts and the
 REST reference of this section is not generated yet.
 
 ## Layout

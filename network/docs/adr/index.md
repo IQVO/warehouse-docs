@@ -36,14 +36,15 @@ accepts it.
 
 ## Service ADRs (one sequence per context repository)
 
-Each of the eleven context repositories records its own decisions on top of
-the domain-level ones above: 166 ADRs on `develop` as of 2026-11-12. They are
+Each of the twelve context repositories records its own decisions on top of
+the domain-level ones above: 218 ADRs on `develop` as of 2026-12-02. They are
 linked, never copied; the *Status* column is the word from each ADR's own
 status line. Since the fleet observability standard (accepted 2026-10-26),
 every repository added an A2A inbound adapter and adopted the fleet REST API
-guideline, and six (`node-topology`, `offer-availability`, `delivery-promise`,
-`customer-ordering`, `vendor-connectivity`, `seller-inbound`) also record
-agent authority levels and the complete MCP surface (2026-11-02). The
+guideline, and seven (`node-topology`, `offer-availability`, `delivery-promise`,
+`customer-ordering`, `vendor-connectivity`, `seller-inbound`,
+`customer-returns`) also record agent authority levels and the complete MCP
+surface (2026-11-02). The
 network evolution wave 0 (2026-11-08/09) added the owner-aware sourcing and
 promise ADRs (gap G47), seller status and received stock as integration facts
 (G48, G51), fulfillment centres receiving inbound (G64), batch delivery
@@ -65,7 +66,8 @@ and the tracking view (`customer-ordering`), and the delivery-point profile
 with its flag, relay and shopper advisory across the same three contexts.
 `linehaul-transportation` ADR 0013 (a direct-lane advisory) is
 Proposed on a feature branch only and not on `develop`, so the sequence there
-jumps from 0012 to 0014.
+jumps from 0012 to 0014. `customer-returns` ADR 0007 is not on `develop` either,
+so the sequence there jumps from 0006 to 0008.
 
 
 ### node-topology
@@ -87,6 +89,11 @@ jumps from 0012 to 0014.
 | [0013](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0013-agent-authority-levels-and-complete-mcp-surface.md) | Agent authority levels and the complete MCP surface | Accepted |
 | [0014](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0014-lane-cost-declaration.md) | Lane cost declaration (cents, planner-declared) | Accepted |
 | [0015](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0015-fulfillment-centres-receive-inbound.md) | Fulfillment centres receive inbound | Accepted |
+| [0016](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0016-service-area-delivery-mode.md) | Service-area delivery mode and declared carrier options | Accepted |
+| [0017](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0017-pickup-points.md) | Pickup points and their serving delivery station | Accepted |
+| [0018](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0018-lane-emission-declaration.md) | Lane emission declaration (gCo2e, planner-declared) | Accepted |
+| [0019](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0019-inbound-monthly-volume.md) | Inbound monthly volume limit (dm3, node-declared) | Accepted |
+| [0020](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0020-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored under its Idempotency-Key | Accepted |
 
 ### offer-availability
 
@@ -106,6 +113,8 @@ jumps from 0012 to 0014.
 | [0012](https://github.com/IQVO/offer-availability/blob/develop/docs/adr/0012-agent-authority-levels-and-complete-mcp-surface.md) | Agent authority levels and the complete MCP surface | Accepted |
 | [0013](https://github.com/IQVO/offer-availability/blob/develop/docs/adr/0013-seller-status-and-received-stock-drive-owner-listings.md) | Seller status and received stock drive owner listings | Accepted |
 | [0014](https://github.com/IQVO/offer-availability/blob/develop/docs/adr/0014-received-stock-creates-owner-listings.md) | Received stock creates owner listings | Accepted |
+| [0015](https://github.com/IQVO/offer-availability/blob/develop/docs/adr/0015-return-completions-restock-owner-listings.md) | Return completions restock owner listings | Accepted |
+| [0016](https://github.com/IQVO/offer-availability/blob/develop/docs/adr/0016-idempotency-replay-classes.md) | Every problem type has an idempotency replay class | Accepted |
 
 ### delivery-promise
 
@@ -136,6 +145,13 @@ jumps from 0012 to 0014.
 | [0023](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0023-offers-carry-a-capacity-band.md) | Offers carry a capacity band | Accepted |
 | [0024](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0024-an-opt-in-consolidated-tier-with-a-customer-chosen-delivery-day.md) | An opt-in CONSOLIDATED tier with a customer-chosen delivery day | Accepted |
 | [0025](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0025-a-tracking-number-may-belong-to-several-assignments.md) | A tracking number may belong to several assignments | Accepted |
+| [0026](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0026-a-carrier-handoff-service-area-is-promised-without-a-delivery-wave.md) | A carrier-handoff service area is promised without a delivery wave | Accepted |
+| [0027](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0027-a-pickup-point-as-the-quoted-destination.md) | A pickup point as the quoted destination | Accepted |
+| [0028](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0028-out-of-order-capacity-and-scorecard-facts-never-overwrite-a-newer-one.md) | Out-of-order capacity and scorecard facts never overwrite a newer one | Accepted |
+| [0029](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0029-node-status-and-listing-suppression-newer-time-wins-retired-is-terminal.md) | Node status and listing suppression follow "newer time wins", and a retired node is terminal | Accepted |
+| [0030](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0030-promise-coverage-per-region-in-the-quote-conversion-report.md) | Promise coverage per region in the quote-conversion report | Accepted |
+| [0031](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0031-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored under its Idempotency-Key | Accepted |
+| [0032](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0032-request-level-promise-coverage-from-a-best-effort-fact.md) | Request-level promise coverage from a best-effort fact | Accepted |
 
 ### customer-ordering
 
@@ -156,6 +172,10 @@ jumps from 0012 to 0014.
 | [0013](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0013-consolidated-tier-and-chosen-delivery-day.md) | The CONSOLIDATED tier and the stored chosen delivery day | Accepted |
 | [0014](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0014-day-of-eta-window-on-the-tracking-view.md) | The day-of ETA window on the tracking view | Accepted |
 | [0015](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0015-delivery-point-advisory-on-the-tracking-view.md) | The delivery-point advisory on the tracking view | Accepted |
+| [0016](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0016-checkout-to-a-pickup-point.md) | Checkout to a pickup point | Accepted |
+| [0017](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0017-notification-policy-and-shopper-notice-decided.md) | The notification policy and `ShopperNoticeDecided` | Accepted |
+| [0018](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0018-analytics-read-side.md) | Analytics read side | Accepted |
+| [0019](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0019-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted |
 
 ### order-sourcing
 
@@ -177,6 +197,9 @@ jumps from 0012 to 0014.
 | [0014](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0014-a-versioned-sourcing-policy.md) | A versioned sourcing policy | Accepted |
 | [0015](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0015-carrier-and-follower-consolidation-at-release.md) | Carrier and follower consolidation at release | Accepted |
 | [0016](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0016-consolidated-delivery-day-search-and-latest-pickup-hold.md) | The CONSOLIDATED delivery day, search window and latest-pickup hold | Accepted |
+| [0017](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0017-carbon-emission-estimate.md) | The carbon estimate of a released path (planner-declared gCO2e, ranking unchanged) | Accepted |
+| [0018](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0018-split-shipment-rate-on-the-sourcing-mix-report.md) | The split-shipment rate on the sourcing-mix report | Accepted |
+| [0019](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0019-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored under its Idempotency-Key | Accepted |
 
 ### vendor-connectivity
 
@@ -195,6 +218,9 @@ jumps from 0012 to 0014.
 | [0011](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0011-agent-authority-levels-and-complete-mcp-surface.md) | Agent authority levels and the complete MCP surface | Accepted |
 | [0012](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0012-purchase-order-lines-name-the-stock-owner.md) | Purchase-order lines name the stock owner | Accepted |
 | [0013](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0013-cancel-the-purchase-order-when-a-release-is-withdrawn.md) | Cancel the purchase order when a release is withdrawn | Accepted |
+| [0014](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0014-return-advices-and-outcomes.md) | Return advices and return outcomes | Accepted |
+| [0015](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0015-idempotency-replay-classes.md) | Every problem type has a replay class; a retryable refusal is not stored under the Idempotency-Key | Accepted |
+| [0016](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0016-retry-the-refusals-a-callee-releases.md) | Retry the refusals a callee releases under its Idempotency-Key (the consumer half of the replay-class rule) | Accepted |
 
 ### linehaul-transportation
 
@@ -213,6 +239,7 @@ jumps from 0012 to 0014.
 | [0011](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0011-a2a-inbound-adapter.md) | An A2A inbound adapter | Accepted |
 | [0012](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0012-adopt-the-fleet-rest-api-guideline.md) | Adopt the fleet REST API guideline | Accepted |
 | [0014](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0014-consolidated-follower-lock-books-nothing.md) | A follower lock books nothing | Accepted |
+| [0015](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0015-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored under its Idempotency-Key | Accepted |
 
 ### last-mile-delivery
 
@@ -232,6 +259,11 @@ jumps from 0012 to 0014.
 | [0012](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0012-analytics-read-side.md) | Analytics read side | Accepted |
 | [0013](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0013-stop-eta-window.md) | The day-of stop ETA window (StopEtaWindowAssigned at StartRoute) | Accepted |
 | [0014](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0014-delivery-point-profile.md) | The delivery-point profile (outcome detail, DeliveryPointFlagged) | Accepted |
+| [0015](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0015-carrier-area-exclusion.md) | Carrier-area exclusion (the last mile refuses CARRIER_HANDOFF areas) | Accepted |
+| [0016](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0016-wave-stop-emission-declaration.md) | Wave stop-emission declaration (gCo2e, planner-declared) | Accepted |
+| [0017](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0017-return-pickup-inductions.md) | Return-pickup inductions (Induction.Kind, COLLECTED, PackagePickupOut) | Accepted |
+| [0018](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0018-delivery-point-flag-names-every-package-of-a-visit.md) | The delivery-point flag names every package of a failed visit (refines ADR 0014) | Accepted |
+| [0019](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0019-idempotency-replay-classes-a-retryable-refusal-is-not-stored.md) | Idempotency replay classes — a retryable refusal is not stored | Accepted |
 
 ### shipping-and-tracking
 
@@ -251,6 +283,12 @@ jumps from 0012 to 0014.
 | [0012](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0012-analytics-read-side.md) | Analytics read side | Accepted |
 | [0013](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0013-day-of-eta-window-on-the-journey.md) | The day-of ETA window on the journey | Accepted |
 | [0014](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0014-relay-the-delivery-point-flag-by-order-id.md) | Relay the delivery-point flag by orderId | Accepted |
+| [0015](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0015-carrier-handoff-and-carrier-events-webhook.md) | Carrier handoff and the external carrier webhook (C4) | Accepted |
+| [0016](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0016-pickup-collection.md) | Pickup collection - deposit, collect and the uncollected hold | Accepted |
+| [0017](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0017-reverse-return-labels.md) | Reverse labels for customer returns (C8) | Accepted |
+| [0018](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0018-return-destination-prefix-from-the-destination-node.md) | The label owner derives the return destination prefix from the destination node | Accepted |
+| [0019](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0019-destination-station-on-label-issued.md) | The delivery station of an area is kept and published as the destination station of LabelIssued | Accepted |
+| [0020](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0020-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; the not-stored list becomes the class | Accepted |
 
 ### node-performance
 
@@ -288,3 +326,24 @@ jumps from 0012 to 0014.
 | [0012](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0012-the-placement-advisory.md) | The placement advisory (PlacementPlan) | Accepted |
 | [0013](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0013-seller-status-is-an-integration-fact.md) | Seller status is an integration fact | Accepted |
 | [0014](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0014-received-stock-is-published-per-item.md) | Received stock is published per item | Accepted |
+| [0015](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0015-inbound-capacity-allocation.md) | Inbound capacity allocation and placement options | Accepted |
+| [0016](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0016-start-the-order-sourcing-consumer.md) | Start the order-sourcing consumer | Accepted |
+| [0017](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0017-analytics-read-side.md) | Analytics read side | Accepted |
+| [0018](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0018-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted |
+
+### customer-returns
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0001-customer-returns-bounded-context.md) | Customer Returns is a bounded context of the retail network | Accepted |
+| [0002](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0002-aggregates-and-invariants.md) | ReturnAuthorization: aggregate, invariants and the assumptions the model left open | Accepted |
+| [0003](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0003-consumed-contracts-and-local-read-models.md) | Consumed contracts and local read models | Accepted |
+| [0004](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0004-cloudevents-envelope-and-type-catalogue.md) | CloudEvents envelope and type catalogue | Accepted |
+| [0005](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0005-the-reverse-label-route.md) | The reverse-label route: the one in-org call | Accepted |
+| [0006](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0006-read-only-mcp-server.md) | A read-only MCP server | Accepted |
+| [0008](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0008-fleet-observability-standard.md) | Adopt the fleet observability standard (logs, metrics, traces) | Accepted |
+| [0009](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0009-a2a-inbound-adapter.md) | A2A inbound adapter | Accepted |
+| [0010](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0010-fleet-rest-api-guideline.md) | Adopt the fleet REST API guideline | Accepted |
+| [0011](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0011-agent-authority-levels-and-complete-mcp-surface.md) | Agent authority levels and complete MCP surface | Accepted |
+| [0012](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0012-analytics-read-side-and-return-rate-facts.md) | Analytics read side and return-rate facts | Accepted |
+| [0013](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0013-idempotency-replay-classes.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted |

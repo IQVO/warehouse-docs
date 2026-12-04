@@ -37,7 +37,7 @@ operator (ADR 0001).
 | Subdomain class | **Supporting** (ADR 0001) |
 | Tier | **WMS** (CloudEvents subdomain segment `wms`) |
 | Aggregates | `OutboundLoad`, `ShippingPackage` and `BillOfLading` (ADR 0001) |
-| Binaries | two: `cmd/api` (REST, six Kafka consumers, the outbox relay) and `cmd/mcp` (read-only MCP server). No `cmd/a2a`, no separate relay or projector binary |
+| Binaries | three: `cmd/api` (REST, six Kafka consumers, the outbox relay), `cmd/mcp` (read-only MCP server) and `cmd/a2a` (read-only A2A agent, ADR 0013, built on `develop`). No separate relay or projector binary |
 | Data store | one Postgres database (embedded migrations, one pair). `DATABASE_URL` and `KAFKA_BROKERS` are mandatory; real Postgres and real Kafka only |
 | Kafka | publishes thirteen types on `warehouse.outbound-shipping.events` and an analytics twin; consumes nine types from five sibling topics plus its own analytics stream |
 | Auth | none (fleet-wide decision) |
