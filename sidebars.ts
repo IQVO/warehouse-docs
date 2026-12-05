@@ -256,6 +256,7 @@ const sidebars: SidebarsConfig = {
         "architecture/runtime-flows",
         "architecture/a2a-agents",
         "architecture/agentic-standard",
+        "architecture/agentic-coordination",
         "architecture/agent-catalogue",
         "architecture/consumer-contract-testing",
         "architecture/iqvo-assets-control",

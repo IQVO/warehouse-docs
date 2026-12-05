@@ -36,6 +36,19 @@ def reg(tools, res=1, prm=1, skills=None):
                                "a2a": {"skills": skills or []}}}}
 
 
+def tool(name, read_only=True, authority: str | None = "L1"):
+    return {"name": name, "readOnly": read_only, "destructive": not read_only, "authority": authority}
+
+
+def skill(id_, kind="read", authority="L1"):
+    return {"id": id_, "kind": kind, "authority": authority}
+
+
+def ctx(tools=None, skills=None):
+    return {"mcp": {"tools": tools, "resources": 1, "prompts": 1} if tools is not None else None,
+            "a2a": {"skills": skills} if skills is not None else None}
+
+
 class Gates(unittest.TestCase):
     def check(self, r):
         ac.REGISTRY = Path(self.id() + ".json")
@@ -69,6 +82,55 @@ class Gates(unittest.TestCase):
         self.assertEqual(self.check(reg(None)), 1)
 
 
+class Graph(unittest.TestCase):
+    def two_contexts(self):
+        return {"contexts": {
+            "b": ctx([tool("get_product")]),
+            "a": ctx([tool("get_product", authority=None)],
+                     [skill("assign_labor", "write", "L3"), skill("get_product")]),
+        }}
+
+    def test_split_intent(self):
+        self.assertEqual(ac.split_intent("request_move"), ("request", "move"))
+        self.assertEqual(ac.split_intent("apply_reschedule_plan"), ("apply", "reschedule_plan"))
+        self.assertEqual(ac.split_intent("poll"), ("poll", ""))
+
+    def test_confirmation_by_level(self):
+        self.assertEqual([ac.confirmation_of(l) for l in ("L1", "L2", "L3", "L4", None)],
+                         ["none", "none", "human", "envelope", "unclassified"])
+
+    def test_routes_carry_the_route_fields(self):
+        g = ac.build_graph(self.two_contexts())
+        self.assertEqual((g["version"], g["supervisor"], g["maxHops"], g["unmatchedIntent"]), (1, "warehouse-ops-agent", 2, "reject"))
+        write = next(r for r in g["routes"] if r["name"] == "assign_labor")
+        self.assertEqual(write, {"context": "a", "surface": "a2a", "name": "assign_labor", "action": "assign", "resource": "labor",
+                                 "authority": "L3", "changesState": True, "confirmation": "human"})
+        unclassified = next(r for r in g["routes"] if r["context"] == "a" and r["surface"] == "mcp")
+        self.assertEqual((unclassified["authority"], unclassified["confirmation"], unclassified["changesState"]), (None, "unclassified", False))
+        read = next(r for r in g["routes"] if r["context"] == "b")
+        self.assertEqual((read["confirmation"], read["changesState"]), ("none", False))
+
+    def test_routes_are_sorted_and_stable(self):
+        g = ac.build_graph(self.two_contexts())
+        keys = [(r["action"], r["resource"], r["context"], r["surface"]) for r in g["routes"]]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(g, ac.build_graph(self.two_contexts()))
+
+    def test_ambiguous_intent_lists_every_owner(self):
+        g = ac.build_graph(self.two_contexts())
+        self.assertEqual(g["ambiguous"], [{"action": "get", "resource": "product", "contexts": ["a", "b"]}])
+        alone = ac.build_graph({"contexts": {"a": ctx([tool("get_product")]), "b": ctx([tool("list_waves")])}})
+        self.assertEqual(alone["ambiguous"], [])
+
+    def test_graph_stats(self):
+        s = ac.graph_stats(ac.build_graph(self.two_contexts()))
+        self.assertEqual(s, {"routes": 4, "declared": 3, "changes_state": 1, "ambiguous": 1})
+
+    def test_no_surfaces_yield_an_empty_graph(self):
+        g = ac.build_graph({"contexts": {"a": {"mcp": None, "a2a": None}, "b": ctx(None, [])}})
+        self.assertEqual((g["routes"], g["ambiguous"]), ([], []))
+
+
 class Page(unittest.TestCase):
     def test_render_is_mdx_safe_and_stable(self):
         r = reg([{"name": "w", "readOnly": False, "destructive": True, "authority": "L3"}])
@@ -77,10 +139,41 @@ class Page(unittest.TestCase):
         self.assertEqual(text, ac.render(r))
         self.assertIn("| `c` | `w` | L3 |", text)
 
+    def test_render_has_the_graph_section(self):
+        text = ac.render(Graph().two_contexts())
+        self.assertEqual(ac.mdx_problems(text), [])
+        self.assertIn("| Routes (tools and skills) | 4 |", text)
+        self.assertIn("| Intents owned by more than one context | 1 |", text)
+        self.assertIn("| `get` | `product` | `a`, `b` |", text)
+        empty = ac.render({"contexts": {"a": {"mcp": None, "a2a": None}}})
+        self.assertIn("| Intents owned by more than one context | 0 |", empty)
+        self.assertEqual(ac.mdx_problems(empty), [])
+
     def test_mdx_problems_detects_comment_and_brace(self):
         self.assertTrue(ac.mdx_problems("<!-- x -->"))
         self.assertTrue(ac.mdx_problems("see {id} here"))
         self.assertEqual(ac.mdx_problems("see `{id}` here"), [])
+
+
+class Outputs(unittest.TestCase):
+    """The committed page and graph must both equal what the registry renders (docs CI `--check-page`)."""
+
+    def test_check_page_covers_page_and_graph(self):
+        base = Path(self.id().replace(".", "_"))
+        r = reg([{"name": "w", "readOnly": True, "destructive": False, "authority": "L1"}])
+        ac.REGISTRY, ac.PAGE, ac.GRAPH = base.with_name(base.name + ".json"), base.with_name(base.name + ".md"), base.with_name(base.name + "-graph.json")
+        try:
+            ac.REGISTRY.write_text(json.dumps(r))
+            self.assertEqual(ac.cmd_check_page(), 1)  # page and graph missing
+            ac.cmd_render()
+            self.assertEqual(ac.cmd_check_page(), 0)
+            ac.GRAPH.write_text(json.dumps(ac.build_graph(r), indent=2).replace('"maxHops": 2', '"maxHops": 3') + "\n")
+            self.assertEqual(ac.cmd_check_page(), 1)  # graph drifted from the registry
+            ac.PAGE.write_text(ac.PAGE.read_text() + "\n")
+            self.assertEqual(ac.cmd_check_page(), 1)  # page drifted too
+        finally:
+            for p in (ac.REGISTRY, ac.PAGE, ac.GRAPH):
+                p.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
