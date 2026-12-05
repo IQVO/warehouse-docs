@@ -18,6 +18,8 @@ The fleet already runs the three transports that matter, and this decision does 
 
 What changes is governance and completeness on top of them. Nothing in a domain or application layer moves, the hot path is untouched, and every endpoint stays unauthenticated (the 2026-09-11 revert stands; re-adopting auth is a separate decision plus an ADR).
 
+How the agents cooperate on top of these transports is decided in the [Agentic coordination model](agentic-coordination.md) (2026-12-05): a supervisor over one specialist per bounded context, the agent catalogue as the capability graph an intent is resolved against, and a control envelope on every goal.
+
 ## Why now
 
 Across the WMS and supply-chain market in 2026 the same patterns converge: named role agents split into interactive assistants and background monitors; graduated authority per agent; a control plane with approvals and a traceable action record; MCP and A2A so customers' own AI platforms can reach the agents; a single workspace of issues with recommended resolutions; procedures tested on historical scenarios before go-live. The fleet already has the protocols on every context. It lacks the governance, the completeness and the evaluation discipline around them.
