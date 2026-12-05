@@ -55,8 +55,6 @@ edited here.
   `scripts/harness/protected-paths.txt`. Stop: `make check-fast` must be green before the agent says done.
   The post-edit gofmt/vet feedback is a no-op here (no Go). `HARNESS_OFF=1` disables the hooks.
 - `scripts/harness/guide_lint.py` + `repo_lint.py`, run by the blocking `guide-lint` job.
-- `.github/workflows/ai-review.yml` is template-managed and triggers only on PRs into `develop`, so it never
-  runs in this `main`-based repo.
 - `scripts/harness/fleet_drift.py` is a no-op here: this repo has no `.claude/rules/fleet/` copy, because
   it OWNS the canonical sets (`agents/fleet/`, `agents/retailnetwork/`) every other repo is compared against.
 
