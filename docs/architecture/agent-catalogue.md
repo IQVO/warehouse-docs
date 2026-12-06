@@ -23,59 +23,59 @@ server to offer tools, at least one resource and at least one prompt. This page 
 
 | Measure | Declared | Total |
 |---|---|---|
-| MCP tools with an authority level | 197 | 231 |
-| A2A skills with an authority level | 64 | 92 |
+| MCP tools with an authority level | 288 | 288 |
+| A2A skills with an authority level | 98 | 98 |
 | MCP servers with a resource and a prompt | 36 | 47 |
 
 ## By context
 
 | Context | MCP tools | MCP levels | Resources | Prompts | A2A skills | A2A levels |
 |---|---|---|---|---|---|---|
-| `amr-fleet-control` | 4 | L1 4 | 1 | 1 | 4 | L1 4 |
+| `amr-fleet-control` | 6 | L1 6 | 1 | 1 | 6 | L1 6 |
 | `asrs-control` | 5 | L1 5 | 1 | 1 | 2 | L1 2 |
-| `checkout` | no pinned registry | unknown | 0 | 0 | 1 | none declared |
+| `checkout` | 1 | L1 1 | 0 | 0 | 1 | L1 1 |
 | `customer-ordering` | 3 | L1 3 | 1 | 1 | 2 | L1 2 |
 | `customer-payments` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
-| `customer-returns` | no pinned registry | unknown | 1 | 1 | 1 | L1 1 |
+| `customer-returns` | 2 | L1 2 | 1 | 1 | 1 | L1 1 |
 | `delivery-promise` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
 | `dock-scheduling` | 18 | L1 8, L2 2, L3 8 | 3 | 1 | 2 | L1 1, L3 1 |
 | `equipment-emulator` | 12 | L1 8, L3 4 | 1 | 1 | no A2A agent | - |
 | `exception-management` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
-| `facility-layout` | 6 | none declared | 1 | 1 | 2 | none declared |
-| `fulfillment-execution` | 5 | none declared | 1 | 1 | 2 | none declared |
+| `facility-layout` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
+| `fulfillment-execution` | 5 | L1 4, L3 1 | 1 | 1 | 2 | L1 1, L3 1 |
 | `inbound-receiving` | 7 | L1 7 | 1 | 1 | 2 | L1 2 |
-| `inventory-storage` | 6 | none declared | 1 | 1 | 2 | none declared |
-| `iqvo-assets-control` | 26 | L1 25, L3 1 | 2 | 1 | 2 | L1 2 |
-| `labor-performance` | 4 | none declared | 1 | 1 | 2 | none declared |
-| `last-mile-delivery` | 3 | none declared | 0 | 0 | 2 | none declared |
-| `linehaul-transportation` | 2 | none declared | 0 | 0 | 2 | none declared |
-| `material-flow-control` | 5 | L1 5 | 1 | 1 | 5 | L1 5 |
-| `network-fulfillment` | no pinned registry | unknown | 1 | 1 | 2 | none declared |
-| `network-inventory-planning` | no pinned registry | unknown | 0 | 0 | 2 | none declared |
-| `node-performance` | 2 | none declared | 0 | 0 | 2 | none declared |
+| `inventory-storage` | 6 | L1 5, L3 1 | 1 | 1 | 2 | L1 1, L3 1 |
+| `iqvo-assets-control` | 31 | L1 30, L3 1 | 2 | 2 | 6 | L1 6 |
+| `labor-performance` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
+| `last-mile-delivery` | 3 | L1 3 | 0 | 0 | 2 | L1 2 |
+| `linehaul-transportation` | 2 | L1 2 | 0 | 0 | 2 | L1 2 |
+| `material-flow-control` | 7 | L1 5, L3 2 | 1 | 1 | 5 | L1 5 |
+| `network-fulfillment` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
+| `network-inventory-planning` | 4 | L1 4 | 0 | 0 | 2 | L1 2 |
+| `node-performance` | 2 | L1 2 | 0 | 0 | 2 | L1 2 |
 | `node-topology` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
 | `offer-availability` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `order-management` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
-| `order-sourcing` | 2 | none declared | 0 | 0 | 2 | none declared |
-| `outbound-shipping` | no pinned registry | unknown | 1 | 1 | 2 | L1 1, L2 1 |
+| `order-sourcing` | 2 | L1 2 | 0 | 0 | 2 | L1 2 |
+| `outbound-shipping` | 7 | L1 6, L2 1 | 1 | 1 | 2 | L1 1, L2 1 |
 | `payment-provider-simulator` | 3 | L1 2, L3 1 | 0 | 0 | no A2A agent | - |
 | `pick-face-replenishment` | 5 | L1 5 | 1 | 1 | 2 | L1 2 |
 | `pricing` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `process-path-management` | 4 | L1 4 | 1 | 1 | 4 | L1 4 |
 | `product-content` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
-| `product-discovery` | 2 | L1 2 | 1 | 1 | 2 | none declared |
+| `product-discovery` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `product-master` | 8 | L1 6, L3 2 | 1 | 1 | 2 | L1 1, L3 1 |
 | `returns-processing` | 3 | L1 3 | 1 | 1 | 2 | L1 2 |
 | `seller-inbound` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
-| `shipping-and-tracking` | 1 | none declared | 0 | 0 | 1 | none declared |
+| `shipping-and-tracking` | 1 | L1 1 | 0 | 0 | 1 | L1 1 |
 | `shopping-cart` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `slotting-optimization` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `storefront-bff` | 9 | L1 4, L2 2, L3 3 | 0 | 0 | 2 | L1 1, L3 1 |
 | `task-interleaving` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `vendor-connectivity` | 9 | L1 9 | 1 | 1 | 2 | L1 2 |
-| `warehouse-ops-agent` | no pinned registry | unknown | 0 | 0 | no A2A agent | - |
-| `warehouse-planning` | no pinned registry | unknown | 0 | 0 | 2 | none declared |
-| `wes-work-planning` | 3 | none declared | 1 | 1 | 2 | none declared |
+| `warehouse-ops-agent` | 15 | L1 13, L2 2 | 0 | 0 | no A2A agent | - |
+| `warehouse-planning` | 13 | L1 8, L3 5 | 0 | 0 | 2 | L1 1, L3 1 |
+| `wes-work-planning` | 5 | L1 1, L2 1, L3 3 | 1 | 1 | 2 | L3 2 |
 | `workforce-management` | 3 | L1 1, L2 1, L3 1 | 2 | 1 | 2 | L1 1, L3 1 |
 | `yard-management` | 25 | L1 11, L2 3, L3 11 | 2 | 1 | 2 | L1 1, L3 1 |
 
@@ -97,18 +97,25 @@ Write tools are L3 unless the owning context's ADR grants L4.
 | `equipment-emulator` | `inject_fault` | L3 |
 | `equipment-emulator` | `reset_world` | L3 |
 | `equipment-emulator` | `run_scenario` | L3 |
-| `fulfillment-execution` | `complete_task` | not declared |
-| `inventory-storage` | `revoke_reservation` | not declared |
+| `fulfillment-execution` | `complete_task` | L3 |
+| `inventory-storage` | `revoke_reservation` | L3 |
 | `iqvo-assets-control` | `request_snapshot_refresh` | L3 |
+| `material-flow-control` | `lift_area_restriction` | L3 |
+| `material-flow-control` | `request_area_restriction` | L3 |
 | `payment-provider-simulator` | `mint_test_token` | L3 |
 | `product-master` | `declare_pack_level` | L3 |
 | `product-master` | `retire_pack_level` | L3 |
 | `storefront-bff` | `create_cart` | L3 |
 | `storefront-bff` | `prepare_checkout` | L3 |
 | `storefront-bff` | `update_cart` | L3 |
-| `wes-work-planning` | `get_backlog_telemetry` | not declared |
-| `wes-work-planning` | `get_rebalance_recommendation` | not declared |
-| `wes-work-planning` | `release_next_work` | not declared |
+| `warehouse-planning` | `create_capacity_plan` | L3 |
+| `warehouse-planning` | `declare_inbound_labour_standard` | L3 |
+| `warehouse-planning` | `declare_station_standard` | L3 |
+| `warehouse-planning` | `publish_capacity_plan` | L3 |
+| `warehouse-planning` | `register_process_capacity_constraint` | L3 |
+| `wes-work-planning` | `get_backlog_telemetry` | L3 |
+| `wes-work-planning` | `get_rebalance_recommendation` | L3 |
+| `wes-work-planning` | `release_next_work` | L3 |
 | `workforce-management` | `assign_labor` | L3 |
 | `yard-management` | `cancel_move` | L3 |
 | `yard-management` | `complete_inspection` | L3 |
@@ -130,10 +137,10 @@ authority level and the confirmation it requires. An intent with no route is rej
 
 | Measure | Count |
 |---|---|
-| Routes (tools and skills) | 323 |
-| Routes with an authority level | 261 |
-| Routes that change state | 45 |
-| Intents owned by more than one context | 11 |
+| Routes (tools and skills) | 386 |
+| Routes with an authority level | 386 |
+| Routes that change state | 53 |
+| Intents owned by more than one context | 14 |
 
 An intent owned by several contexts is resolved only when the goal names the owning context.
 
@@ -144,12 +151,15 @@ An intent owned by several contexts is resolved only when the goal names the own
 | `get` | `cart` | `shopping-cart`, `storefront-bff` |
 | `get` | `container` | `inventory-storage`, `iqvo-assets-control` |
 | `get` | `inbound_shipment` | `seller-inbound`, `vendor-connectivity` |
+| `get` | `journey` | `iqvo-assets-control`, `shipping-and-tracking` |
 | `get` | `order` | `customer-ordering`, `order-management` |
 | `get` | `product` | `product-discovery`, `product-master`, `storefront-bff` |
 | `get` | `robot` | `amr-fleet-control`, `equipment-emulator` |
 | `get` | `station` | `material-flow-control`, `task-interleaving` |
 | `list` | `appointments` | `dock-scheduling`, `inbound-receiving` |
+| `list` | `open_exceptions` | `exception-management`, `warehouse-ops-agent` |
 | `list` | `scenarios` | `equipment-emulator`, `payment-provider-simulator` |
+| `search` | `catalog` | `iqvo-assets-control`, `storefront-bff` |
 
 ## Edge exposure
 
@@ -159,9 +169,9 @@ L3 and L4 tools and the unclassified ones are not exposed at the edge; inside th
 
 | Measure | Count |
 |---|---|
-| MCP routes exposed at the edge (confirmation none) | 166 |
-| MCP routes withheld at the edge (L3, L4, unclassified) | 65 |
-| MCP servers with an MCPRoute | 40 |
+| MCP routes exposed at the edge (confirmation none) | 245 |
+| MCP routes withheld at the edge (L3, L4, unclassified) | 43 |
+| MCP servers with an MCPRoute | 47 |
 
 A documented intent until the MCPRoutes are applied and the conformance probe proves an L3 tool refused at the edge.
 
