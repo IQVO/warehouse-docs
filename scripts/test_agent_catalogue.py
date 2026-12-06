@@ -131,6 +131,24 @@ class Graph(unittest.TestCase):
         self.assertEqual((g["routes"], g["ambiguous"]), ([], []))
 
 
+class EdgePolicy(unittest.TestCase):
+    def test_only_the_unconfirmed_mcp_routes_are_exposed(self):
+        g = ac.build_graph(Graph().two_contexts())
+        e = ac.build_edge_policy(g)
+        self.assertEqual(e["mechanism"], "MCPRoute toolSelector.include")
+        self.assertEqual(e["routes"]["b"], {"path": "/api/mcp/b", "include": ["get_product"]})
+        # a: an unclassified MCP tool and an L3 write; its L1 route is an A2A skill, which the edge never carries
+        self.assertEqual(e["routes"]["a"], {"path": "/api/mcp/a", "include": []})
+        only_hidden = ac.build_graph({"contexts": {"w": ctx([tool("assign_labor", read_only=False, authority="L3")])}})
+        self.assertEqual(ac.build_edge_policy(only_hidden)["routes"], {"w": {"path": "/api/mcp/w", "include": []}})
+
+    def test_render_counts_exposed_and_withheld(self):
+        text = ac.render(Graph().two_contexts())
+        self.assertEqual(ac.mdx_problems(text), [])
+        self.assertIn("| MCP routes exposed at the edge (confirmation none) | 1 |", text)
+        self.assertIn("| MCP routes withheld at the edge (L3, L4, unclassified) | 1 |", text)  # the unclassified MCP tool
+
+
 class Page(unittest.TestCase):
     def test_render_is_mdx_safe_and_stable(self):
         r = reg([{"name": "w", "readOnly": False, "destructive": True, "authority": "L3"}])
@@ -162,6 +180,8 @@ class Outputs(unittest.TestCase):
         base = Path(self.id().replace(".", "_"))
         r = reg([{"name": "w", "readOnly": True, "destructive": False, "authority": "L1"}])
         ac.REGISTRY, ac.PAGE, ac.GRAPH = base.with_name(base.name + ".json"), base.with_name(base.name + ".md"), base.with_name(base.name + "-graph.json")
+        ac.EDGE = base.with_name(base.name + "-edge.json")
+        self.addCleanup(lambda: ac.EDGE.unlink(missing_ok=True))
         try:
             ac.REGISTRY.write_text(json.dumps(r))
             self.assertEqual(ac.cmd_check_page(), 1)  # page and graph missing
@@ -171,6 +191,9 @@ class Outputs(unittest.TestCase):
             self.assertEqual(ac.cmd_check_page(), 1)  # graph drifted from the registry
             ac.PAGE.write_text(ac.PAGE.read_text() + "\n")
             self.assertEqual(ac.cmd_check_page(), 1)  # page drifted too
+            ac.PAGE.write_text(ac.render(r))
+            ac.EDGE.write_text(json.dumps(ac.build_edge_policy(ac.build_graph(r)), indent=2).replace('"version": 1', '"version": 2') + "\n")
+            self.assertEqual(ac.cmd_check_page(), 1)  # edge policy drifted
         finally:
             for p in (ac.REGISTRY, ac.PAGE, ac.GRAPH):
                 p.unlink(missing_ok=True)
