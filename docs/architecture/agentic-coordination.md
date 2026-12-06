@@ -58,6 +58,8 @@ The initial values are policy defaults. A behaviour's release card (AS-8) may ti
 
 Until the Agent Router policy is verified against a live route (phase 3 below) this table is a documented intent, not a control: today the edge forwards every surface its route carries.
 
+The mechanism is fixed (2026-12-05): one `MCPRoute` per context (`aigateway.envoyproxy.io/v1alpha1`, pinned chart `ai-gateway-crds-helm` 1.3.0) on the `agent-router` Gateway, public path unchanged, with a `toolSelector.include` of exactly the routes that need no confirmation. The catalogue generator emits that list as `agent-edge-policy.json`; applying the routes per context and proving them with the conformance probe are the remaining steps.
+
 ## Rollout
 
 | Phase | Content | Done when |

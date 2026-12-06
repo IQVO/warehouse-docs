@@ -150,3 +150,18 @@ An intent owned by several contexts is resolved only when the goal names the own
 | `get` | `station` | `material-flow-control`, `task-interleaving` |
 | `list` | `appointments` | `dock-scheduling`, `inbound-receiving` |
 | `list` | `scenarios` | `equipment-emulator`, `payment-provider-simulator` |
+
+## Edge exposure
+
+The Agent Router exposes of each MCP server only the routes that need no confirmation: `agent-edge-policy.json`,
+generated with this page, holds the public path and the `toolSelector.include` list of one MCPRoute per context.
+L3 and L4 tools and the unclassified ones are not exposed at the edge; inside the cluster nothing changes.
+
+| Measure | Count |
+|---|---|
+| MCP routes exposed at the edge (confirmation none) | 166 |
+| MCP routes withheld at the edge (L3, L4, unclassified) | 65 |
+| MCP servers with an MCPRoute | 40 |
+
+A documented intent until the MCPRoutes are applied and the conformance probe proves an L3 tool refused at the edge.
+

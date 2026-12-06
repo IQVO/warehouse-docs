@@ -12,6 +12,9 @@ pins in CI, so no cluster is needed:
   * A2A skills  - docs/architecture/a2a-agents.json (tag "authority:L<n>"; the card registry is
                   refreshed from live cards by a2a-cards.py --write).
 
+The edge policy (docs/architecture/agent-edge-policy.json) is derived from the graph: per MCP server the public
+path and the toolSelector.include of its Agent Router MCPRoute (the routes with confirmation none).
+
 The capability graph (docs/architecture/agent-capability-graph.json) is derived from the registry:
 one route per tool and skill with its intent (action, resource), owning context, authority level
 and the confirmation it requires, plus the intents owned by more than one context.
@@ -20,9 +23,9 @@ usage:
   agent-catalogue.py --refresh [ROOT] [--fetch]  rebuild the registry, the page and the graph from
                                         ROOT/<repo> (origin/develop; --fetch runs git fetch in each
                                         repo first)
-  agent-catalogue.py --render           rewrite the page and the graph from the committed registry
-                                        (no repository reads)
-  agent-catalogue.py --check-page       registry, page and graph agree, page is MDX-safe (docs CI)
+  agent-catalogue.py --render           rewrite the page, the graph and the edge policy from the committed
+                                        registry (no repository reads)
+  agent-catalogue.py --check-page       registry, page, graph and edge policy agree, page is MDX-safe (docs CI)
   agent-catalogue.py --check-authority  exit 1 unless every tool/skill declares a level and every
                                         MCP server has a resource and a prompt (rollout gate)
   agent-catalogue.py --report           print the adoption summary
@@ -42,6 +45,9 @@ HERE = Path(__file__).resolve().parent.parent
 REGISTRY = HERE / "docs/architecture/agent-catalogue.json"
 PAGE = HERE / "docs/architecture/agent-catalogue.md"
 GRAPH = HERE / "docs/architecture/agent-capability-graph.json"
+# Edge policy (Agentic coordination model, phase 3): the tools each MCP server exposes through the Agent Router.
+EDGE = HERE / "docs/architecture/agent-edge-policy.json"
+EDGE_PATH_PREFIX = "/api/mcp/"
 A2A_REGISTRY = HERE / "docs/architecture/a2a-agents.json"
 MCP_DIR = "internal/adapters/inbound/mcp"
 GOLDENS = (f"{MCP_DIR}/testdata/tool_registry.golden.json", f"{MCP_DIR}/testdata/tool_registry.golden")
@@ -55,6 +61,7 @@ EXTRA_CONTEXTS = ("warehouse-ops-agent", "payment-provider-simulator", "equipmen
 # and the gate a caller applies before a call, by authority level (AS-1).
 SUPERVISOR = "warehouse-ops-agent"
 MAX_HOPS = 2
+CONFIRMATION_EDGE_OK = "none"  # the only confirmation the edge admits
 CONFIRMATION = {"L1": "none", "L2": "none", "L3": "human", "L4": "envelope"}
 
 
@@ -204,6 +211,23 @@ def build_graph(reg: dict) -> dict:
     return {"version": 1, "supervisor": SUPERVISOR, "maxHops": MAX_HOPS, "unmatchedIntent": "reject", "routes": routes, "ambiguous": ambiguous}
 
 
+def build_edge_policy(g: dict) -> dict:
+    """What the Agent Router edge exposes of each MCP server: the routes that need no confirmation (L1, L2).
+    An MCPRoute per context (aigateway.envoyproxy.io/v1alpha1, chart ai-gateway-crds-helm 1.3.0) carries the
+    public path and a toolSelector.include of exactly these names; everything else, L3 and L4, is not exposed.
+    A server with no exposed tool gets an empty include, which exposes nothing."""
+    routes: dict[str, list[str]] = {}
+    for r in g["routes"]:
+        if r["surface"] != "mcp":
+            continue
+        if r["confirmation"] == CONFIRMATION_EDGE_OK:
+            routes.setdefault(r["context"], []).append(r["name"])
+    for ctx in sorted({r["context"] for r in g["routes"] if r["surface"] == "mcp"}):
+        routes.setdefault(ctx, [])
+    return {"version": 1, "generatedFrom": "agent-capability-graph.json", "mechanism": "MCPRoute toolSelector.include",
+            "routes": {c: {"path": EDGE_PATH_PREFIX + c, "include": sorted(names)} for c, names in sorted(routes.items())}}
+
+
 def graph_stats(g: dict) -> dict:
     routes = g["routes"]
     return {"routes": len(routes), "declared": sum(1 for r in routes if r["authority"]),
@@ -291,6 +315,17 @@ def render(reg: dict) -> str:
             out.append(f"| `{a['action']}` | `{a['resource']}` | {', '.join('`' + c + '`' for c in a['contexts'])} |")
     else:
         out.append("| - | - | - |")
+    edge = build_edge_policy(graph)
+    exposed = sum(len(v["include"]) for v in edge["routes"].values())
+    out += ["", "## Edge exposure", "",
+            "The Agent Router exposes of each MCP server only the routes that need no confirmation: `agent-edge-policy.json`,",
+            "generated with this page, holds the public path and the `toolSelector.include` list of one MCPRoute per context.",
+            "L3 and L4 tools and the unclassified ones are not exposed at the edge; inside the cluster nothing changes.", "",
+            "| Measure | Count |", "|---|---|",
+            f"| MCP routes exposed at the edge (confirmation none) | {exposed} |",
+            f"| MCP routes withheld at the edge (L3, L4, unclassified) | {sum(1 for r in graph['routes'] if r['surface'] == 'mcp') - exposed} |",
+            f"| MCP servers with an MCPRoute | {len(edge['routes'])} |", "",
+            "A documented intent until the MCPRoutes are applied and the conformance probe proves an L3 tool refused at the edge.", ""]
     return "\n".join(out) + "\n"
 
 
@@ -309,6 +344,7 @@ def mdx_problems(text: str) -> list[str]:
 def write_outputs(reg: dict) -> dict:
     PAGE.write_text(render(reg))
     GRAPH.write_text(json.dumps(build_graph(reg), indent=2) + "\n")
+    EDGE.write_text(json.dumps(build_edge_policy(build_graph(reg)), indent=2) + "\n")
     return stats(reg)
 
 
@@ -338,10 +374,14 @@ def cmd_check_page() -> int:
     have_graph = GRAPH.read_text() if GRAPH.exists() else ""
     if have_graph != want_graph:
         probs.append(f"capability graph differs from the registry: run scripts/agent-catalogue.py --render and commit {GRAPH.name}")
+    want_edge = json.dumps(build_edge_policy(build_graph(reg)), indent=2) + "\n"
+    have_edge = EDGE.read_text() if EDGE.exists() else ""
+    if have_edge != want_edge:
+        probs.append(f"edge policy differs from the registry: run scripts/agent-catalogue.py --render and commit {EDGE.name}")
     if probs:
         print("agent catalogue check FAILED:\n  " + "\n  ".join(probs))
         return 1
-    print("agent catalogue page and capability graph match the registry")
+    print("agent catalogue page, capability graph and edge policy match the registry")
     return 0
 
 
