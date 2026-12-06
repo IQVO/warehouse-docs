@@ -4,7 +4,7 @@
   "info": {
     "title": "Order Management — Domain & Analytics Events",
     "version": "1.0.0",
-    "description": "Asynchronous event contract for the **Order Management** bounded context,\nthe generic/supporting context that owns the Order and OrderLine\naggregates: order intake, per-line stock allocation (via\ninventory-storage's reservation API), promise-date calculation, and\nchoreographed release of allocated work (announced to\nwes-work-planning as facts on Kafka — see ADR 0005).\n\n## Message format: CloudEvents 1.0 (mandatory)\n\nEvery message on every channel below — produced AND consumed,\nintegration AND analytics — is a **CloudEvents 1.0** event in Kafka\nstructured content mode (ADR 0030, the fleet-wide standard). There is\nno flat envelope, no dual-write/dual-read, and no envelope toggle.\n\n* Kafka message value: the CloudEvents JSON event format\n  (`application/cloudevents+json`); Kafka header\n  `content-type: application/cloudevents+json; charset=UTF-8`.\n* Required attributes: `specversion` (`1.0`), `id` (UUID, minted once\n  and persisted with the outbox row), `source`\n  (`/warehouse/order-management` for everything this service\n  publishes), `type`\n  (`com.warehouse.wes.order-management.order.<EventName>`), `subject`\n  (the order id), `time` (occurred-at, UTC), `datacontenttype`\n  (`application/json`), `dataschema`\n  (`urn:warehouse:order-management:<events|analytics>:<EventName>:v1`).\n* The same `type` names an occurrence on both topics; `dataschema`\n  distinguishes the integration payload from the analytics payload.\n* `data` is the event payload, unchanged by the envelope migration.\n* Messages on both topics are keyed by the `OrderId` (Hash balancer),\n  preserving per-order ordering. W3C trace context stays in the\n  `traceparent`/`tracestate` headers.\n\nDelivery is at-least-once: consumers dispatch on the FULL `type`,\nignore unknown types, and de-duplicate on `id` (the projector does\nexactly that via its `analytics_processed_events` table). A message\nthat is not a valid CloudEvent is dead-lettered (repromise consumer)\nor logged at WARN and skipped (local-cache consumers, projector).\n\n## Integration contract (frozen for OrderAllocated/OrderPartiallyAllocated\napart from additive optional members; additive for OrderRepromised)\n\n`OrderAllocated`, `OrderPartiallyAllocated`, and — since ADR 0014 §5 /\nADR 0018 — `OrderRepromised` are published to\n`warehouse.order-management.events` — mirroring\ninventory-storage's precedent of forwarding a minimal subset of domain\nevents cross-context. The `data.lines[]` entry shape on the first two\nis shared verbatim with wes-work-planning's Kafka consumer and MUST\nNOT change without coordinating both sides. `fulfillment_class` is\nadditive (ADR 0008); the top-level `site_id` is additive (ADR 0050,\nomitempty — absent for an order without a caller-assigned site).\n`OrderRepromised` is the fleet's \"your delivery is\ndelayed\" trigger, raised by the new `RepromiseOrder` consumer\n(ADR 0018) reacting to fulfillment-execution's `TaskCPTMissed`/\n`PackageManifested` on `warehouse.fulfillment.events`.\n",
+    "description": "Asynchronous event contract for the **Order Management** bounded context,\nthe generic/supporting context that owns the Order and OrderLine\naggregates: order intake, per-line stock allocation (via\ninventory-storage's reservation API), promise-date calculation, and\nchoreographed release of allocated work (announced to\nwes-work-planning as facts on Kafka — see ADR 0005).\n\n## Message format: CloudEvents 1.0 (mandatory)\n\nEvery message on every channel below — produced AND consumed,\nintegration AND analytics — is a **CloudEvents 1.0** event in Kafka\nstructured content mode (ADR 0030, the fleet-wide standard). There is\nno flat envelope, no dual-write/dual-read, and no envelope toggle.\n\n* Kafka message value: the CloudEvents JSON event format\n  (`application/cloudevents+json`); Kafka header\n  `content-type: application/cloudevents+json; charset=UTF-8`.\n* Required attributes: `specversion` (`1.0`), `id` (UUID, minted once\n  and persisted with the outbox row), `source`\n  (`/warehouse/order-management` for everything this service\n  publishes), `type`\n  (`com.warehouse.wes.order-management.order.<EventName>`), `subject`\n  (the order id), `time` (occurred-at, UTC), `datacontenttype`\n  (`application/json`), `dataschema`\n  (`urn:warehouse:order-management:<events|analytics>:<EventName>:v1`).\n* The same `type` names an occurrence on both topics; `dataschema`\n  distinguishes the integration payload from the analytics payload.\n* `data` is the event payload, unchanged by the envelope migration.\n* Messages on both topics are keyed by the `OrderId` (Hash balancer),\n  preserving per-order ordering. W3C trace context stays in the\n  `traceparent`/`tracestate` headers.\n\nDelivery is at-least-once: consumers dispatch on the FULL `type`,\nignore unknown types, and de-duplicate on `id` (the projector does\nexactly that via its `analytics_processed_events` table). A message\nthat is not a valid CloudEvent is dead-lettered (repromise consumer)\nor logged at WARN and skipped (local-cache consumers, projector).\n\n## Integration contract (frozen for OrderAllocated/OrderPartiallyAllocated\napart from additive optional members; additive for OrderRepromised)\n\n`OrderAllocated`, `OrderPartiallyAllocated`, and — since ADR 0014 §5 /\nADR 0018 — `OrderRepromised` are published to\n`warehouse.order-management.events` — mirroring\ninventory-storage's precedent of forwarding a minimal subset of domain\nevents cross-context. The `data.lines[]` entry shape on the first two\nis shared verbatim with wes-work-planning's Kafka consumer and MUST\nNOT change without coordinating both sides. `fulfillment_class` is\nadditive (ADR 0008); the top-level `site_id` is additive (ADR 0050,\nomitempty — absent for an order without a caller-assigned site);\n`lines[].allocations` is additive (ADR 0058, omitted unless\n`ALLOCATION_DETAIL_MODE=on`).\n`OrderRepromised` is the fleet's \"your delivery is\ndelayed\" trigger, raised by the new `RepromiseOrder` consumer\n(ADR 0018) reacting to fulfillment-execution's `TaskCPTMissed`/\n`PackageManifested` on `warehouse.fulfillment.events`.\n",
     "contact": {
       "name": "Order Management Team",
       "url": "https://warehouse-systems.internal/teams/order-management",
@@ -77,19 +77,19 @@
                       "content-type": {
                         "type": "string",
                         "const": "application/cloudevents+json; charset=UTF-8",
-                        "x-parser-schema-id": "<anonymous-schema-437>"
+                        "x-parser-schema-id": "<anonymous-schema-441>"
                       },
                       "traceparent": {
                         "type": "string",
                         "description": "W3C trace context of the producing span.",
-                        "x-parser-schema-id": "<anonymous-schema-438>"
+                        "x-parser-schema-id": "<anonymous-schema-442>"
                       },
                       "tracestate": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-439>"
+                        "x-parser-schema-id": "<anonymous-schema-443>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-436>"
+                    "x-parser-schema-id": "<anonymous-schema-440>"
                   },
                   "bindings": {
                     "kafka": {
@@ -292,6 +292,37 @@
                                   "format": "date-time",
                                   "description": "ADR 0017's additive per-line promise field: the cutoff instant of the PromiseGroup this line belongs to -- may differ from the order-level promise_date on a partial-shipment order whose lines split across multiple groups (promise_date is always the LATEST group's cutoff; an individual line's own group may cut off earlier). Absent under the same condition as promise_cpt_id.",
                                   "x-parser-schema-id": "<anonymous-schema-32>"
+                                },
+                                "allocations": {
+                                  "type": "array",
+                                  "description": "ADR 0058's additive optional member: where inventory-storage drew this line's reservation from, one entry per allocation in the order it returned them (a line over several totes or bins has several). Present only when ALLOCATION_DETAIL_MODE=on and inventory-storage returned allocations; omitted otherwise, so the line is byte-identical to the pre-0058 payload.",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "bin_id",
+                                      "quantity"
+                                    ],
+                                    "properties": {
+                                      "bin_id": {
+                                        "type": "string",
+                                        "description": "The bin the allocated stock sits in (inventory-storage `binId`).",
+                                        "x-parser-schema-id": "<anonymous-schema-34>"
+                                      },
+                                      "container_id": {
+                                        "type": "string",
+                                        "description": "Licence plate of the container (tote) the stock is in (inventory-storage ADR 0054 `containerId`). Omitted for stock in no container.",
+                                        "x-parser-schema-id": "<anonymous-schema-35>"
+                                      },
+                                      "quantity": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "x-parser-schema-id": "<anonymous-schema-36>"
+                                      }
+                                    },
+                                    "x-parser-schema-id": "ReleasedLineAllocation"
+                                  },
+                                  "x-parser-schema-id": "<anonymous-schema-33>"
                                 }
                               },
                               "x-parser-schema-id": "ReleasedLine"
@@ -423,22 +454,22 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-39>"
+                        "x-parser-schema-id": "<anonymous-schema-43>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderPartiallyAllocated",
-                        "x-parser-schema-id": "<anonymous-schema-40>"
+                        "x-parser-schema-id": "<anonymous-schema-44>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:events:OrderPartiallyAllocated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-41>"
+                        "x-parser-schema-id": "<anonymous-schema-45>"
                       },
                       "data": "$ref:$.channels.warehouse.order-management.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-38>"
+                    "x-parser-schema-id": "<anonymous-schema-42>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-37>"
+                "x-parser-schema-id": "<anonymous-schema-41>"
               },
               "examples": [
                 {
@@ -505,19 +536,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-34>"
+                    "x-parser-schema-id": "<anonymous-schema-38>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-35>"
+                    "x-parser-schema-id": "<anonymous-schema-39>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-36>"
+                    "x-parser-schema-id": "<anonymous-schema-40>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-33>"
+                "x-parser-schema-id": "<anonymous-schema-37>"
               },
               "bindings": {
                 "kafka": {
@@ -549,15 +580,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-48>"
+                        "x-parser-schema-id": "<anonymous-schema-52>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderRepromised",
-                        "x-parser-schema-id": "<anonymous-schema-49>"
+                        "x-parser-schema-id": "<anonymous-schema-53>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:events:OrderRepromised:v1",
-                        "x-parser-schema-id": "<anonymous-schema-50>"
+                        "x-parser-schema-id": "<anonymous-schema-54>"
                       },
                       "data": {
                         "type": "object",
@@ -571,17 +602,17 @@
                           "order_id": {
                             "type": "string",
                             "pattern": "^ord-[0-9a-f-]{36}$",
-                            "x-parser-schema-id": "<anonymous-schema-51>"
+                            "x-parser-schema-id": "<anonymous-schema-55>"
                           },
                           "cpt_id_old": {
                             "type": "string",
                             "description": "The CPT identity the affected group targeted BEFORE the recompute. Absent for a LeadTime-basis previous promise.",
-                            "x-parser-schema-id": "<anonymous-schema-52>"
+                            "x-parser-schema-id": "<anonymous-schema-56>"
                           },
                           "cpt_id_new": {
                             "type": "string",
                             "description": "The CPT identity the affected group targets AFTER the recompute. Absent for a LeadTime-basis new promise.",
-                            "x-parser-schema-id": "<anonymous-schema-53>"
+                            "x-parser-schema-id": "<anonymous-schema-57>"
                           },
                           "reason": {
                             "type": "string",
@@ -590,16 +621,16 @@
                               "PackageManifested"
                             ],
                             "description": "The name of the fulfillment-execution event that triggered this recompute (the last segment of its CloudEvents type).",
-                            "x-parser-schema-id": "<anonymous-schema-54>"
+                            "x-parser-schema-id": "<anonymous-schema-58>"
                           }
                         },
                         "x-parser-schema-id": "RepromisedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-47>"
+                    "x-parser-schema-id": "<anonymous-schema-51>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-46>"
+                "x-parser-schema-id": "<anonymous-schema-50>"
               },
               "examples": [
                 {
@@ -631,19 +662,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-43>"
+                    "x-parser-schema-id": "<anonymous-schema-47>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-44>"
+                    "x-parser-schema-id": "<anonymous-schema-48>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-45>"
+                    "x-parser-schema-id": "<anonymous-schema-49>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-42>"
+                "x-parser-schema-id": "<anonymous-schema-46>"
               },
               "bindings": {
                 "kafka": {
@@ -675,15 +706,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-61>"
+                        "x-parser-schema-id": "<anonymous-schema-65>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged",
-                        "x-parser-schema-id": "<anonymous-schema-62>"
+                        "x-parser-schema-id": "<anonymous-schema-66>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:events:SiteSkuDemandChanged:v1",
-                        "x-parser-schema-id": "<anonymous-schema-63>"
+                        "x-parser-schema-id": "<anonymous-schema-67>"
                       },
                       "subject": {
                         "type": "string",
@@ -691,7 +722,7 @@
                         "examples": [
                           "ord-7c9e6679-7d5a-4b37-b2f1-93b0c4a1d8f2/line/3"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-64>"
+                        "x-parser-schema-id": "<anonymous-schema-68>"
                       },
                       "data": {
                         "type": "object",
@@ -712,35 +743,35 @@
                             "type": "string",
                             "pattern": "^ord-[0-9a-f-]{36}$",
                             "description": "The order whose line this demand derives from.",
-                            "x-parser-schema-id": "<anonymous-schema-65>"
+                            "x-parser-schema-id": "<anonymous-schema-69>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The 1-based line number within the source order.",
-                            "x-parser-schema-id": "<anonymous-schema-66>"
+                            "x-parser-schema-id": "<anonymous-schema-70>"
                           },
                           "site_id": {
                             "type": "string",
                             "description": "The site the line's demand projects to. Under `order-site-v1` it is the fulfillment site the order's CALLER assigned (ADR 0044); under `static-site-v1` it is the deployment's static demand site (`DEMAND_PROJECTION_SITE_ID`, application configuration) used when the order carries none (ADR 0035). Uppercase letters and digits.",
-                            "x-parser-schema-id": "<anonymous-schema-67>"
+                            "x-parser-schema-id": "<anonymous-schema-71>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "The line's SKU. No product attributes, no customer data.",
-                            "x-parser-schema-id": "<anonymous-schema-68>"
+                            "x-parser-schema-id": "<anonymous-schema-72>"
                           },
                           "demanded_units": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The line's quantity.",
-                            "x-parser-schema-id": "<anonymous-schema-69>"
+                            "x-parser-schema-id": "<anonymous-schema-73>"
                           },
                           "due_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "The line's own promise-group cutoff (ADR 0017) where one is recorded, else the order-level promise date. RFC 3339, UTC.",
-                            "x-parser-schema-id": "<anonymous-schema-70>"
+                            "x-parser-schema-id": "<anonymous-schema-74>"
                           },
                           "state": {
                             "type": "string",
@@ -749,7 +780,7 @@
                               "REMOVED"
                             ],
                             "description": "ACTIVE — the line's demand exists at the site (create / allocate / re-promise). REMOVED — cancellation took it away.",
-                            "x-parser-schema-id": "<anonymous-schema-71>"
+                            "x-parser-schema-id": "<anonymous-schema-75>"
                           },
                           "assignment_version": {
                             "type": "string",
@@ -758,16 +789,16 @@
                               "order-site-v1"
                             ],
                             "description": "The assignment regime that produced this fact. `order-site-v1` — the site is the caller-assigned fulfillment site on the order (ADR 0044). `static-site-v1` — the order carries none, so the deployment's static site applies (ADR 0035). A new regime must introduce a NEW value, never change either one's meaning.",
-                            "x-parser-schema-id": "<anonymous-schema-72>"
+                            "x-parser-schema-id": "<anonymous-schema-76>"
                           }
                         },
                         "x-parser-schema-id": "SiteSkuDemandData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-60>"
+                    "x-parser-schema-id": "<anonymous-schema-64>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-59>"
+                "x-parser-schema-id": "<anonymous-schema-63>"
               },
               "examples": [
                 {
@@ -851,19 +882,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-56>"
+                    "x-parser-schema-id": "<anonymous-schema-60>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-57>"
+                    "x-parser-schema-id": "<anonymous-schema-61>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-58>"
+                    "x-parser-schema-id": "<anonymous-schema-62>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-55>"
+                "x-parser-schema-id": "<anonymous-schema-59>"
               },
               "bindings": {
                 "kafka": {
@@ -912,15 +943,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-79>"
+                        "x-parser-schema-id": "<anonymous-schema-83>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed",
-                        "x-parser-schema-id": "<anonymous-schema-80>"
+                        "x-parser-schema-id": "<anonymous-schema-84>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:fulfillment-execution:events:TaskCPTMissed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-81>"
+                        "x-parser-schema-id": "<anonymous-schema-85>"
                       },
                       "data": {
                         "type": "object",
@@ -934,12 +965,12 @@
                         "properties": {
                           "task_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-82>"
+                            "x-parser-schema-id": "<anonymous-schema-86>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "A WorkUnitId-shaped reference (`{orderId}-line-{lineNo}`), NOT a bare OrderId.",
-                            "x-parser-schema-id": "<anonymous-schema-83>"
+                            "x-parser-schema-id": "<anonymous-schema-87>"
                           },
                           "task_type": {
                             "type": "string",
@@ -949,21 +980,21 @@
                               "SLAM",
                               "REBIN"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-84>"
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           },
                           "cpt": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-85>"
+                            "x-parser-schema-id": "<anonymous-schema-89>"
                           }
                         },
                         "x-parser-schema-id": "TaskCPTMissedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-78>"
+                    "x-parser-schema-id": "<anonymous-schema-82>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-77>"
+                "x-parser-schema-id": "<anonymous-schema-81>"
               },
               "examples": [
                 {
@@ -995,19 +1026,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-74>"
+                    "x-parser-schema-id": "<anonymous-schema-78>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-75>"
+                    "x-parser-schema-id": "<anonymous-schema-79>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-76>"
+                    "x-parser-schema-id": "<anonymous-schema-80>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-73>"
+                "x-parser-schema-id": "<anonymous-schema-77>"
               },
               "bindings": {
                 "kafka": {
@@ -1039,15 +1070,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-92>"
+                        "x-parser-schema-id": "<anonymous-schema-96>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.fulfillment-execution.package.PackageManifested",
-                        "x-parser-schema-id": "<anonymous-schema-93>"
+                        "x-parser-schema-id": "<anonymous-schema-97>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:fulfillment-execution:events:PackageManifested:v1",
-                        "x-parser-schema-id": "<anonymous-schema-94>"
+                        "x-parser-schema-id": "<anonymous-schema-98>"
                       },
                       "data": {
                         "type": "object",
@@ -1060,21 +1091,21 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-95>"
+                            "x-parser-schema-id": "<anonymous-schema-99>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "A WorkUnitId-shaped reference (`{orderId}-line-{lineNo}`), NOT a bare OrderId.",
-                            "x-parser-schema-id": "<anonymous-schema-96>"
+                            "x-parser-schema-id": "<anonymous-schema-100>"
                           }
                         },
                         "x-parser-schema-id": "PackageManifestedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-91>"
+                    "x-parser-schema-id": "<anonymous-schema-95>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-90>"
+                "x-parser-schema-id": "<anonymous-schema-94>"
               },
               "examples": [
                 {
@@ -1104,19 +1135,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-87>"
+                    "x-parser-schema-id": "<anonymous-schema-91>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-88>"
+                    "x-parser-schema-id": "<anonymous-schema-92>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-89>"
+                    "x-parser-schema-id": "<anonymous-schema-93>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-86>"
+                "x-parser-schema-id": "<anonymous-schema-90>"
               },
               "bindings": {
                 "kafka": {
@@ -1165,15 +1196,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/outbound-shipping",
-                        "x-parser-schema-id": "<anonymous-schema-103>"
+                        "x-parser-schema-id": "<anonymous-schema-107>"
                       },
                       "type": {
                         "const": "com.warehouse.wms.outbound-shipping.outboundload.ShipmentConfirmed",
-                        "x-parser-schema-id": "<anonymous-schema-104>"
+                        "x-parser-schema-id": "<anonymous-schema-108>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:outbound-shipping:events:ShipmentConfirmed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-105>"
+                        "x-parser-schema-id": "<anonymous-schema-109>"
                       },
                       "data": {
                         "type": "object",
@@ -1192,32 +1223,32 @@
                         "properties": {
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-106>"
+                            "x-parser-schema-id": "<anonymous-schema-110>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-107>"
+                            "x-parser-schema-id": "<anonymous-schema-111>"
                           },
                           "cpt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-108>"
+                            "x-parser-schema-id": "<anonymous-schema-112>"
                           },
                           "carrier": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-109>"
+                            "x-parser-schema-id": "<anonymous-schema-113>"
                           },
                           "trailer_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-110>"
+                            "x-parser-schema-id": "<anonymous-schema-114>"
                           },
                           "seal_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-111>"
+                            "x-parser-schema-id": "<anonymous-schema-115>"
                           },
                           "departed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-112>"
+                            "x-parser-schema-id": "<anonymous-schema-116>"
                           },
                           "orders": {
                             "type": "array",
@@ -1231,26 +1262,26 @@
                                 "order_id": {
                                   "type": "string",
                                   "description": "A bare OrderId — the order whose Released lines this confirmation ships.",
-                                  "x-parser-schema-id": "<anonymous-schema-115>"
+                                  "x-parser-schema-id": "<anonymous-schema-119>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-114>"
+                              "x-parser-schema-id": "<anonymous-schema-118>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-113>"
+                            "x-parser-schema-id": "<anonymous-schema-117>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-116>"
+                            "x-parser-schema-id": "<anonymous-schema-120>"
                           }
                         },
                         "x-parser-schema-id": "ShipmentConfirmedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-102>"
+                    "x-parser-schema-id": "<anonymous-schema-106>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-101>"
+                "x-parser-schema-id": "<anonymous-schema-105>"
               },
               "examples": [
                 {
@@ -1294,19 +1325,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-98>"
+                    "x-parser-schema-id": "<anonymous-schema-102>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-99>"
+                    "x-parser-schema-id": "<anonymous-schema-103>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-100>"
+                    "x-parser-schema-id": "<anonymous-schema-104>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-97>"
+                "x-parser-schema-id": "<anonymous-schema-101>"
               },
               "bindings": {
                 "kafka": {
@@ -1338,15 +1369,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/outbound-shipping",
-                        "x-parser-schema-id": "<anonymous-schema-123>"
+                        "x-parser-schema-id": "<anonymous-schema-127>"
                       },
                       "type": {
                         "const": "com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad",
-                        "x-parser-schema-id": "<anonymous-schema-124>"
+                        "x-parser-schema-id": "<anonymous-schema-128>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:outbound-shipping:events:PackageMissedLoad:v1",
-                        "x-parser-schema-id": "<anonymous-schema-125>"
+                        "x-parser-schema-id": "<anonymous-schema-129>"
                       },
                       "data": {
                         "type": "object",
@@ -1363,44 +1394,44 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-126>"
+                            "x-parser-schema-id": "<anonymous-schema-130>"
                           },
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-127>"
+                            "x-parser-schema-id": "<anonymous-schema-131>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-128>"
+                            "x-parser-schema-id": "<anonymous-schema-132>"
                           },
                           "source_order_id": {
                             "type": "string",
                             "description": "A bare OrderId, not a WorkUnitId-shaped reference.",
-                            "x-parser-schema-id": "<anonymous-schema-129>"
+                            "x-parser-schema-id": "<anonymous-schema-133>"
                           },
                           "cutoff": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-130>"
+                            "x-parser-schema-id": "<anonymous-schema-134>"
                           },
                           "detected_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-131>"
+                            "x-parser-schema-id": "<anonymous-schema-135>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-132>"
+                            "x-parser-schema-id": "<anonymous-schema-136>"
                           }
                         },
                         "x-parser-schema-id": "PackageMissedLoadData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-122>"
+                    "x-parser-schema-id": "<anonymous-schema-126>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-121>"
+                "x-parser-schema-id": "<anonymous-schema-125>"
               },
               "examples": [
                 {
@@ -1435,19 +1466,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-118>"
+                    "x-parser-schema-id": "<anonymous-schema-122>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-119>"
+                    "x-parser-schema-id": "<anonymous-schema-123>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-120>"
+                    "x-parser-schema-id": "<anonymous-schema-124>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-117>"
+                "x-parser-schema-id": "<anonymous-schema-121>"
               },
               "bindings": {
                 "kafka": {
@@ -1495,15 +1526,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/process-path-management",
-                        "x-parser-schema-id": "<anonymous-schema-139>"
+                        "x-parser-schema-id": "<anonymous-schema-143>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathCreated",
-                        "x-parser-schema-id": "<anonymous-schema-140>"
+                        "x-parser-schema-id": "<anonymous-schema-144>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:process-path-management:events:ProcessPathCreated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-141>"
+                        "x-parser-schema-id": "<anonymous-schema-145>"
                       },
                       "data": {
                         "type": "object",
@@ -1514,59 +1545,59 @@
                         "properties": {
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-142>"
+                            "x-parser-schema-id": "<anonymous-schema-146>"
                           },
                           "match_prefix": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-143>"
+                            "x-parser-schema-id": "<anonymous-schema-147>"
                           },
                           "cycle_time_p95": {
                             "type": "string",
                             "description": "Go time.Duration string, e.g. 45m0s.",
-                            "x-parser-schema-id": "<anonymous-schema-144>"
+                            "x-parser-schema-id": "<anonymous-schema-148>"
                           },
                           "eligibility": {
                             "type": "object",
                             "properties": {
                               "max_units_per_line": {
                                 "type": "integer",
-                                "x-parser-schema-id": "<anonymous-schema-146>"
+                                "x-parser-schema-id": "<anonymous-schema-150>"
                               },
                               "required_product_attributes": {
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-148>"
+                                  "x-parser-schema-id": "<anonymous-schema-152>"
                                 },
-                                "x-parser-schema-id": "<anonymous-schema-147>"
+                                "x-parser-schema-id": "<anonymous-schema-151>"
                               },
                               "excluded_product_attributes": {
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-150>"
+                                  "x-parser-schema-id": "<anonymous-schema-154>"
                                 },
-                                "x-parser-schema-id": "<anonymous-schema-149>"
+                                "x-parser-schema-id": "<anonymous-schema-153>"
                               },
                               "non_sortable": {
                                 "type": "boolean",
-                                "x-parser-schema-id": "<anonymous-schema-151>"
+                                "x-parser-schema-id": "<anonymous-schema-155>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-145>"
+                            "x-parser-schema-id": "<anonymous-schema-149>"
                           },
                           "destination_location_role": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-152>"
+                            "x-parser-schema-id": "<anonymous-schema-156>"
                           }
                         },
                         "x-parser-schema-id": "ProcessPathData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-138>"
+                    "x-parser-schema-id": "<anonymous-schema-142>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-137>"
+                "x-parser-schema-id": "<anonymous-schema-141>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -1576,19 +1607,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-134>"
+                    "x-parser-schema-id": "<anonymous-schema-138>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-135>"
+                    "x-parser-schema-id": "<anonymous-schema-139>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-136>"
+                    "x-parser-schema-id": "<anonymous-schema-140>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-133>"
+                "x-parser-schema-id": "<anonymous-schema-137>"
               },
               "bindings": {
                 "kafka": {
@@ -1619,22 +1650,22 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/process-path-management",
-                        "x-parser-schema-id": "<anonymous-schema-159>"
+                        "x-parser-schema-id": "<anonymous-schema-163>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathUpdated",
-                        "x-parser-schema-id": "<anonymous-schema-160>"
+                        "x-parser-schema-id": "<anonymous-schema-164>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:process-path-management:events:ProcessPathUpdated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-161>"
+                        "x-parser-schema-id": "<anonymous-schema-165>"
                       },
                       "data": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-158>"
+                    "x-parser-schema-id": "<anonymous-schema-162>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-157>"
+                "x-parser-schema-id": "<anonymous-schema-161>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -1644,19 +1675,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-154>"
+                    "x-parser-schema-id": "<anonymous-schema-158>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-155>"
+                    "x-parser-schema-id": "<anonymous-schema-159>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-156>"
+                    "x-parser-schema-id": "<anonymous-schema-160>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-153>"
+                "x-parser-schema-id": "<anonymous-schema-157>"
               },
               "bindings": {
                 "kafka": {
@@ -1687,22 +1718,22 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/process-path-management",
-                        "x-parser-schema-id": "<anonymous-schema-168>"
+                        "x-parser-schema-id": "<anonymous-schema-172>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathDeactivated",
-                        "x-parser-schema-id": "<anonymous-schema-169>"
+                        "x-parser-schema-id": "<anonymous-schema-173>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:process-path-management:events:ProcessPathDeactivated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-170>"
+                        "x-parser-schema-id": "<anonymous-schema-174>"
                       },
                       "data": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-167>"
+                    "x-parser-schema-id": "<anonymous-schema-171>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-166>"
+                "x-parser-schema-id": "<anonymous-schema-170>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -1712,19 +1743,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-163>"
+                    "x-parser-schema-id": "<anonymous-schema-167>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-164>"
+                    "x-parser-schema-id": "<anonymous-schema-168>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-165>"
+                    "x-parser-schema-id": "<anonymous-schema-169>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-162>"
+                "x-parser-schema-id": "<anonymous-schema-166>"
               },
               "bindings": {
                 "kafka": {
@@ -1755,15 +1786,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/process-path-management",
-                        "x-parser-schema-id": "<anonymous-schema-177>"
+                        "x-parser-schema-id": "<anonymous-schema-181>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.cptschedule.CPTScheduleChanged",
-                        "x-parser-schema-id": "<anonymous-schema-178>"
+                        "x-parser-schema-id": "<anonymous-schema-182>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:process-path-management:events:CPTScheduleChanged:v1",
-                        "x-parser-schema-id": "<anonymous-schema-179>"
+                        "x-parser-schema-id": "<anonymous-schema-183>"
                       },
                       "data": {
                         "type": "object",
@@ -1776,11 +1807,11 @@
                         "properties": {
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-180>"
+                            "x-parser-schema-id": "<anonymous-schema-184>"
                           },
                           "timezone": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-181>"
+                            "x-parser-schema-id": "<anonymous-schema-185>"
                           },
                           "cutoffs": {
                             "type": "array",
@@ -1793,46 +1824,46 @@
                               "properties": {
                                 "cpt_id": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-184>"
+                                  "x-parser-schema-id": "<anonymous-schema-188>"
                                 },
                                 "local_time": {
                                   "type": "string",
                                   "description": "HH:MM in the site timezone.",
-                                  "x-parser-schema-id": "<anonymous-schema-185>"
+                                  "x-parser-schema-id": "<anonymous-schema-189>"
                                 },
                                 "days_of_week": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
-                                    "x-parser-schema-id": "<anonymous-schema-187>"
+                                    "x-parser-schema-id": "<anonymous-schema-191>"
                                   },
-                                  "x-parser-schema-id": "<anonymous-schema-186>"
+                                  "x-parser-schema-id": "<anonymous-schema-190>"
                                 },
                                 "ship_method": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-188>"
+                                  "x-parser-schema-id": "<anonymous-schema-192>"
                                 },
                                 "eligible_path_ids": {
                                   "type": "array",
                                   "items": {
                                     "type": "string",
-                                    "x-parser-schema-id": "<anonymous-schema-190>"
+                                    "x-parser-schema-id": "<anonymous-schema-194>"
                                   },
-                                  "x-parser-schema-id": "<anonymous-schema-189>"
+                                  "x-parser-schema-id": "<anonymous-schema-193>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-183>"
+                              "x-parser-schema-id": "<anonymous-schema-187>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-182>"
+                            "x-parser-schema-id": "<anonymous-schema-186>"
                           }
                         },
                         "x-parser-schema-id": "CPTScheduleData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-176>"
+                    "x-parser-schema-id": "<anonymous-schema-180>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-175>"
+                "x-parser-schema-id": "<anonymous-schema-179>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -1842,19 +1873,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-172>"
+                    "x-parser-schema-id": "<anonymous-schema-176>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-173>"
+                    "x-parser-schema-id": "<anonymous-schema-177>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-174>"
+                    "x-parser-schema-id": "<anonymous-schema-178>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-171>"
+                "x-parser-schema-id": "<anonymous-schema-175>"
               },
               "bindings": {
                 "kafka": {
@@ -1902,15 +1933,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/wes-work-planning",
-                        "x-parser-schema-id": "<anonymous-schema-197>"
+                        "x-parser-schema-id": "<anonymous-schema-201>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.work-planning.workpool.PathCapacityChanged",
-                        "x-parser-schema-id": "<anonymous-schema-198>"
+                        "x-parser-schema-id": "<anonymous-schema-202>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:wes-work-planning:events:PathCapacityChanged:v1",
-                        "x-parser-schema-id": "<anonymous-schema-199>"
+                        "x-parser-schema-id": "<anonymous-schema-203>"
                       },
                       "data": {
                         "type": "object",
@@ -1924,29 +1955,29 @@
                         "properties": {
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-200>"
+                            "x-parser-schema-id": "<anonymous-schema-204>"
                           },
                           "cutoff_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-201>"
+                            "x-parser-schema-id": "<anonymous-schema-205>"
                           },
                           "remaining_units": {
                             "type": "integer",
-                            "x-parser-schema-id": "<anonymous-schema-202>"
+                            "x-parser-schema-id": "<anonymous-schema-206>"
                           },
                           "known": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-203>"
+                            "x-parser-schema-id": "<anonymous-schema-207>"
                           }
                         },
                         "x-parser-schema-id": "PathCapacityData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-196>"
+                    "x-parser-schema-id": "<anonymous-schema-200>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-195>"
+                "x-parser-schema-id": "<anonymous-schema-199>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -1956,19 +1987,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-192>"
+                    "x-parser-schema-id": "<anonymous-schema-196>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-193>"
+                    "x-parser-schema-id": "<anonymous-schema-197>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-194>"
+                    "x-parser-schema-id": "<anonymous-schema-198>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-191>"
+                "x-parser-schema-id": "<anonymous-schema-195>"
               },
               "bindings": {
                 "kafka": {
@@ -2000,15 +2031,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/wes-work-planning",
-                        "x-parser-schema-id": "<anonymous-schema-210>"
+                        "x-parser-schema-id": "<anonymous-schema-214>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.work-planning.workunit.WorkUnitCreated",
-                        "x-parser-schema-id": "<anonymous-schema-211>"
+                        "x-parser-schema-id": "<anonymous-schema-215>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:wes-work-planning:events:WorkUnitCreated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-212>"
+                        "x-parser-schema-id": "<anonymous-schema-216>"
                       },
                       "data": {
                         "type": "object",
@@ -2016,31 +2047,31 @@
                         "properties": {
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-213>"
+                            "x-parser-schema-id": "<anonymous-schema-217>"
                           },
                           "work_unit_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-214>"
+                            "x-parser-schema-id": "<anonymous-schema-218>"
                           },
                           "reference": {
                             "type": "string",
                             "description": "The work unit's originating reference; for order work, the order id. Omitted for work without one.",
-                            "x-parser-schema-id": "<anonymous-schema-215>"
+                            "x-parser-schema-id": "<anonymous-schema-219>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The order line number; omitted when unknown.",
-                            "x-parser-schema-id": "<anonymous-schema-216>"
+                            "x-parser-schema-id": "<anonymous-schema-220>"
                           }
                         },
                         "x-parser-schema-id": "WorkUnitCreatedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-209>"
+                    "x-parser-schema-id": "<anonymous-schema-213>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-208>"
+                "x-parser-schema-id": "<anonymous-schema-212>"
               },
               "examples": [
                 {
@@ -2090,19 +2121,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-205>"
+                    "x-parser-schema-id": "<anonymous-schema-209>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-206>"
+                    "x-parser-schema-id": "<anonymous-schema-210>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-207>"
+                    "x-parser-schema-id": "<anonymous-schema-211>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-204>"
+                "x-parser-schema-id": "<anonymous-schema-208>"
               },
               "bindings": {
                 "kafka": {
@@ -2150,15 +2181,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/warehouse-planning",
-                        "x-parser-schema-id": "<anonymous-schema-223>"
+                        "x-parser-schema-id": "<anonymous-schema-227>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityPlanCreated",
-                        "x-parser-schema-id": "<anonymous-schema-224>"
+                        "x-parser-schema-id": "<anonymous-schema-228>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:events:CapacityPlanCreated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-225>"
+                        "x-parser-schema-id": "<anonymous-schema-229>"
                       },
                       "data": {
                         "type": "object",
@@ -2174,59 +2205,59 @@
                           "plan_id": {
                             "type": "string",
                             "description": "The CapacityPlan id; equals the CloudEvents subject.",
-                            "x-parser-schema-id": "<anonymous-schema-226>"
+                            "x-parser-schema-id": "<anonymous-schema-230>"
                           },
                           "warehouse_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-227>"
+                            "x-parser-schema-id": "<anonymous-schema-231>"
                           },
                           "location": {
                             "type": "string",
                             "description": "Site/building code, e.g. SIM1.",
-                            "x-parser-schema-id": "<anonymous-schema-228>"
+                            "x-parser-schema-id": "<anonymous-schema-232>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-229>"
+                            "x-parser-schema-id": "<anonymous-schema-233>"
                           },
                           "window_start": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-230>"
+                            "x-parser-schema-id": "<anonymous-schema-234>"
                           },
                           "window_end": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-231>"
+                            "x-parser-schema-id": "<anonymous-schema-235>"
                           },
                           "assigned_demand": {
                             "type": "number",
                             "format": "double",
-                            "x-parser-schema-id": "<anonymous-schema-232>"
+                            "x-parser-schema-id": "<anonymous-schema-236>"
                           },
                           "capacity_over_window": {
                             "type": "number",
                             "format": "double",
-                            "x-parser-schema-id": "<anonymous-schema-233>"
+                            "x-parser-schema-id": "<anonymous-schema-237>"
                           },
                           "shortage": {
                             "type": "number",
                             "format": "double",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-234>"
+                            "x-parser-schema-id": "<anonymous-schema-238>"
                           },
                           "bottleneck_step": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-235>"
+                            "x-parser-schema-id": "<anonymous-schema-239>"
                           }
                         },
                         "x-parser-schema-id": "CapacityPlanData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-222>"
+                    "x-parser-schema-id": "<anonymous-schema-226>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-221>"
+                "x-parser-schema-id": "<anonymous-schema-225>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -2236,19 +2267,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-218>"
+                    "x-parser-schema-id": "<anonymous-schema-222>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-219>"
+                    "x-parser-schema-id": "<anonymous-schema-223>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-220>"
+                    "x-parser-schema-id": "<anonymous-schema-224>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-217>"
+                "x-parser-schema-id": "<anonymous-schema-221>"
               },
               "bindings": {
                 "kafka": {
@@ -2279,22 +2310,22 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/warehouse-planning",
-                        "x-parser-schema-id": "<anonymous-schema-242>"
+                        "x-parser-schema-id": "<anonymous-schema-246>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityPlanPublished",
-                        "x-parser-schema-id": "<anonymous-schema-243>"
+                        "x-parser-schema-id": "<anonymous-schema-247>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:events:CapacityPlanPublished:v1",
-                        "x-parser-schema-id": "<anonymous-schema-244>"
+                        "x-parser-schema-id": "<anonymous-schema-248>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-241>"
+                    "x-parser-schema-id": "<anonymous-schema-245>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-240>"
+                "x-parser-schema-id": "<anonymous-schema-244>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -2304,19 +2335,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-237>"
+                    "x-parser-schema-id": "<anonymous-schema-241>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-238>"
+                    "x-parser-schema-id": "<anonymous-schema-242>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-239>"
+                    "x-parser-schema-id": "<anonymous-schema-243>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-236>"
+                "x-parser-schema-id": "<anonymous-schema-240>"
               },
               "bindings": {
                 "kafka": {
@@ -2347,22 +2378,22 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/warehouse-planning",
-                        "x-parser-schema-id": "<anonymous-schema-251>"
+                        "x-parser-schema-id": "<anonymous-schema-255>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityShortageDetected",
-                        "x-parser-schema-id": "<anonymous-schema-252>"
+                        "x-parser-schema-id": "<anonymous-schema-256>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:events:CapacityShortageDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-253>"
+                        "x-parser-schema-id": "<anonymous-schema-257>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-250>"
+                    "x-parser-schema-id": "<anonymous-schema-254>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-249>"
+                "x-parser-schema-id": "<anonymous-schema-253>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -2372,19 +2403,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-246>"
+                    "x-parser-schema-id": "<anonymous-schema-250>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-247>"
+                    "x-parser-schema-id": "<anonymous-schema-251>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-248>"
+                    "x-parser-schema-id": "<anonymous-schema-252>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-245>"
+                "x-parser-schema-id": "<anonymous-schema-249>"
               },
               "bindings": {
                 "kafka": {
@@ -2415,15 +2446,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/warehouse-planning",
-                        "x-parser-schema-id": "<anonymous-schema-260>"
+                        "x-parser-schema-id": "<anonymous-schema-264>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.BottleneckDetected",
-                        "x-parser-schema-id": "<anonymous-schema-261>"
+                        "x-parser-schema-id": "<anonymous-schema-265>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:events:BottleneckDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-262>"
+                        "x-parser-schema-id": "<anonymous-schema-266>"
                       },
                       "data": {
                         "type": "object",
@@ -2431,25 +2462,25 @@
                         "properties": {
                           "plan_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-263>"
+                            "x-parser-schema-id": "<anonymous-schema-267>"
                           },
                           "bottleneck_step": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-264>"
+                            "x-parser-schema-id": "<anonymous-schema-268>"
                           },
                           "path_capacity": {
                             "type": "number",
                             "format": "double",
-                            "x-parser-schema-id": "<anonymous-schema-265>"
+                            "x-parser-schema-id": "<anonymous-schema-269>"
                           }
                         },
                         "x-parser-schema-id": "BottleneckData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-259>"
+                    "x-parser-schema-id": "<anonymous-schema-263>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-258>"
+                "x-parser-schema-id": "<anonymous-schema-262>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -2459,19 +2490,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-255>"
+                    "x-parser-schema-id": "<anonymous-schema-259>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-256>"
+                    "x-parser-schema-id": "<anonymous-schema-260>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-257>"
+                    "x-parser-schema-id": "<anonymous-schema-261>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-254>"
+                "x-parser-schema-id": "<anonymous-schema-258>"
               },
               "bindings": {
                 "kafka": {
@@ -2502,15 +2533,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/warehouse-planning",
-                        "x-parser-schema-id": "<anonymous-schema-272>"
+                        "x-parser-schema-id": "<anonymous-schema-276>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityPlanSuperseded",
-                        "x-parser-schema-id": "<anonymous-schema-273>"
+                        "x-parser-schema-id": "<anonymous-schema-277>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:events:CapacityPlanSuperseded:v1",
-                        "x-parser-schema-id": "<anonymous-schema-274>"
+                        "x-parser-schema-id": "<anonymous-schema-278>"
                       },
                       "data": {
                         "type": "object",
@@ -2526,45 +2557,45 @@
                           "plan_id": {
                             "type": "string",
                             "description": "The superseded (older) CapacityPlan id; equals the CloudEvents subject.",
-                            "x-parser-schema-id": "<anonymous-schema-275>"
+                            "x-parser-schema-id": "<anonymous-schema-279>"
                           },
                           "superseded_by": {
                             "type": "string",
                             "description": "The newer CapacityPlan id; never equal to plan_id.",
-                            "x-parser-schema-id": "<anonymous-schema-276>"
+                            "x-parser-schema-id": "<anonymous-schema-280>"
                           },
                           "site_id": {
                             "type": "string",
                             "description": "Site/building code, e.g. SIM1.",
-                            "x-parser-schema-id": "<anonymous-schema-277>"
+                            "x-parser-schema-id": "<anonymous-schema-281>"
                           },
                           "location": {
                             "type": "string",
                             "description": "Optional. The plan's location, as on CapacityPlanCreated/Published; preferred over site_id for the row.",
-                            "x-parser-schema-id": "<anonymous-schema-278>"
+                            "x-parser-schema-id": "<anonymous-schema-282>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-279>"
+                            "x-parser-schema-id": "<anonymous-schema-283>"
                           },
                           "window_start": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-280>"
+                            "x-parser-schema-id": "<anonymous-schema-284>"
                           },
                           "window_end": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-281>"
+                            "x-parser-schema-id": "<anonymous-schema-285>"
                           }
                         },
                         "x-parser-schema-id": "CapacityPlanSupersededData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-271>"
+                    "x-parser-schema-id": "<anonymous-schema-275>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-270>"
+                "x-parser-schema-id": "<anonymous-schema-274>"
               },
               "contentType": "application/cloudevents+json",
               "headers": {
@@ -2574,19 +2605,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-267>"
+                    "x-parser-schema-id": "<anonymous-schema-271>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-268>"
+                    "x-parser-schema-id": "<anonymous-schema-272>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-269>"
+                    "x-parser-schema-id": "<anonymous-schema-273>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-266>"
+                "x-parser-schema-id": "<anonymous-schema-270>"
               },
               "bindings": {
                 "kafka": {
@@ -2633,15 +2664,15 @@
                 "properties": {
                   "source": {
                     "const": "/warehouse/product-master",
-                    "x-parser-schema-id": "<anonymous-schema-288>"
+                    "x-parser-schema-id": "<anonymous-schema-292>"
                   },
                   "type": {
                     "const": "com.warehouse.wms.product-master.product.ProductClassified",
-                    "x-parser-schema-id": "<anonymous-schema-289>"
+                    "x-parser-schema-id": "<anonymous-schema-293>"
                   },
                   "dataschema": {
                     "const": "urn:warehouse:product-master:events:ProductClassified:v1",
-                    "x-parser-schema-id": "<anonymous-schema-290>"
+                    "x-parser-schema-id": "<anonymous-schema-294>"
                   },
                   "data": {
                     "type": "object",
@@ -2656,7 +2687,7 @@
                       "sku": {
                         "type": "string",
                         "description": "Equals the CloudEvents subject.",
-                        "x-parser-schema-id": "<anonymous-schema-291>"
+                        "x-parser-schema-id": "<anonymous-schema-295>"
                       },
                       "handling_tags": {
                         "type": "array",
@@ -2669,9 +2700,9 @@
                             "Oversized",
                             "HighValue"
                           ],
-                          "x-parser-schema-id": "<anonymous-schema-293>"
+                          "x-parser-schema-id": "<anonymous-schema-297>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-292>"
+                        "x-parser-schema-id": "<anonymous-schema-296>"
                       },
                       "temperature_class": {
                         "type": "string",
@@ -2680,13 +2711,13 @@
                           "Chilled",
                           "Frozen"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-294>"
+                        "x-parser-schema-id": "<anonymous-schema-298>"
                       },
                       "dot_hazard_class": {
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 9,
-                        "x-parser-schema-id": "<anonymous-schema-295>"
+                        "x-parser-schema-id": "<anonymous-schema-299>"
                       },
                       "classification_source": {
                         "type": "string",
@@ -2694,23 +2725,23 @@
                           "native",
                           "legacy-import"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-296>"
+                        "x-parser-schema-id": "<anonymous-schema-300>"
                       },
                       "version": {
                         "type": "integer",
                         "format": "int64",
                         "minimum": 1,
                         "description": "product-master's aggregate version after the change; applied only when greater than the stored one.",
-                        "x-parser-schema-id": "<anonymous-schema-297>"
+                        "x-parser-schema-id": "<anonymous-schema-301>"
                       }
                     },
                     "x-parser-schema-id": "ProductClassifiedData"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-287>"
+                "x-parser-schema-id": "<anonymous-schema-291>"
               }
             ],
-            "x-parser-schema-id": "<anonymous-schema-286>"
+            "x-parser-schema-id": "<anonymous-schema-290>"
           },
           "examples": [
             {
@@ -2747,19 +2778,19 @@
               "content-type": {
                 "type": "string",
                 "const": "application/cloudevents+json; charset=UTF-8",
-                "x-parser-schema-id": "<anonymous-schema-283>"
+                "x-parser-schema-id": "<anonymous-schema-287>"
               },
               "traceparent": {
                 "type": "string",
                 "description": "W3C trace context of the producing span.",
-                "x-parser-schema-id": "<anonymous-schema-284>"
+                "x-parser-schema-id": "<anonymous-schema-288>"
               },
               "tracestate": {
                 "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-285>"
+                "x-parser-schema-id": "<anonymous-schema-289>"
               }
             },
-            "x-parser-schema-id": "<anonymous-schema-282>"
+            "x-parser-schema-id": "<anonymous-schema-286>"
           },
           "bindings": {
             "kafka": {
@@ -2819,15 +2850,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-304>"
+                        "x-parser-schema-id": "<anonymous-schema-308>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderReceived",
-                        "x-parser-schema-id": "<anonymous-schema-305>"
+                        "x-parser-schema-id": "<anonymous-schema-309>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderReceived:v1",
-                        "x-parser-schema-id": "<anonymous-schema-306>"
+                        "x-parser-schema-id": "<anonymous-schema-310>"
                       },
                       "data": {
                         "type": "object",
@@ -2840,25 +2871,25 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-307>"
+                            "x-parser-schema-id": "<anonymous-schema-311>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-308>"
+                            "x-parser-schema-id": "<anonymous-schema-312>"
                           },
                           "line_count": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-309>"
+                            "x-parser-schema-id": "<anonymous-schema-313>"
                           }
                         },
                         "x-parser-schema-id": "OrderReceivedAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-303>"
+                    "x-parser-schema-id": "<anonymous-schema-307>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-302>"
+                "x-parser-schema-id": "<anonymous-schema-306>"
               },
               "examples": [
                 {
@@ -2889,19 +2920,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-299>"
+                    "x-parser-schema-id": "<anonymous-schema-303>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-300>"
+                    "x-parser-schema-id": "<anonymous-schema-304>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-301>"
+                    "x-parser-schema-id": "<anonymous-schema-305>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-298>"
+                "x-parser-schema-id": "<anonymous-schema-302>"
               },
               "bindings": {
                 "kafka": {
@@ -2933,15 +2964,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-316>"
+                        "x-parser-schema-id": "<anonymous-schema-320>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderLineAllocated",
-                        "x-parser-schema-id": "<anonymous-schema-317>"
+                        "x-parser-schema-id": "<anonymous-schema-321>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderLineAllocated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-318>"
+                        "x-parser-schema-id": "<anonymous-schema-322>"
                       },
                       "data": {
                         "type": "object",
@@ -2955,29 +2986,29 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-319>"
+                            "x-parser-schema-id": "<anonymous-schema-323>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-320>"
+                            "x-parser-schema-id": "<anonymous-schema-324>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-321>"
+                            "x-parser-schema-id": "<anonymous-schema-325>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-322>"
+                            "x-parser-schema-id": "<anonymous-schema-326>"
                           }
                         },
                         "x-parser-schema-id": "OrderLineAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-315>"
+                    "x-parser-schema-id": "<anonymous-schema-319>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-314>"
+                "x-parser-schema-id": "<anonymous-schema-318>"
               },
               "examples": [
                 {
@@ -3009,19 +3040,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-311>"
+                    "x-parser-schema-id": "<anonymous-schema-315>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-312>"
+                    "x-parser-schema-id": "<anonymous-schema-316>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-313>"
+                    "x-parser-schema-id": "<anonymous-schema-317>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-310>"
+                "x-parser-schema-id": "<anonymous-schema-314>"
               },
               "bindings": {
                 "kafka": {
@@ -3053,22 +3084,22 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-329>"
+                        "x-parser-schema-id": "<anonymous-schema-333>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderLineBackordered",
-                        "x-parser-schema-id": "<anonymous-schema-330>"
+                        "x-parser-schema-id": "<anonymous-schema-334>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderLineBackordered:v1",
-                        "x-parser-schema-id": "<anonymous-schema-331>"
+                        "x-parser-schema-id": "<anonymous-schema-335>"
                       },
                       "data": "$ref:$.channels.warehouse.order-management.analytics.subscribe.message.oneOf[1].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-328>"
+                    "x-parser-schema-id": "<anonymous-schema-332>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-327>"
+                "x-parser-schema-id": "<anonymous-schema-331>"
               },
               "examples": [
                 {
@@ -3100,19 +3131,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-324>"
+                    "x-parser-schema-id": "<anonymous-schema-328>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-325>"
+                    "x-parser-schema-id": "<anonymous-schema-329>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-326>"
+                    "x-parser-schema-id": "<anonymous-schema-330>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-323>"
+                "x-parser-schema-id": "<anonymous-schema-327>"
               },
               "bindings": {
                 "kafka": {
@@ -3144,15 +3175,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-338>"
+                        "x-parser-schema-id": "<anonymous-schema-342>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderAllocated",
-                        "x-parser-schema-id": "<anonymous-schema-339>"
+                        "x-parser-schema-id": "<anonymous-schema-343>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderAllocated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-340>"
+                        "x-parser-schema-id": "<anonymous-schema-344>"
                       },
                       "data": {
                         "type": "object",
@@ -3164,11 +3195,11 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-341>"
+                            "x-parser-schema-id": "<anonymous-schema-345>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-342>"
+                            "x-parser-schema-id": "<anonymous-schema-346>"
                           },
                           "promise_basis": {
                             "type": "string",
@@ -3178,27 +3209,27 @@
                               "Network"
                             ],
                             "description": "ADR 0014 §6 / ADR 0019's additive promise-basis- distribution field, mirrored from the OrderAllocated domain event's own promise_basis. Absent on events published before this ADR, or when the underlying promise had no basis recorded.",
-                            "x-parser-schema-id": "<anonymous-schema-343>"
+                            "x-parser-schema-id": "<anonymous-schema-347>"
                           },
                           "promise_cutoff_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "ADR 0014 §6 / ADR 0019's additive promise-to-cutoff-gap source field: the promise's cutoff instant. Present ONLY when promise_basis is \"Capability\" — a LeadTime-basis promise's \"cutoff\" is just now-plus-a-configured-duration, not a real departure, and is deliberately excluded from the gap KPI.",
-                            "x-parser-schema-id": "<anonymous-schema-344>"
+                            "x-parser-schema-id": "<anonymous-schema-348>"
                           },
                           "split_shipment": {
                             "type": "boolean",
                             "description": "ADR 0014 §6 / ADR 0019's additive split-shipment-rate source field: true when the order had more than one order.PromiseGroup at allocation time (ADR 0014 §3 / ADR 0017), derived via an OrderRepo lookup at publish time.",
-                            "x-parser-schema-id": "<anonymous-schema-345>"
+                            "x-parser-schema-id": "<anonymous-schema-349>"
                           }
                         },
                         "x-parser-schema-id": "OrderAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-337>"
+                    "x-parser-schema-id": "<anonymous-schema-341>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-336>"
+                "x-parser-schema-id": "<anonymous-schema-340>"
               },
               "examples": [
                 {
@@ -3228,19 +3259,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-333>"
+                    "x-parser-schema-id": "<anonymous-schema-337>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-334>"
+                    "x-parser-schema-id": "<anonymous-schema-338>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-335>"
+                    "x-parser-schema-id": "<anonymous-schema-339>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-332>"
+                "x-parser-schema-id": "<anonymous-schema-336>"
               },
               "bindings": {
                 "kafka": {
@@ -3272,15 +3303,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-352>"
+                        "x-parser-schema-id": "<anonymous-schema-356>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderPartiallyAllocated",
-                        "x-parser-schema-id": "<anonymous-schema-353>"
+                        "x-parser-schema-id": "<anonymous-schema-357>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderPartiallyAllocated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-354>"
+                        "x-parser-schema-id": "<anonymous-schema-358>"
                       },
                       "data": {
                         "type": "object",
@@ -3294,21 +3325,21 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-355>"
+                            "x-parser-schema-id": "<anonymous-schema-359>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-356>"
+                            "x-parser-schema-id": "<anonymous-schema-360>"
                           },
                           "allocated_lines": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-357>"
+                            "x-parser-schema-id": "<anonymous-schema-361>"
                           },
                           "backordered_lines": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-358>"
+                            "x-parser-schema-id": "<anonymous-schema-362>"
                           },
                           "promise_basis": {
                             "type": "string",
@@ -3318,27 +3349,27 @@
                               "Network"
                             ],
                             "description": "Same ADR 0014 §6 / ADR 0019 field as OrderAnalyticsEvent's.",
-                            "x-parser-schema-id": "<anonymous-schema-359>"
+                            "x-parser-schema-id": "<anonymous-schema-363>"
                           },
                           "promise_cutoff_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Same ADR 0014 §6 / ADR 0019 field as OrderAnalyticsEvent's.",
-                            "x-parser-schema-id": "<anonymous-schema-360>"
+                            "x-parser-schema-id": "<anonymous-schema-364>"
                           },
                           "split_shipment": {
                             "type": "boolean",
                             "description": "Same ADR 0014 §6 / ADR 0019 field as OrderAnalyticsEvent's.",
-                            "x-parser-schema-id": "<anonymous-schema-361>"
+                            "x-parser-schema-id": "<anonymous-schema-365>"
                           }
                         },
                         "x-parser-schema-id": "OrderPartiallyAllocatedAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-351>"
+                    "x-parser-schema-id": "<anonymous-schema-355>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-350>"
+                "x-parser-schema-id": "<anonymous-schema-354>"
               },
               "examples": [
                 {
@@ -3370,19 +3401,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-347>"
+                    "x-parser-schema-id": "<anonymous-schema-351>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-348>"
+                    "x-parser-schema-id": "<anonymous-schema-352>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-349>"
+                    "x-parser-schema-id": "<anonymous-schema-353>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-346>"
+                "x-parser-schema-id": "<anonymous-schema-350>"
               },
               "bindings": {
                 "kafka": {
@@ -3414,15 +3445,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-368>"
+                        "x-parser-schema-id": "<anonymous-schema-372>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderAllocationPartiallyFailed",
-                        "x-parser-schema-id": "<anonymous-schema-369>"
+                        "x-parser-schema-id": "<anonymous-schema-373>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderAllocationPartiallyFailed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-370>"
+                        "x-parser-schema-id": "<anonymous-schema-374>"
                       },
                       "data": {
                         "type": "object",
@@ -3436,30 +3467,30 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-371>"
+                            "x-parser-schema-id": "<anonymous-schema-375>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-372>"
+                            "x-parser-schema-id": "<anonymous-schema-376>"
                           },
                           "allocated_lines": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-373>"
+                            "x-parser-schema-id": "<anonymous-schema-377>"
                           },
                           "remaining_lines": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-374>"
+                            "x-parser-schema-id": "<anonymous-schema-378>"
                           }
                         },
                         "x-parser-schema-id": "OrderAllocationPartiallyFailedAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-367>"
+                    "x-parser-schema-id": "<anonymous-schema-371>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-366>"
+                "x-parser-schema-id": "<anonymous-schema-370>"
               },
               "examples": [
                 {
@@ -3491,19 +3522,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-363>"
+                    "x-parser-schema-id": "<anonymous-schema-367>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-364>"
+                    "x-parser-schema-id": "<anonymous-schema-368>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-365>"
+                    "x-parser-schema-id": "<anonymous-schema-369>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-362>"
+                "x-parser-schema-id": "<anonymous-schema-366>"
               },
               "bindings": {
                 "kafka": {
@@ -3535,15 +3566,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-381>"
+                        "x-parser-schema-id": "<anonymous-schema-385>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderLineReleased",
-                        "x-parser-schema-id": "<anonymous-schema-382>"
+                        "x-parser-schema-id": "<anonymous-schema-386>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderLineReleased:v1",
-                        "x-parser-schema-id": "<anonymous-schema-383>"
+                        "x-parser-schema-id": "<anonymous-schema-387>"
                       },
                       "data": {
                         "type": "object",
@@ -3557,30 +3588,30 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-384>"
+                            "x-parser-schema-id": "<anonymous-schema-388>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-385>"
+                            "x-parser-schema-id": "<anonymous-schema-389>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-386>"
+                            "x-parser-schema-id": "<anonymous-schema-390>"
                           },
                           "work_unit_id": {
                             "type": "string",
                             "description": "{order_id}-line-{line_no} — deterministic, derived by BOTH sides.",
-                            "x-parser-schema-id": "<anonymous-schema-387>"
+                            "x-parser-schema-id": "<anonymous-schema-391>"
                           }
                         },
                         "x-parser-schema-id": "OrderLineReleasedAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-380>"
+                    "x-parser-schema-id": "<anonymous-schema-384>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-379>"
+                "x-parser-schema-id": "<anonymous-schema-383>"
               },
               "examples": [
                 {
@@ -3612,19 +3643,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-376>"
+                    "x-parser-schema-id": "<anonymous-schema-380>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-377>"
+                    "x-parser-schema-id": "<anonymous-schema-381>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-378>"
+                    "x-parser-schema-id": "<anonymous-schema-382>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-375>"
+                "x-parser-schema-id": "<anonymous-schema-379>"
               },
               "bindings": {
                 "kafka": {
@@ -3656,22 +3687,22 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-394>"
+                        "x-parser-schema-id": "<anonymous-schema-398>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderReleased",
-                        "x-parser-schema-id": "<anonymous-schema-395>"
+                        "x-parser-schema-id": "<anonymous-schema-399>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderReleased:v1",
-                        "x-parser-schema-id": "<anonymous-schema-396>"
+                        "x-parser-schema-id": "<anonymous-schema-400>"
                       },
                       "data": "$ref:$.channels.warehouse.order-management.analytics.subscribe.message.oneOf[3].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-393>"
+                    "x-parser-schema-id": "<anonymous-schema-397>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-392>"
+                "x-parser-schema-id": "<anonymous-schema-396>"
               },
               "examples": [
                 {
@@ -3701,19 +3732,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-389>"
+                    "x-parser-schema-id": "<anonymous-schema-393>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-390>"
+                    "x-parser-schema-id": "<anonymous-schema-394>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-391>"
+                    "x-parser-schema-id": "<anonymous-schema-395>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-388>"
+                "x-parser-schema-id": "<anonymous-schema-392>"
               },
               "bindings": {
                 "kafka": {
@@ -3745,15 +3776,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-403>"
+                        "x-parser-schema-id": "<anonymous-schema-407>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderCancelled",
-                        "x-parser-schema-id": "<anonymous-schema-404>"
+                        "x-parser-schema-id": "<anonymous-schema-408>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderCancelled:v1",
-                        "x-parser-schema-id": "<anonymous-schema-405>"
+                        "x-parser-schema-id": "<anonymous-schema-409>"
                       },
                       "data": {
                         "type": "object",
@@ -3766,25 +3797,25 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-406>"
+                            "x-parser-schema-id": "<anonymous-schema-410>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-407>"
+                            "x-parser-schema-id": "<anonymous-schema-411>"
                           },
                           "revoked_reservations": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-408>"
+                            "x-parser-schema-id": "<anonymous-schema-412>"
                           }
                         },
                         "x-parser-schema-id": "OrderCancelledAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-402>"
+                    "x-parser-schema-id": "<anonymous-schema-406>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-401>"
+                "x-parser-schema-id": "<anonymous-schema-405>"
               },
               "examples": [
                 {
@@ -3815,19 +3846,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-398>"
+                    "x-parser-schema-id": "<anonymous-schema-402>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-399>"
+                    "x-parser-schema-id": "<anonymous-schema-403>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-400>"
+                    "x-parser-schema-id": "<anonymous-schema-404>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-397>"
+                "x-parser-schema-id": "<anonymous-schema-401>"
               },
               "bindings": {
                 "kafka": {
@@ -3862,15 +3893,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-415>"
+                        "x-parser-schema-id": "<anonymous-schema-419>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderRepromised",
-                        "x-parser-schema-id": "<anonymous-schema-416>"
+                        "x-parser-schema-id": "<anonymous-schema-420>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderRepromised:v1",
-                        "x-parser-schema-id": "<anonymous-schema-417>"
+                        "x-parser-schema-id": "<anonymous-schema-421>"
                       },
                       "data": {
                         "type": "object",
@@ -3885,17 +3916,17 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-418>"
+                            "x-parser-schema-id": "<anonymous-schema-422>"
                           },
                           "cpt_id_old": {
                             "type": "string",
                             "description": "The CPT identity the affected group targeted BEFORE the recompute. Always present on the analytics payload; the empty string for a LeadTime-basis previous promise.",
-                            "x-parser-schema-id": "<anonymous-schema-419>"
+                            "x-parser-schema-id": "<anonymous-schema-423>"
                           },
                           "cpt_id_new": {
                             "type": "string",
                             "description": "The CPT identity the affected group targets AFTER the recompute. Always present on the analytics payload; the empty string for a LeadTime-basis new promise.",
-                            "x-parser-schema-id": "<anonymous-schema-420>"
+                            "x-parser-schema-id": "<anonymous-schema-424>"
                           },
                           "reason": {
                             "type": "string",
@@ -3904,16 +3935,16 @@
                               "PackageManifested"
                             ],
                             "description": "The name of the fulfillment-execution event that triggered this recompute (the last segment of its CloudEvents type).",
-                            "x-parser-schema-id": "<anonymous-schema-421>"
+                            "x-parser-schema-id": "<anonymous-schema-425>"
                           }
                         },
                         "x-parser-schema-id": "OrderRepromisedAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-414>"
+                    "x-parser-schema-id": "<anonymous-schema-418>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-413>"
+                "x-parser-schema-id": "<anonymous-schema-417>"
               },
               "examples": [
                 {
@@ -3945,19 +3976,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-410>"
+                    "x-parser-schema-id": "<anonymous-schema-414>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-411>"
+                    "x-parser-schema-id": "<anonymous-schema-415>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-412>"
+                    "x-parser-schema-id": "<anonymous-schema-416>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-409>"
+                "x-parser-schema-id": "<anonymous-schema-413>"
               },
               "bindings": {
                 "kafka": {
@@ -3989,15 +4020,15 @@
                     "properties": {
                       "source": {
                         "const": "/warehouse/order-management",
-                        "x-parser-schema-id": "<anonymous-schema-428>"
+                        "x-parser-schema-id": "<anonymous-schema-432>"
                       },
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderReleaseUnconfirmed",
-                        "x-parser-schema-id": "<anonymous-schema-429>"
+                        "x-parser-schema-id": "<anonymous-schema-433>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:analytics:OrderReleaseUnconfirmed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-430>"
+                        "x-parser-schema-id": "<anonymous-schema-434>"
                       },
                       "data": {
                         "type": "object",
@@ -4012,36 +4043,36 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-431>"
+                            "x-parser-schema-id": "<anonymous-schema-435>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-432>"
+                            "x-parser-schema-id": "<anonymous-schema-436>"
                           },
                           "path_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-433>"
+                            "x-parser-schema-id": "<anonymous-schema-437>"
                           },
                           "work_unit_id": {
                             "type": "string",
                             "description": "{order_id}-line-{line_no} — the same deterministic id OrderLineReleased carried.",
-                            "x-parser-schema-id": "<anonymous-schema-434>"
+                            "x-parser-schema-id": "<anonymous-schema-438>"
                           },
                           "released_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When this service released the line (the CloudEvents `time` is when it was flagged).",
-                            "x-parser-schema-id": "<anonymous-schema-435>"
+                            "x-parser-schema-id": "<anonymous-schema-439>"
                           }
                         },
                         "x-parser-schema-id": "OrderReleaseUnconfirmedAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-427>"
+                    "x-parser-schema-id": "<anonymous-schema-431>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-426>"
+                "x-parser-schema-id": "<anonymous-schema-430>"
               },
               "examples": [
                 {
@@ -4074,19 +4105,19 @@
                   "content-type": {
                     "type": "string",
                     "const": "application/cloudevents+json; charset=UTF-8",
-                    "x-parser-schema-id": "<anonymous-schema-423>"
+                    "x-parser-schema-id": "<anonymous-schema-427>"
                   },
                   "traceparent": {
                     "type": "string",
                     "description": "W3C trace context of the producing span.",
-                    "x-parser-schema-id": "<anonymous-schema-424>"
+                    "x-parser-schema-id": "<anonymous-schema-428>"
                   },
                   "tracestate": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-425>"
+                    "x-parser-schema-id": "<anonymous-schema-429>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-422>"
+                "x-parser-schema-id": "<anonymous-schema-426>"
               },
               "bindings": {
                 "kafka": {
@@ -4149,6 +4180,7 @@
       "PackageMissedLoadData": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[1].payload.allOf[1].properties.data",
       "AllocationData": "$ref:$.channels.warehouse.order-management.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data",
       "ReleasedLine": "$ref:$.channels.warehouse.order-management.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data.properties.lines.items",
+      "ReleasedLineAllocation": "$ref:$.channels.warehouse.order-management.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data.properties.lines.items.properties.allocations.items",
       "OrderReceivedAnalyticsData": "$ref:$.channels.warehouse.order-management.analytics.subscribe.message.oneOf[0].payload.allOf[1].properties.data",
       "OrderAnalyticsData": "$ref:$.channels.warehouse.order-management.analytics.subscribe.message.oneOf[3].payload.allOf[1].properties.data",
       "OrderLineAnalyticsData": "$ref:$.channels.warehouse.order-management.analytics.subscribe.message.oneOf[1].payload.allOf[1].properties.data",
