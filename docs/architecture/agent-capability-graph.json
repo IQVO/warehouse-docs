@@ -640,9 +640,9 @@
       "name": "flow_status",
       "action": "flow",
       "resource": "status",
-      "authority": "L3",
-      "changesState": true,
-      "confirmation": "human"
+      "authority": "L2",
+      "changesState": false,
+      "confirmation": "none"
     },
     {
       "context": "slotting-optimization",

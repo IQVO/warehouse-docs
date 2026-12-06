@@ -75,7 +75,7 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | `vendor-connectivity` | 9 | L1 9 | 1 | 1 | 2 | L1 2 |
 | `warehouse-ops-agent` | 15 | L1 13, L2 2 | 0 | 0 | no A2A agent | - |
 | `warehouse-planning` | 13 | L1 8, L3 5 | 0 | 0 | 2 | L1 1, L3 1 |
-| `wes-work-planning` | 5 | L1 1, L2 1, L3 3 | 1 | 1 | 2 | L3 2 |
+| `wes-work-planning` | 5 | L1 1, L2 1, L3 3 | 1 | 1 | 2 | L2 1, L3 1 |
 | `workforce-management` | 3 | L1 1, L2 1, L3 1 | 2 | 1 | 2 | L1 1, L3 1 |
 | `yard-management` | 25 | L1 11, L2 3, L3 11 | 2 | 1 | 2 | L1 1, L3 1 |
 
@@ -139,7 +139,7 @@ authority level and the confirmation it requires. An intent with no route is rej
 |---|---|
 | Routes (tools and skills) | 386 |
 | Routes with an authority level | 386 |
-| Routes that change state | 53 |
+| Routes that change state | 52 |
 | Intents owned by more than one context | 14 |
 
 An intent owned by several contexts is resolved only when the goal names the owning context.
