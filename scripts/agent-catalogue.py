@@ -10,7 +10,10 @@ pins in CI, so no cluster is needed:
                   (the tools/list payload; authority is _meta["com.warehouse/authority"]).
   * MCP surface - git grep counts of AddResource / AddResourceTemplate / AddPrompt.
   * A2A skills  - docs/architecture/a2a-agents.json (tag "authority:L<n>"; the card registry is
-                  refreshed from live cards by a2a-cards.py --write).
+                  refreshed from live cards by a2a-cards.py --write), overlaid by the tags each context
+                  declares on develop: internal/adapters/inbound/a2a/testdata/agent_card.golden.json when
+                  pinned, else the a2a.AgentSkill literals of its Card() source. Develop wins for the level
+                  and the kind (read/write tag); a skill only on develop is added.
 
 The edge policy (docs/architecture/agent-edge-policy.json) is derived from the graph: per MCP server the public
 path and the toolSelector.include of its Agent Router MCPRoute (the routes with confirmation none).
@@ -51,6 +54,8 @@ EDGE_PATH_PREFIX = "/api/mcp/"
 A2A_REGISTRY = HERE / "docs/architecture/a2a-agents.json"
 MCP_DIR = "internal/adapters/inbound/mcp"
 GOLDENS = (f"{MCP_DIR}/testdata/tool_registry.golden.json", f"{MCP_DIR}/testdata/tool_registry.golden")
+A2A_DIR = "internal/adapters/inbound/a2a"
+CARD_GOLDEN = f"{A2A_DIR}/testdata/agent_card.golden.json"
 META_KEY = "com.warehouse/authority"
 LEVELS = ("L1", "L2", "L3", "L4")
 BRANCHES = ("origin/develop", "origin/main")
@@ -81,7 +86,7 @@ def parse_tsv(text: str) -> list[dict]:
     tools = []
     for line in text.splitlines():
         cols = line.split("\t")
-        if len(cols) < 3 or not cols[0].strip():
+        if len(cols) < 3 or not cols[0].strip() or cols[0].lstrip().startswith("#"):
             continue
         auth = cols[3].strip() if len(cols) > 3 and cols[3].strip() in LEVELS else None
         tools.append({"name": cols[0].strip(), "readOnly": cols[1] == "true", "destructive": cols[2] == "true", "authority": auth})
@@ -90,8 +95,8 @@ def parse_tsv(text: str) -> list[dict]:
 
 def parse_json(text: str) -> list[dict]:
     data = json.loads(text)
-    if isinstance(data, dict):
-        data = data.get("tools", [])
+    if isinstance(data, dict):  # {"tools": [...]} or a whole JSON-RPC tools/list response
+        data = data.get("tools", (data.get("result") or {}).get("tools", []))
     tools = []
     for t in data:
         ann = t.get("annotations") or {}
@@ -123,13 +128,74 @@ def mcp_entry(repo: Path, branch: str) -> dict | None:
     }
 
 
-def a2a_entry(a2a: dict | None) -> dict | None:
+def authority_of(tags: list[str]) -> str | None:
+    return next((t.split(":", 1)[1] for t in tags if t.startswith("authority:") and t.split(":", 1)[1] in LEVELS), None)
+
+
+def kind_of(tags: list[str], default: str = "read") -> str:
+    return "write" if "write" in tags else "read" if "read" in tags else default
+
+
+def skills_from_card(text: str) -> dict[str, list[str]]:
+    """Skill id -> tags of an Agent Card JSON (the agent_card.golden.json a context pins)."""
+    return {s["id"]: list(s.get("tags") or []) for s in json.loads(text).get("skills", []) if s.get("id")}
+
+
+GO_CONST = re.compile(r'^\s*(?:const\s+)?([A-Za-z_]\w*)\s*(?:string\s*)?=\s*"([^"\\]*)"', re.M)
+GO_SKILL_ID = re.compile(r'^\s*ID:\s*("[^"\\]*"|[A-Za-z_][\w.]*)\s*,', re.M)
+GO_TAGS = re.compile(r'^\s*Tags:\s*\[\]string\{([^}]*)\}', re.M)
+
+
+def go_value(expr: str, consts: dict[str, str]) -> str | None:
+    expr = expr.strip()
+    if expr.startswith('"') and expr.endswith('"') and len(expr) >= 2:
+        return expr[1:-1]
+    return consts.get(expr.split(".")[-1])
+
+
+def skills_from_go(text: str) -> dict[str, list[str]]:
+    """Skill id -> tags of the a2a.AgentSkill literals in a context's Card() source. An ID and its Tags are fields
+    of the same literal: the Tags that follow an ID before the next ID belong to it. Identifiers resolve through
+    the package's string constants (skillFlowStatus, authorityL1Tag); an unresolvable tag is dropped."""
+    consts = dict(GO_CONST.findall(text))
+    ids = list(GO_SKILL_ID.finditer(text))
+    out: dict[str, list[str]] = {}
+    for i, m in enumerate(ids):
+        sid = go_value(m.group(1), consts)
+        end = ids[i + 1].start() if i + 1 < len(ids) else len(text)
+        tm = GO_TAGS.search(text, m.end(), end)
+        if sid and tm:
+            vals = (go_value(e, consts) for e in tm.group(1).split(",") if e.strip())
+            out[sid] = [v for v in vals if v is not None]
+    return out
+
+
+def repo_skill_tags(repo: Path, branch: str) -> dict[str, list[str]] | None:
+    """The A2A skills a context declares on `branch`: its pinned card golden when present, else its Card() source."""
+    card = git(repo, "show", f"{branch}:{CARD_GOLDEN}")
+    if card is not None:
+        return skills_from_card(card)
+    files = (git(repo, "ls-tree", "-r", "--name-only", branch, A2A_DIR + "/") or "").split()
+    src = [f for f in files if f.endswith(".go") and not f.endswith("_test.go") and "/testdata/" not in f]
+    if not src:
+        return None
+    return skills_from_go("\n".join(git(repo, "show", f"{branch}:{f}") or "" for f in src)) or None
+
+
+def a2a_entry(a2a: dict | None, develop: dict[str, list[str]] | None = None) -> dict | None:
+    """The A2A skills of a context: the card index (a2a-agents.json, live cards) overlaid by the tags the context
+    declares on develop, which win for level and kind; skills only on develop are added after, sorted by id."""
     if not a2a:
         return None
+    dev: dict[str, list[str]] = develop or {}
     skills = []
     for s in a2a.get("skills", []):
-        auth = next((t.split(":", 1)[1] for t in s.get("tags", []) if t.startswith("authority:") and t.split(":", 1)[1] in LEVELS), None)
-        skills.append({"id": s["id"], "kind": s.get("kind", "read"), "authority": auth})
+        tags = dev.get(s["id"], s.get("tags", []))
+        skills.append({"id": s["id"], "kind": kind_of(tags, s.get("kind", "read")) if s["id"] in dev else s.get("kind", "read"),
+                       "authority": authority_of(tags)})
+    known = {s["id"] for s in skills}
+    for sid in sorted(set(dev) - known):
+        skills.append({"id": sid, "kind": kind_of(dev[sid]), "authority": authority_of(dev[sid])})
     return {"skills": skills}
 
 
@@ -143,11 +209,12 @@ def build_registry(root: Path) -> dict:
     reg: dict = {"contexts": {}}
     for n in names:
         repo = root / n
-        mcp = None
+        mcp, develop = None, None
         if (repo / ".git").exists() or (repo / ".git").is_file():
             b = branch_of(repo)
             mcp = mcp_entry(repo, b) if b else None
-        reg["contexts"][n] = {"mcp": mcp, "a2a": a2a_entry(a2a.get(n))}
+            develop = repo_skill_tags(repo, b) if b and n in a2a else None
+        reg["contexts"][n] = {"mcp": mcp, "a2a": a2a_entry(a2a.get(n), develop)}
     return reg
 
 

@@ -6,9 +6,11 @@
     "amr-fleet-control": {
       "path": "/api/mcp/amr-fleet-control",
       "include": [
+        "get_area_closure",
         "get_fleet",
         "get_leg",
         "get_robot",
+        "list_area_closures",
         "list_open_legs"
       ]
     },
@@ -20,6 +22,12 @@
         "get_storage_job",
         "list_asrs",
         "list_storage_jobs"
+      ]
+    },
+    "checkout": {
+      "path": "/api/mcp/checkout",
+      "include": [
+        "get_checkout_session"
       ]
     },
     "customer-ordering": {
@@ -37,6 +45,13 @@
         "get_refund",
         "list_payment_authorizations",
         "list_refunds"
+      ]
+    },
+    "customer-returns": {
+      "path": "/api/mcp/customer-returns",
+      "include": [
+        "get_return_authorization",
+        "list_return_authorizations"
       ]
     },
     "delivery-promise": {
@@ -89,11 +104,23 @@
     },
     "facility-layout": {
       "path": "/api/mcp/facility-layout",
-      "include": []
+      "include": [
+        "estimate_travel_distance",
+        "get_site_layout",
+        "get_zone_grid",
+        "get_zone_travel_graph",
+        "list_functional_locations",
+        "list_sites"
+      ]
     },
     "fulfillment-execution": {
       "path": "/api/mcp/fulfillment-execution",
-      "include": []
+      "include": [
+        "diagnose_stuck_tasks",
+        "find_claimable_work",
+        "get_queue_status",
+        "get_work_batch"
+      ]
     },
     "inbound-receiving": {
       "path": "/api/mcp/inbound-receiving",
@@ -109,7 +136,13 @@
     },
     "inventory-storage": {
       "path": "/api/mcp/inventory-storage",
-      "include": []
+      "include": [
+        "check_availability",
+        "get_bin_occupancy",
+        "get_container",
+        "get_relocation",
+        "list_held_stock"
+      ]
     },
     "iqvo-assets-control": {
       "path": "/api/mcp/iqvo-assets-control",
@@ -117,12 +150,16 @@
         "diff_snapshots",
         "find_capability",
         "find_consumers",
+        "find_path",
         "find_producers",
+        "get_briefing",
         "get_container",
         "get_context_map",
         "get_flow",
         "get_graph_summary",
         "get_impact",
+        "get_integration_options",
+        "get_journey",
         "get_message",
         "get_resource",
         "get_resources",
@@ -134,6 +171,7 @@
         "list_containers",
         "list_domains",
         "list_findings",
+        "list_journeys",
         "list_related",
         "list_resources",
         "list_specifications",
@@ -143,15 +181,27 @@
     },
     "labor-performance": {
       "path": "/api/mcp/labor-performance",
-      "include": []
+      "include": [
+        "get_associate_scorecard",
+        "get_labor_standard",
+        "get_task_type_performance",
+        "get_task_type_utilization"
+      ]
     },
     "last-mile-delivery": {
       "path": "/api/mcp/last-mile-delivery",
-      "include": []
+      "include": [
+        "get_route",
+        "get_wave_stops",
+        "list_waves"
+      ]
     },
     "linehaul-transportation": {
       "path": "/api/mcp/linehaul-transportation",
-      "include": []
+      "include": [
+        "get_departure",
+        "list_departures"
+      ]
     },
     "material-flow-control": {
       "path": "/api/mcp/material-flow-control",
@@ -163,9 +213,30 @@
         "list_subsystems"
       ]
     },
+    "network-fulfillment": {
+      "path": "/api/mcp/network-fulfillment",
+      "include": [
+        "get_acknowledgement_report",
+        "get_network_order",
+        "list_capability_offers",
+        "list_network_orders"
+      ]
+    },
+    "network-inventory-planning": {
+      "path": "/api/mcp/network-inventory-planning",
+      "include": [
+        "find_stuck_transfers",
+        "get_transfer",
+        "list_transfers",
+        "simulate_transfer_options"
+      ]
+    },
     "node-performance": {
       "path": "/api/mcp/node-performance",
-      "include": []
+      "include": [
+        "get_scorecard",
+        "list_scorecards_by_grade"
+      ]
     },
     "node-topology": {
       "path": "/api/mcp/node-topology",
@@ -196,7 +267,22 @@
     },
     "order-sourcing": {
       "path": "/api/mcp/order-sourcing",
-      "include": []
+      "include": [
+        "get_assignment",
+        "list_assignments"
+      ]
+    },
+    "outbound-shipping": {
+      "path": "/api/mcp/outbound-shipping",
+      "include": [
+        "audit_load",
+        "get_bill_of_lading",
+        "get_closure_checklist",
+        "get_load",
+        "list_loads",
+        "loads_at_risk",
+        "missed_loads"
+      ]
     },
     "payment-provider-simulator": {
       "path": "/api/mcp/payment-provider-simulator",
@@ -277,7 +363,9 @@
     },
     "shipping-and-tracking": {
       "path": "/api/mcp/shipping-and-tracking",
-      "include": []
+      "include": [
+        "get_journey"
+      ]
     },
     "shopping-cart": {
       "path": "/api/mcp/shopping-cart",
@@ -329,9 +417,45 @@
         "poll_purchase_orders"
       ]
     },
+    "warehouse-ops-agent": {
+      "path": "/api/mcp/warehouse-ops-agent",
+      "include": [
+        "detect_stranded_reservation",
+        "explain_network_imbalance",
+        "explain_travel_factor",
+        "find_master_data_gaps",
+        "get_daily_brief",
+        "get_flow_balance_exception",
+        "get_inbound_outlook",
+        "get_network_node_outlook",
+        "get_network_order_outlook",
+        "get_transfer_status",
+        "get_yard_dock_brief",
+        "labor_reallocation_outlook",
+        "list_open_exceptions",
+        "propose_reschedule_appointment",
+        "triage_stuck_transfers"
+      ]
+    },
+    "warehouse-planning": {
+      "path": "/api/mcp/warehouse-planning",
+      "include": [
+        "get_capacity_plan",
+        "get_capacity_plan_variance",
+        "get_effective_process_capacity",
+        "get_expected_demand",
+        "get_inbound_demand",
+        "get_process_path_capacity",
+        "get_storage_capacity",
+        "list_station_standards"
+      ]
+    },
     "wes-work-planning": {
       "path": "/api/mcp/wes-work-planning",
-      "include": []
+      "include": [
+        "peek_backlog_telemetry",
+        "peek_rebalance_recommendation"
+      ]
     },
     "workforce-management": {
       "path": "/api/mcp/workforce-management",

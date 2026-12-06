@@ -1,0 +1,30 @@
+[
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Read one thing.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_thing"
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Change one thing.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "apply_thing"
+  }
+]
