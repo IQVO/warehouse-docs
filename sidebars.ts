@@ -179,7 +179,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Fleet operations",
-      items: ["fleet-operations/incident-runbook", "fleet-operations/slos", "fleet-operations/alert-catalogue"],
+      items: ["fleet-operations/incident-runbook", "fleet-operations/ai-incident-runbook", "fleet-operations/slos", "fleet-operations/alert-catalogue"],
     },
     "glossary",
   ],
@@ -258,6 +258,7 @@ const sidebars: SidebarsConfig = {
         "architecture/agentic-standard",
         "architecture/agentic-coordination",
         "architecture/agent-catalogue",
+        "architecture/ai-risk-register",
         "architecture/consumer-contract-testing",
         "architecture/iqvo-assets-control",
       ],
