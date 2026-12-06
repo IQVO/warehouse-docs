@@ -67,6 +67,8 @@ Each agent behaviour has a godog feature and a replay scorecard on the warehouse
 
 Status 2026-12-02: storefront-bff has a shopper-shaped MCP server (nine tools, `prepare_checkout` hands off with a `continue_url` and never completes a purchase) and an A2A agent, built on develop and not deployed; the payment provider simulator has an MCP surface of three tools for mandate-style test tokens. The storefront contexts that have an A2A agent but no MCP server gain one. Product discovery targets the Universal Commerce Protocol catalog capability over its MCP binding; checkout and payments follow later, with a mandate model simulated by the payment provider simulator. The Agentic Commerce Protocol is deferred.
 
+Status 2026-12-05: the storefront's own conversational shopping assistant (storefront-bff ADR 0010, `POST /api/storefront/assistant/turns`, a drawer in storefront-web) dogfoods this edge from the inside. Its model is offered only the L1 and L2 tools of the BFF's MCP surface plus one L2 tool of its own, `propose_cart_line`. A cart change comes back as a proposal that the shopper confirms with a click, so no L3 call is ever made by the model. Each turn runs under the control envelope of the [coordination model](agentic-coordination.md): a deadline, a tool-call budget of 8 and a repeat guard. Any model failure falls back to a deterministic responder. The assistant stays inside the BFF, so it is a specialist answering within its own context and not a second supervisor.
+
 ## Feature verdicts
 
 Each candidate behaviour was checked against the current code and ADRs before being accepted.
