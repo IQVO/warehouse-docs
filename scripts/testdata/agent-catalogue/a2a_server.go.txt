@@ -1,0 +1,37 @@
+package a2a
+
+// Fixture: the shapes the fleet's Card() uses on develop. Skill ids are literals or constants,
+// tags are literals or constants (authorityL1Tag).
+
+const (
+	skillFlowStatus      = "flow_status"
+	skillReleaseNextWork = "release_next_work"
+)
+
+const (
+	authorityL1Tag = "authority:L1"
+)
+
+func card() a2a.AgentCard {
+	return a2a.AgentCard{
+		Name: "fixture",
+		Skills: []a2a.AgentSkill{
+			{
+				ID:          skillFlowStatus,
+				Name:        "Flow status",
+				Description: "Composed read, with a {brace} and an ID: in prose.",
+				Tags:        []string{"wes", "telemetry", "write", "authority:L3"},
+			},
+			{
+				ID:          skillReleaseNextWork,
+				Name:        "Release",
+				Tags:        []string{"wes", "release", "write", "authority:L3"},
+			},
+			{
+				ID:   "peek_thing",
+				Name: "Peek",
+				Tags: []string{"wes", "read", authorityL1Tag},
+			},
+		},
+	}
+}

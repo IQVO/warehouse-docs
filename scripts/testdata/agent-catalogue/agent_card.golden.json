@@ -1,0 +1,16 @@
+{
+  "name": "fixture-context",
+  "skills": [
+    {
+      "id": "thing_status",
+      "name": "Thing status",
+      "tags": ["thing", "read", "authority:L1"]
+    },
+    {
+      "id": "move_thing",
+      "name": "Move a thing",
+      "tags": ["thing", "write", "authority:L3"]
+    }
+  ],
+  "version": "1.0.0"
+}
