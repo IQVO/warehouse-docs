@@ -1603,8 +1603,7 @@
             "{\"skill\":\"prepare_checkout\",\"arguments\":{\"cartId\":\"cart-7701\",\"idempotencyKey\":\"7f3c1e0a-5b52-4a3b-9d1e-0c2a6f4b8e11\"}}"
           ]
         }
-      ],
-      "deployed": false
+      ]
     },
     "iqvo-assets-control": {
       "name": "iqvo-assets-control",

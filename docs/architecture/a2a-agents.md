@@ -30,9 +30,9 @@ is the same prefix (`POST /api/a2a/<context>/`, header
 `A2A-Version: 1.0`). A request is a data part
 `{"skill": "<id>", "arguments": {...}}`.
 
-**39 agents exposed, 6 write skills.**
+**40 agents exposed, 7 write skills.**
 
-A further 5 agents (3 write skills) are built on their context's `develop` and not
+A further 4 agents (2 write skills) are built on their context's `develop` and not
 applied to the cluster yet; their cards below are rendered from the repository, not from a live pod.
 
 ## WMS
@@ -116,7 +116,7 @@ applied to the cluster yet; their cards below are rendered from the repository, 
 
 | Agent | Skills | Route |
 |---|---|---|
-| `storefront-bff` | `find_products_with_delivery` (read), `prepare_checkout` (write) | `/api/a2a/storefront-bff` (built on develop, not deployed) |
+| `storefront-bff` | `find_products_with_delivery` (read), `prepare_checkout` (write) | `/api/a2a/storefront-bff` |
 
 ## Platform governance
 

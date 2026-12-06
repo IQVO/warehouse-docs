@@ -69,6 +69,8 @@ Status 2026-12-02: storefront-bff has a shopper-shaped MCP server (nine tools, `
 
 Status 2026-12-05: the storefront's own conversational shopping assistant (storefront-bff ADR 0010, `POST /api/storefront/assistant/turns`, a drawer in storefront-web) dogfoods this edge from the inside. Its model is offered only the L1 and L2 tools of the BFF's MCP surface plus one L2 tool of its own, `propose_cart_line`. A cart change comes back as a proposal that the shopper confirms with a click, so no L3 call is ever made by the model. Each turn runs under the control envelope of the [coordination model](agentic-coordination.md): a deadline, a tool-call budget of 8 and a repeat guard. Any model failure falls back to a deterministic responder. The assistant stays inside the BFF, so it is a specialist answering within its own context and not a second supervisor.
 
+The same day the BFF's MCP server and A2A agent were applied to the k3s cluster from release v0.1.4 (`/api/mcp/storefront-bff`, `/api/a2a/storefront-bff` on the Agent Router). An MCP client listed the nine tools with their authority levels and ran `search_catalog` against the live catalogue. That meets the done-when of rollout phase 5.
+
 ## Feature verdicts
 
 Each candidate behaviour was checked against the current code and ADRs before being accepted.
