@@ -48,8 +48,8 @@
     "@docusaurus/module-type-aliases": "3.10.2",
     "@docusaurus/tsconfig": "3.10.2",
     "@docusaurus/types": "3.10.2",
-    "@types/react": "^19.3.0",
-    "prettier": "^3.10.1",
+    "@types/react": "^19.3.3",
+    "prettier": "^3.10.2",
     "typescript": "~7.0.2"
   },
   "browserslist": {
