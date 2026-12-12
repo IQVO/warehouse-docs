@@ -12,7 +12,7 @@
     "license": {
       "name": "UNLICENSED"
     },
-    "description": "Event catalog for the **inbound-receiving** bounded context (WMS subdomain):\nthe inbound dock workflow of ASNs, dock appointments and receipts\n(ADR 0001, ADR 0002).\n\n**Published.** The `Asn` and `Receipt` aggregates raise eight events,\npublished to `warehouse.inbound-receiving.events` through a\n**transactional outbox**: the aggregate row and its already-encoded events\nare written in ONE database transaction and a relay drains them to Kafka\n(at-least-once; the CloudEvents `id` is stored with the outbox row, so a\nretry republishes the same `id`). Consumers dedupe on `id`.\nThe four `dockappointment` types (Booked, CheckedIn, Cancelled, Completed)\nare **RETIRED**: the DockAppointment moved to dock-scheduling (ADR 0019,\nplan YD-0002), the backfill command that republished them is gone and\nthis service raises none (ADR 0022), so they are no longer declared. Read\ndock-scheduling's events instead.\n`ReceiptLineReceived` is the **handover event**: inventory-storage consumes\nit and books `condition=Good` quantities into stock (ADR 0003); Damaged\nquantities are recorded here and not booked.\n\n**Consumed (ADR 0003).** `ProductRegistered` from\n`warehouse.product-master.events` feeds the `known_skus` local copy\n(group from env `PRODUCT_CONSUMER_GROUP`); `ProductPackLevelDeclared` and\n`ProductPackLevelRetired` from the same topic feed the packaging view\n(group from env `PACKAGING_CONSUMER_GROUP`).\n`LocationSlotRegistered` and `LocationSlotDecommissioned` from\n`warehouse.facility.events` feed the `dock_doors` local copy\n(group from env `DOCK_DOOR_CONSUMER_GROUP`). The three consumers always\nrun: `PRODUCT_MODE` / `DOCK_DOOR_MODE` accept only `kafka` (or unset) and\n`permissive` / `off` are boot errors, as is an unset group variable.\n`DockAppointmentBooked` and `DockAppointmentCancelled` from\n`warehouse.dock-scheduling.events` feed the `appointments` local copy\n(group from env `DOCK_APPOINTMENT_CONSUMER_GROUP`, ADR 0019), and\n`DockAppointmentRescheduled` / `DockAppointmentDoorReassigned` keep its\ndoor and window current (ADR 0020): inbound appointments only, guarded by\ndock-scheduling's `version`; applying them publishes nothing. Receipts\nvalidate their appointment against that copy and take its door when they\nopen; an open receipt keeps its door.\n\n**Analytics (ADR 0006).** The eleven events are ALSO written, in the\nsame transaction, to `warehouse.inbound-receiving.analytics` with the same\n`type` and the same `id` per occurrence, `dataschema`\n`urn:warehouse:inbound-receiving:analytics:<EventName>:v1` and payloads\nequal to the integration payloads. Only this service's `inbound-projector`\nconsumes it; it is not an integration contract. The retired\n`dockappointment` events already on that stream stay projected (ADR 0022).\n\n**Planned.** warehouse-planning reads appointments from dock-scheduling\n(companion of plan YD-0002).\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0009); consumers may extract them, and must not require\nthem.\n`specversion`, `id`, `source` (`/warehouse/inbound-receiving`), `type`,\n`subject` (the aggregate instance id), `time`, `datacontenttype`\n(`application/json`) and `dataschema`\n(`urn:warehouse:inbound-receiving:events:<EventName>:v1`) are all required.\n`type` = `com.warehouse.wms.inbound-receiving.<entity>.<EventName>` with\n`<entity>` one of `asn`, `receipt`. Kafka key:\n`asn_number` for `asn.*` and `receipt.*`. `data` is snake_case, optional fields are omitted when\nunset, timestamps are RFC 3339 UTC. A breaking payload change is a new\n`.v2` type, never a mutation.\n"
+    "description": "Event catalog for the **inbound-receiving** bounded context (WMS subdomain):\nthe inbound dock workflow of ASNs, dock appointments and receipts\n(ADR 0001, ADR 0002).\n\n**Published.** The `Asn` and `Receipt` aggregates raise eight events,\npublished to `warehouse.inbound-receiving.events` through a\n**transactional outbox**: the aggregate row and its already-encoded events\nare written in ONE database transaction and a relay drains them to Kafka\n(at-least-once; the CloudEvents `id` is stored with the outbox row, so a\nretry republishes the same `id`). Consumers dedupe on `id`.\nThe four `dockappointment` types (Booked, CheckedIn, Cancelled, Completed)\nare **RETIRED**: the DockAppointment moved to dock-scheduling (ADR 0019,\nplan YD-0002), the backfill command that republished them is gone and\nthis service raises none (ADR 0022), so they are no longer declared. Read\ndock-scheduling's events instead.\n`ReceiptLineReceived` is the **handover event**: inventory-storage consumes\nit, books `condition=Good` quantities into stock (ADR 0003) and books\n`Damaged` quantities as held stock (its ADR 0052). `ReceiptLineHeld`\n(ADR 0029) declares Good units of a line held (`QC_PENDING` or\n`SUSPECT`) after their handover, so they can leave usable stock.\n\n**Consumed (ADR 0003).** `ProductRegistered` from\n`warehouse.product-master.events` feeds the `known_skus` local copy\n(group from env `PRODUCT_CONSUMER_GROUP`); `ProductPackLevelDeclared` and\n`ProductPackLevelRetired` from the same topic feed the packaging view\n(group from env `PACKAGING_CONSUMER_GROUP`).\n`LocationSlotRegistered` and `LocationSlotDecommissioned` from\n`warehouse.facility.events` feed the `dock_doors` local copy\n(group from env `DOCK_DOOR_CONSUMER_GROUP`). The three consumers always\nrun: `PRODUCT_MODE` / `DOCK_DOOR_MODE` accept only `kafka` (or unset) and\n`permissive` / `off` are boot errors, as is an unset group variable.\n`DockAppointmentBooked` and `DockAppointmentCancelled` from\n`warehouse.dock-scheduling.events` feed the `appointments` local copy\n(group from env `DOCK_APPOINTMENT_CONSUMER_GROUP`, ADR 0019), and\n`DockAppointmentRescheduled` / `DockAppointmentDoorReassigned` keep its\ndoor and window current (ADR 0020): inbound appointments only, guarded by\ndock-scheduling's `version`; applying them publishes nothing. Receipts\nvalidate their appointment against that copy and take its door when they\nopen; an open receipt keeps its door.\n\n**Analytics (ADR 0006).** The eleven events are ALSO written, in the\nsame transaction, to `warehouse.inbound-receiving.analytics` with the same\n`type` and the same `id` per occurrence, `dataschema`\n`urn:warehouse:inbound-receiving:analytics:<EventName>:v1` and payloads\nequal to the integration payloads. Only this service's `inbound-projector`\nconsumes it; it is not an integration contract. The retired\n`dockappointment` events already on that stream stay projected (ADR 0022).\n\n**Planned.** warehouse-planning reads appointments from dock-scheduling\n(companion of plan YD-0002).\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0009); consumers may extract them, and must not require\nthem.\n`specversion`, `id`, `source` (`/warehouse/inbound-receiving`), `type`,\n`subject` (the aggregate instance id), `time`, `datacontenttype`\n(`application/json`) and `dataschema`\n(`urn:warehouse:inbound-receiving:events:<EventName>:v1`) are all required.\n`type` = `com.warehouse.wms.inbound-receiving.<entity>.<EventName>` with\n`<entity>` one of `asn`, `receipt`. Kafka key:\n`asn_number` for `asn.*` and `receipt.*`. `data` is snake_case, optional fields are omitted when\nunset, timestamps are RFC 3339 UTC. A breaking payload change is a new\n`.v2` type, never a mutation.\n"
   },
   "servers": {
     "production": {
@@ -594,7 +594,7 @@
               "name": "ReceiptLineReceived",
               "title": "Receipt line received",
               "summary": "A quantity was received against a line (the handover event).",
-              "description": "`type` = `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived`;\nsubject = the receipt id, key = the ASN number. inventory-storage\nbooks `condition=Good` quantities with its ReceiveStock use case and\nignores `Damaged`; it dedupes on the CloudEvents `id`.\n",
+              "description": "`type` = `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived`;\nsubject = the receipt id, key = the ASN number. inventory-storage\nbooks `condition=Good` quantities with its ReceiveStock use case and\n`Damaged` quantities as held stock (reason `DAMAGED`, its ADR 0052); it\ndedupes on the CloudEvents `id`. A later hold of Good units is its own\nfact, `ReceiptLineHeld` (ADR 0029).\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -711,6 +711,112 @@
               ]
             },
             {
+              "x-no-consumer-reason": "none yet: inventory-storage will move the held Good units into held stock in a follow-up; no consumer is built on develop (ADR 0029)",
+              "name": "ReceiptLineHeld",
+              "title": "Receipt line held",
+              "summary": "Good units of a line, already handed over, are declared held.",
+              "description": "`type` = `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld`;\nsubject = the receipt id, key = the ASN number (same partition as the\nline's `ReceiptLineReceived`, so it follows it). Raised by the explicit\nHold command, never automatically (ADR 0023, ADR 0029). `quantity` is\nthe Good units held by THIS hold; each hold is its own fact, and the\nreceiving advice's `held_qty` is their sum. `reason` is `QC_PENDING`\nor `SUSPECT`. Additive v1.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "receipt"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "receipt_id",
+                          "asn_number",
+                          "line_no",
+                          "sku",
+                          "quantity",
+                          "reason",
+                          "held_at"
+                        ],
+                        "properties": {
+                          "receipt_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-73>"
+                          },
+                          "asn_number": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-74>"
+                          },
+                          "line_no": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-75>"
+                          },
+                          "sku": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-76>"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The Good units held by this hold.",
+                            "x-parser-schema-id": "<anonymous-schema-77>"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "QC_PENDING",
+                              "SUSPECT"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-78>"
+                          },
+                          "owner_ref": {
+                            "type": "string",
+                            "description": "Optional; omitted for fleet-owned stock.",
+                            "x-parser-schema-id": "<anonymous-schema-79>"
+                          },
+                          "held_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-80>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-72>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-71>"
+                  }
+                ],
+                "x-parser-schema-id": "ReceiptLineHeldEvent"
+              },
+              "examples": [
+                {
+                  "name": "qc-pending",
+                  "summary": "5 of the 40 good units of SKU-1 held pending a quality check.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                    "source": "/warehouse/inbound-receiving",
+                    "type": "com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld",
+                    "subject": "rcpt-223e4567-e89b-12d3-a456-426614174000",
+                    "time": "2026-10-09T08:20:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inbound-receiving:events:ReceiptLineHeld:v1",
+                    "data": {
+                      "receipt_id": "rcpt-223e4567-e89b-12d3-a456-426614174000",
+                      "asn_number": "ASN-1001",
+                      "line_no": 1,
+                      "sku": "SKU-1",
+                      "quantity": 5,
+                      "reason": "QC_PENDING",
+                      "held_at": "2026-10-09T08:20:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
               "name": "ReceiptCartonReceived",
               "title": "Receipt carton received",
               "summary": "A carton (or one case) was received - identity only.",
@@ -740,34 +846,34 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-73>"
+                            "x-parser-schema-id": "<anonymous-schema-83>"
                           },
                           "asn_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-74>"
+                            "x-parser-schema-id": "<anonymous-schema-84>"
                           },
                           "owner_ref": {
                             "type": "string",
                             "description": "Omitted for fleet-owned stock.",
-                            "x-parser-schema-id": "<anonymous-schema-75>"
+                            "x-parser-schema-id": "<anonymous-schema-85>"
                           },
                           "sscc": {
                             "type": "string",
                             "description": "Omitted for an unlabelled carton.",
-                            "x-parser-schema-id": "<anonymous-schema-76>"
+                            "x-parser-schema-id": "<anonymous-schema-86>"
                           },
                           "parent_sscc": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-77>"
+                            "x-parser-schema-id": "<anonymous-schema-87>"
                           },
                           "sealed": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-78>"
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           },
                           "lpn": {
                             "type": "string",
                             "description": "The SSCC, or an internal `LPN-<ulid>`.",
-                            "x-parser-schema-id": "<anonymous-schema-79>"
+                            "x-parser-schema-id": "<anonymous-schema-89>"
                           },
                           "contents": {
                             "type": "array",
@@ -784,29 +890,29 @@
                                 "line_no": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "x-parser-schema-id": "<anonymous-schema-82>"
+                                  "x-parser-schema-id": "<anonymous-schema-92>"
                                 },
                                 "sku": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-83>"
+                                  "x-parser-schema-id": "<anonymous-schema-93>"
                                 },
                                 "gtin": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-84>"
+                                  "x-parser-schema-id": "<anonymous-schema-94>"
                                 },
                                 "qty": {
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "Eaches.",
-                                  "x-parser-schema-id": "<anonymous-schema-85>"
+                                  "x-parser-schema-id": "<anonymous-schema-95>"
                                 },
                                 "lot": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-86>"
+                                  "x-parser-schema-id": "<anonymous-schema-96>"
                                 },
                                 "expiry": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-87>"
+                                  "x-parser-schema-id": "<anonymous-schema-97>"
                                 },
                                 "condition": {
                                   "type": "string",
@@ -814,17 +920,17 @@
                                     "Good",
                                     "Damaged"
                                   ],
-                                  "x-parser-schema-id": "<anonymous-schema-88>"
+                                  "x-parser-schema-id": "<anonymous-schema-98>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-81>"
+                              "x-parser-schema-id": "<anonymous-schema-91>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-80>"
+                            "x-parser-schema-id": "<anonymous-schema-90>"
                           },
                           "received_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-89>"
+                            "x-parser-schema-id": "<anonymous-schema-99>"
                           },
                           "sscc_source": {
                             "type": "string",
@@ -833,59 +939,59 @@
                               "receiver"
                             ],
                             "description": "Who gave the carton its SSCC (ADR 0024). `receiver` is an SSCC assigned by AssignSscc under the receiver's own GS1 company prefix. Additive and optional.",
-                            "x-parser-schema-id": "<anonymous-schema-90>"
+                            "x-parser-schema-id": "<anonymous-schema-100>"
                           },
                           "best_before": {
                             "type": "string",
                             "format": "date",
                             "description": "AI 15 of the scanned label, as an ISO date; a day 00 is the last day of the month (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-91>"
+                            "x-parser-schema-id": "<anonymous-schema-101>"
                           },
                           "expiry": {
                             "type": "string",
                             "format": "date",
                             "description": "AI 17 of the scanned label (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-92>"
+                            "x-parser-schema-id": "<anonymous-schema-102>"
                           },
                           "production_date": {
                             "type": "string",
                             "format": "date",
                             "description": "AI 11 of the scanned label (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-93>"
+                            "x-parser-schema-id": "<anonymous-schema-103>"
                           },
                           "packaging_date": {
                             "type": "string",
                             "format": "date",
                             "description": "AI 13 of the scanned label (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-94>"
+                            "x-parser-schema-id": "<anonymous-schema-104>"
                           },
                           "serial": {
                             "type": "string",
                             "description": "AI 21 of the scanned label (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-95>"
+                            "x-parser-schema-id": "<anonymous-schema-105>"
                           },
                           "purchase_order": {
                             "type": "string",
                             "description": "AI 400 of the scanned label (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-96>"
+                            "x-parser-schema-id": "<anonymous-schema-106>"
                           },
                           "ship_to_gln": {
                             "type": "string",
                             "pattern": "^[0-9]{13}$",
                             "description": "AI 410 of the scanned label (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-97>"
+                            "x-parser-schema-id": "<anonymous-schema-107>"
                           },
                           "ship_for_gln": {
                             "type": "string",
                             "pattern": "^[0-9]{13}$",
                             "description": "AI 413 of the scanned label; stored, never enforced (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-98>"
+                            "x-parser-schema-id": "<anonymous-schema-108>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-72>"
+                        "x-parser-schema-id": "<anonymous-schema-82>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-71>"
+                    "x-parser-schema-id": "<anonymous-schema-81>"
                   }
                 ],
                 "x-parser-schema-id": "ReceiptCartonReceivedEvent"
@@ -950,12 +1056,12 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-101>"
+                            "x-parser-schema-id": "<anonymous-schema-111>"
                           },
                           "sscc": {
                             "type": "string",
                             "description": "Omitted when the finding has no SSCC.",
-                            "x-parser-schema-id": "<anonymous-schema-102>"
+                            "x-parser-schema-id": "<anonymous-schema-112>"
                           },
                           "kind": {
                             "type": "string",
@@ -972,22 +1078,22 @@
                               "LabelNonCompliant",
                               "WrongDestination"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-103>"
+                            "x-parser-schema-id": "<anonymous-schema-113>"
                           },
                           "expected": {
                             "type": "string",
                             "description": "A count, a SKU, or `sku:qty` / `grossWeightG:<n>` pairs (CartonOverLimit: the breached limits; MixedCartonContentMismatch: the manifest; LabelNonCompliant: the reason code, e.g. `conflicting_ais`).",
-                            "x-parser-schema-id": "<anonymous-schema-104>"
+                            "x-parser-schema-id": "<anonymous-schema-114>"
                           },
                           "actual": {
                             "type": "string",
                             "description": "The counterpart of `expected` (LabelNonCompliant: the raw scan; WrongDestination: the GLN the label named).",
-                            "x-parser-schema-id": "<anonymous-schema-105>"
+                            "x-parser-schema-id": "<anonymous-schema-115>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-106>"
+                            "x-parser-schema-id": "<anonymous-schema-116>"
                           },
                           "w13_code": {
                             "type": "string",
@@ -999,23 +1105,23 @@
                               "09"
                             ],
                             "description": "X12 W13 receiving condition code (ADR 0023). Absent when the standard has no code for the kind (LabelNonCompliant and WrongDestination have none).",
-                            "x-parser-schema-id": "<anonymous-schema-107>"
+                            "x-parser-schema-id": "<anonymous-schema-117>"
                           },
                           "cbv_disposition": {
                             "type": "string",
                             "description": "GS1 CBV disposition (ADR 0023, 0024), derived from the kind.",
-                            "x-parser-schema-id": "<anonymous-schema-108>"
+                            "x-parser-schema-id": "<anonymous-schema-118>"
                           },
                           "supplier_ref": {
                             "type": "string",
                             "description": "The supplier of the ASN; set on LabelNonCompliant and WrongDestination so a first-pass rate can be told per supplier (ADR 0024). Optional.",
-                            "x-parser-schema-id": "<anonymous-schema-109>"
+                            "x-parser-schema-id": "<anonymous-schema-119>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-100>"
+                        "x-parser-schema-id": "<anonymous-schema-110>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-99>"
+                    "x-parser-schema-id": "<anonymous-schema-109>"
                   }
                 ],
                 "x-parser-schema-id": "CartonDiscrepancyRaisedEvent"
@@ -1071,16 +1177,16 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-112>"
+                            "x-parser-schema-id": "<anonymous-schema-122>"
                           },
                           "asn_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-113>"
+                            "x-parser-schema-id": "<anonymous-schema-123>"
                           },
                           "closed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-114>"
+                            "x-parser-schema-id": "<anonymous-schema-124>"
                           },
                           "discrepancies": {
                             "type": "array",
@@ -1099,11 +1205,11 @@
                                 "line_no": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "x-parser-schema-id": "<anonymous-schema-116>"
+                                  "x-parser-schema-id": "<anonymous-schema-126>"
                                 },
                                 "sku": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-117>"
+                                  "x-parser-schema-id": "<anonymous-schema-127>"
                                 },
                                 "kind": {
                                   "type": "string",
@@ -1115,23 +1221,23 @@
                                     "UnderTolerance"
                                   ],
                                   "description": "`OverTolerance` and `UnderTolerance` (ADR 0026) replace `Over`/`Short` on a line whose variance an operator overrode; a within-band variance raises no kind.",
-                                  "x-parser-schema-id": "<anonymous-schema-118>"
+                                  "x-parser-schema-id": "<anonymous-schema-128>"
                                 },
                                 "expected_qty": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "x-parser-schema-id": "<anonymous-schema-119>"
+                                  "x-parser-schema-id": "<anonymous-schema-129>"
                                 },
                                 "received_qty": {
                                   "type": "integer",
                                   "minimum": 0,
                                   "description": "Good plus damaged.",
-                                  "x-parser-schema-id": "<anonymous-schema-120>"
+                                  "x-parser-schema-id": "<anonymous-schema-130>"
                                 },
                                 "damaged_qty": {
                                   "type": "integer",
                                   "minimum": 0,
-                                  "x-parser-schema-id": "<anonymous-schema-121>"
+                                  "x-parser-schema-id": "<anonymous-schema-131>"
                                 },
                                 "w13_code": {
                                   "type": "string",
@@ -1141,7 +1247,7 @@
                                     "03"
                                   ],
                                   "description": "X12 W13 receiving condition code of the kind (ADR 0023): Damaged 01, Short 02, Over 03; UnderTolerance 02, OverTolerance 03 (ADR 0026).",
-                                  "x-parser-schema-id": "<anonymous-schema-122>"
+                                  "x-parser-schema-id": "<anonymous-schema-132>"
                                 },
                                 "cbv_disposition": {
                                   "type": "string",
@@ -1150,7 +1256,7 @@
                                     "mismatch_quantity"
                                   ],
                                   "description": "GS1 CBV disposition of the kind (ADR 0023).",
-                                  "x-parser-schema-id": "<anonymous-schema-123>"
+                                  "x-parser-schema-id": "<anonymous-schema-133>"
                                 },
                                 "reason_code": {
                                   "type": "string",
@@ -1161,12 +1267,12 @@
                                     "recount-confirmed"
                                   ],
                                   "description": "The override reason (ADR 0026); present exactly on `OverTolerance` and `UnderTolerance`.",
-                                  "x-parser-schema-id": "<anonymous-schema-124>"
+                                  "x-parser-schema-id": "<anonymous-schema-134>"
                                 }
                               },
                               "x-parser-schema-id": "DiscrepancyData"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-115>"
+                            "x-parser-schema-id": "<anonymous-schema-125>"
                           },
                           "tolerance": {
                             "type": "object",
@@ -1183,37 +1289,37 @@
                                 "format": "double",
                                 "minimum": 0,
                                 "maximum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-126>"
+                                "x-parser-schema-id": "<anonymous-schema-136>"
                               },
                               "under_tolerance": {
                                 "type": "number",
                                 "format": "double",
                                 "minimum": 0,
                                 "maximum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-127>"
+                                "x-parser-schema-id": "<anonymous-schema-137>"
                               },
                               "over_hard_stop": {
                                 "type": "number",
                                 "format": "double",
                                 "minimum": 0,
                                 "maximum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-128>"
+                                "x-parser-schema-id": "<anonymous-schema-138>"
                               },
                               "under_hard_stop": {
                                 "type": "number",
                                 "format": "double",
                                 "minimum": 0,
                                 "maximum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-129>"
+                                "x-parser-schema-id": "<anonymous-schema-139>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-125>"
+                            "x-parser-schema-id": "<anonymous-schema-135>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-111>"
+                        "x-parser-schema-id": "<anonymous-schema-121>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-110>"
+                    "x-parser-schema-id": "<anonymous-schema-120>"
                   }
                 ],
                 "x-parser-schema-id": "ReceiptClosedEvent"
@@ -1299,51 +1405,51 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-132>"
+                            "x-parser-schema-id": "<anonymous-schema-142>"
                           },
                           "asn_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-133>"
+                            "x-parser-schema-id": "<anonymous-schema-143>"
                           },
                           "appointment_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-134>"
+                            "x-parser-schema-id": "<anonymous-schema-144>"
                           },
                           "arrived_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "yard-management's gate arrival.",
-                            "x-parser-schema-id": "<anonymous-schema-135>"
+                            "x-parser-schema-id": "<anonymous-schema-145>"
                           },
                           "closed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-136>"
+                            "x-parser-schema-id": "<anonymous-schema-146>"
                           },
                           "stowed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "The latest stow of a Good carton.",
-                            "x-parser-schema-id": "<anonymous-schema-137>"
+                            "x-parser-schema-id": "<anonymous-schema-147>"
                           },
                           "dock_to_stock_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 0,
                             "description": "stowed_at - arrived_at, clamped at 0.",
-                            "x-parser-schema-id": "<anonymous-schema-138>"
+                            "x-parser-schema-id": "<anonymous-schema-148>"
                           },
                           "carton_count": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "How many Good cartons were stowed.",
-                            "x-parser-schema-id": "<anonymous-schema-139>"
+                            "x-parser-schema-id": "<anonymous-schema-149>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-131>"
+                        "x-parser-schema-id": "<anonymous-schema-141>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-130>"
+                    "x-parser-schema-id": "<anonymous-schema-140>"
                   }
                 ],
                 "x-parser-schema-id": "ReceiptStowCompletedEvent"
@@ -1411,49 +1517,49 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-142>"
+                            "x-parser-schema-id": "<anonymous-schema-152>"
                           },
                           "asn_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-143>"
+                            "x-parser-schema-id": "<anonymous-schema-153>"
                           },
                           "despatch_advice_ref": {
                             "type": "string",
                             "description": "The reference to the despatch advice: the ASN number.",
-                            "x-parser-schema-id": "<anonymous-schema-144>"
+                            "x-parser-schema-id": "<anonymous-schema-154>"
                           },
                           "supplier_ref": {
                             "type": "string",
                             "description": "The supplier as the ASN knows it.",
-                            "x-parser-schema-id": "<anonymous-schema-145>"
+                            "x-parser-schema-id": "<anonymous-schema-155>"
                           },
                           "owner_ref": {
                             "type": "string",
                             "description": "The 3PL depositor. Omitted for fleet-owned stock.",
-                            "x-parser-schema-id": "<anonymous-schema-146>"
+                            "x-parser-schema-id": "<anonymous-schema-156>"
                           },
                           "issued_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-147>"
+                            "x-parser-schema-id": "<anonymous-schema-157>"
                           },
                           "last_carton_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the last unit was received; the receipt's opening when nothing was.",
-                            "x-parser-schema-id": "<anonymous-schema-148>"
+                            "x-parser-schema-id": "<anonymous-schema-158>"
                           },
                           "sla_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
                             "description": "The committed window (RECEIVING_ADVICE_SLA) in force at close.",
-                            "x-parser-schema-id": "<anonymous-schema-149>"
+                            "x-parser-schema-id": "<anonymous-schema-159>"
                           },
                           "within_sla": {
                             "type": "boolean",
                             "description": "issued_at - last_carton_at <= sla_seconds.",
-                            "x-parser-schema-id": "<anonymous-schema-150>"
+                            "x-parser-schema-id": "<anonymous-schema-160>"
                           },
                           "lines": {
                             "type": "array",
@@ -1476,52 +1582,52 @@
                                 "line_no": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "x-parser-schema-id": "<anonymous-schema-153>"
+                                  "x-parser-schema-id": "<anonymous-schema-163>"
                                 },
                                 "sku": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-154>"
+                                  "x-parser-schema-id": "<anonymous-schema-164>"
                                 },
                                 "gtin": {
                                   "type": "string",
                                   "pattern": "^[0-9]{14}$",
                                   "description": "Omitted when the line has no known GTIN.",
-                                  "x-parser-schema-id": "<anonymous-schema-155>"
+                                  "x-parser-schema-id": "<anonymous-schema-165>"
                                 },
                                 "expected_qty": {
                                   "type": "integer",
                                   "minimum": 0,
-                                  "x-parser-schema-id": "<anonymous-schema-156>"
+                                  "x-parser-schema-id": "<anonymous-schema-166>"
                                 },
                                 "received_qty": {
                                   "type": "integer",
                                   "minimum": 0,
                                   "description": "Accepted plus rejected plus held.",
-                                  "x-parser-schema-id": "<anonymous-schema-157>"
+                                  "x-parser-schema-id": "<anonymous-schema-167>"
                                 },
                                 "accepted_qty": {
                                   "type": "integer",
                                   "minimum": 0,
                                   "description": "The Good units that are not held.",
-                                  "x-parser-schema-id": "<anonymous-schema-158>"
+                                  "x-parser-schema-id": "<anonymous-schema-168>"
                                 },
                                 "rejected_qty": {
                                   "type": "integer",
                                   "minimum": 0,
                                   "description": "The Damaged units.",
-                                  "x-parser-schema-id": "<anonymous-schema-159>"
+                                  "x-parser-schema-id": "<anonymous-schema-169>"
                                 },
                                 "held_qty": {
                                   "type": "integer",
                                   "minimum": 0,
                                   "description": "The Good units declared held by the Hold command.",
-                                  "x-parser-schema-id": "<anonymous-schema-160>"
+                                  "x-parser-schema-id": "<anonymous-schema-170>"
                                 },
                                 "sscc_count": {
                                   "type": "integer",
                                   "minimum": 0,
                                   "description": "The real number of SSCCs received on the line.",
-                                  "x-parser-schema-id": "<anonymous-schema-161>"
+                                  "x-parser-schema-id": "<anonymous-schema-171>"
                                 },
                                 "ssccs": {
                                   "type": "array",
@@ -1529,26 +1635,26 @@
                                   "items": {
                                     "type": "string",
                                     "pattern": "^[0-9]{18}$",
-                                    "x-parser-schema-id": "<anonymous-schema-163>"
+                                    "x-parser-schema-id": "<anonymous-schema-173>"
                                   },
-                                  "x-parser-schema-id": "<anonymous-schema-162>"
+                                  "x-parser-schema-id": "<anonymous-schema-172>"
                                 },
                                 "ssccs_truncated": {
                                   "type": "boolean",
                                   "description": "True when ssccs lists fewer than sscc_count. Omitted when false.",
-                                  "x-parser-schema-id": "<anonymous-schema-164>"
+                                  "x-parser-schema-id": "<anonymous-schema-174>"
                                 },
                                 "earliest_best_before": {
                                   "type": "string",
                                   "format": "date",
                                   "description": "The earliest best-before date (AI 15) of the accepted cartons of the line (ADR 0024). Omitted when none carried one.",
-                                  "x-parser-schema-id": "<anonymous-schema-165>"
+                                  "x-parser-schema-id": "<anonymous-schema-175>"
                                 },
                                 "earliest_expiry": {
                                   "type": "string",
                                   "format": "date",
                                   "description": "The earliest expiry date (AI 17) of the accepted cartons of the line (ADR 0024). Omitted when none carried one.",
-                                  "x-parser-schema-id": "<anonymous-schema-166>"
+                                  "x-parser-schema-id": "<anonymous-schema-176>"
                                 },
                                 "discrepancies": {
                                   "type": "array",
@@ -1571,12 +1677,12 @@
                                           "OverTolerance",
                                           "UnderTolerance"
                                         ],
-                                        "x-parser-schema-id": "<anonymous-schema-169>"
+                                        "x-parser-schema-id": "<anonymous-schema-179>"
                                       },
                                       "quantity": {
                                         "type": "integer",
                                         "minimum": 1,
-                                        "x-parser-schema-id": "<anonymous-schema-170>"
+                                        "x-parser-schema-id": "<anonymous-schema-180>"
                                       },
                                       "w13_code": {
                                         "type": "string",
@@ -1587,7 +1693,7 @@
                                           "05",
                                           "09"
                                         ],
-                                        "x-parser-schema-id": "<anonymous-schema-171>"
+                                        "x-parser-schema-id": "<anonymous-schema-181>"
                                       },
                                       "cbv_disposition": {
                                         "type": "string",
@@ -1597,7 +1703,7 @@
                                           "mismatch_class",
                                           "non_conformant"
                                         ],
-                                        "x-parser-schema-id": "<anonymous-schema-172>"
+                                        "x-parser-schema-id": "<anonymous-schema-182>"
                                       },
                                       "reason_code": {
                                         "type": "string",
@@ -1608,28 +1714,28 @@
                                           "recount-confirmed"
                                         ],
                                         "description": "The override reason (ADR 0026); present exactly on OverTolerance and UnderTolerance.",
-                                        "x-parser-schema-id": "<anonymous-schema-173>"
+                                        "x-parser-schema-id": "<anonymous-schema-183>"
                                       }
                                     },
-                                    "x-parser-schema-id": "<anonymous-schema-168>"
+                                    "x-parser-schema-id": "<anonymous-schema-178>"
                                   },
-                                  "x-parser-schema-id": "<anonymous-schema-167>"
+                                  "x-parser-schema-id": "<anonymous-schema-177>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-152>"
+                              "x-parser-schema-id": "<anonymous-schema-162>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-151>"
+                            "x-parser-schema-id": "<anonymous-schema-161>"
                           },
                           "lines_total": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "The real number of lines.",
-                            "x-parser-schema-id": "<anonymous-schema-174>"
+                            "x-parser-schema-id": "<anonymous-schema-184>"
                           },
                           "lines_truncated": {
                             "type": "boolean",
                             "description": "True when lines lists fewer than lines_total. Omitted when false.",
-                            "x-parser-schema-id": "<anonymous-schema-175>"
+                            "x-parser-schema-id": "<anonymous-schema-185>"
                           },
                           "carton_findings": {
                             "type": "array",
@@ -1643,24 +1749,24 @@
                               "properties": {
                                 "kind": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-178>"
+                                  "x-parser-schema-id": "<anonymous-schema-188>"
                                 },
                                 "sscc": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-179>"
+                                  "x-parser-schema-id": "<anonymous-schema-189>"
                                 },
                                 "expected": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-180>"
+                                  "x-parser-schema-id": "<anonymous-schema-190>"
                                 },
                                 "actual": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-181>"
+                                  "x-parser-schema-id": "<anonymous-schema-191>"
                                 },
                                 "at": {
                                   "type": "string",
                                   "format": "date-time",
-                                  "x-parser-schema-id": "<anonymous-schema-182>"
+                                  "x-parser-schema-id": "<anonymous-schema-192>"
                                 },
                                 "w13_code": {
                                   "type": "string",
@@ -1672,32 +1778,32 @@
                                     "09"
                                   ],
                                   "description": "Absent for a kind with no W13 code.",
-                                  "x-parser-schema-id": "<anonymous-schema-183>"
+                                  "x-parser-schema-id": "<anonymous-schema-193>"
                                 },
                                 "cbv_disposition": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-184>"
+                                  "x-parser-schema-id": "<anonymous-schema-194>"
                                 },
                                 "supplier_ref": {
                                   "type": "string",
                                   "description": "Set on label findings (ADR 0024).",
-                                  "x-parser-schema-id": "<anonymous-schema-185>"
+                                  "x-parser-schema-id": "<anonymous-schema-195>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-177>"
+                              "x-parser-schema-id": "<anonymous-schema-187>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-176>"
+                            "x-parser-schema-id": "<anonymous-schema-186>"
                           },
                           "carton_findings_total": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-186>"
+                            "x-parser-schema-id": "<anonymous-schema-196>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-141>"
+                        "x-parser-schema-id": "<anonymous-schema-151>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-140>"
+                    "x-parser-schema-id": "<anonymous-schema-150>"
                   }
                 ],
                 "x-parser-schema-id": "ReceivingAdviceIssuedEvent"
@@ -1802,40 +1908,40 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-189>"
+                            "x-parser-schema-id": "<anonymous-schema-199>"
                           },
                           "asn_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-190>"
+                            "x-parser-schema-id": "<anonymous-schema-200>"
                           },
                           "last_carton_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-191>"
+                            "x-parser-schema-id": "<anonymous-schema-201>"
                           },
                           "due_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "last_carton_at + sla_seconds.",
-                            "x-parser-schema-id": "<anonymous-schema-192>"
+                            "x-parser-schema-id": "<anonymous-schema-202>"
                           },
                           "sla_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-193>"
+                            "x-parser-schema-id": "<anonymous-schema-203>"
                           },
                           "overdue_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the sweep saw the receipt past due.",
-                            "x-parser-schema-id": "<anonymous-schema-194>"
+                            "x-parser-schema-id": "<anonymous-schema-204>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-188>"
+                        "x-parser-schema-id": "<anonymous-schema-198>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-187>"
+                    "x-parser-schema-id": "<anonymous-schema-197>"
                   }
                 ],
                 "x-parser-schema-id": "ReceivingAdviceOverdueEvent"
@@ -1898,58 +2004,58 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 64,
-                            "x-parser-schema-id": "<anonymous-schema-197>"
+                            "x-parser-schema-id": "<anonymous-schema-207>"
                           },
                           "owner_ref": {
                             "type": "string",
                             "description": "The 3PL depositor; omitted for the house default.",
-                            "x-parser-schema-id": "<anonymous-schema-198>"
+                            "x-parser-schema-id": "<anonymous-schema-208>"
                           },
                           "over_tolerance": {
                             "type": "number",
                             "format": "double",
                             "minimum": 0,
                             "maximum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-199>"
+                            "x-parser-schema-id": "<anonymous-schema-209>"
                           },
                           "under_tolerance": {
                             "type": "number",
                             "format": "double",
                             "minimum": 0,
                             "maximum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-200>"
+                            "x-parser-schema-id": "<anonymous-schema-210>"
                           },
                           "over_hard_stop": {
                             "type": "number",
                             "format": "double",
                             "minimum": 0,
                             "maximum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-201>"
+                            "x-parser-schema-id": "<anonymous-schema-211>"
                           },
                           "under_hard_stop": {
                             "type": "number",
                             "format": "double",
                             "minimum": 0,
                             "maximum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-202>"
+                            "x-parser-schema-id": "<anonymous-schema-212>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
                             "description": "1 on create, +1 per replace.",
-                            "x-parser-schema-id": "<anonymous-schema-203>"
+                            "x-parser-schema-id": "<anonymous-schema-213>"
                           },
                           "declared_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-204>"
+                            "x-parser-schema-id": "<anonymous-schema-214>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-196>"
+                        "x-parser-schema-id": "<anonymous-schema-206>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-195>"
+                    "x-parser-schema-id": "<anonymous-schema-205>"
                   }
                 ],
                 "x-parser-schema-id": "ReceivingPolicyDeclaredEvent"
@@ -2190,6 +2296,44 @@
               ]
             },
             {
+              "name": "ReceiptLineHeld",
+              "title": "Receipt line held (analytics)",
+              "summary": "Good units of a line are declared held, on the analytics stream.",
+              "description": "`type` = `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld` (the same as on the integration topic); dataschema `urn:warehouse:inbound-receiving:analytics:ReceiptLineHeld:v1`; payload equal to the integration payload.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "analytics"
+                }
+              ],
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[5].payload",
+              "examples": [
+                {
+                  "name": "analytics",
+                  "summary": "The analytics copy of the integration example (same id).",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                    "source": "/warehouse/inbound-receiving",
+                    "type": "com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld",
+                    "subject": "rcpt-223e4567-e89b-12d3-a456-426614174000",
+                    "time": "2026-10-09T08:20:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inbound-receiving:analytics:ReceiptLineHeld:v1",
+                    "data": {
+                      "receipt_id": "rcpt-223e4567-e89b-12d3-a456-426614174000",
+                      "asn_number": "ASN-1001",
+                      "line_no": 1,
+                      "sku": "SKU-1",
+                      "quantity": 5,
+                      "reason": "QC_PENDING",
+                      "held_at": "2026-10-09T08:20:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
               "name": "ReceiptCartonReceived",
               "title": "Receipt carton received",
               "summary": "A carton (or one case) was received - identity only.",
@@ -2200,7 +2344,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[5].payload",
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[6].payload",
               "examples": [
                 {
                   "name": "example",
@@ -2245,7 +2389,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[6].payload",
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[7].payload",
               "examples": [
                 {
                   "name": "example",
@@ -2279,7 +2423,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[7].payload",
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[8].payload",
               "examples": [
                 {
                   "name": "analytics",
@@ -2339,7 +2483,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[8].payload",
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[9].payload",
               "examples": [
                 {
                   "name": "analytics",
@@ -2378,7 +2522,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[9].payload",
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[10].payload",
               "examples": [
                 {
                   "name": "analytics",
@@ -2460,7 +2604,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[10].payload",
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[11].payload",
               "examples": [
                 {
                   "name": "analytics",
@@ -2497,7 +2641,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[11].payload",
+              "payload": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[12].payload",
               "examples": [
                 {
                   "name": "analytics",
@@ -2568,22 +2712,22 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-207>"
+                            "x-parser-schema-id": "<anonymous-schema-217>"
                           },
                           "description": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-208>"
+                            "x-parser-schema-id": "<anonymous-schema-218>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-209>"
+                            "x-parser-schema-id": "<anonymous-schema-219>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-206>"
+                        "x-parser-schema-id": "<anonymous-schema-216>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-205>"
+                    "x-parser-schema-id": "<anonymous-schema-215>"
                   }
                 ],
                 "x-parser-schema-id": "ProductRegisteredEvent"
@@ -2642,7 +2786,7 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-212>"
+                            "x-parser-schema-id": "<anonymous-schema-222>"
                           },
                           "level": {
                             "type": "string",
@@ -2652,55 +2796,55 @@
                               "CASE",
                               "PALLET"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-213>"
+                            "x-parser-schema-id": "<anonymous-schema-223>"
                           },
                           "gtin": {
                             "type": "string",
                             "pattern": "^[0-9]{14}$",
-                            "x-parser-schema-id": "<anonymous-schema-214>"
+                            "x-parser-schema-id": "<anonymous-schema-224>"
                           },
                           "child_gtin": {
                             "type": "string",
                             "pattern": "^[0-9]{14}$",
-                            "x-parser-schema-id": "<anonymous-schema-215>"
+                            "x-parser-schema-id": "<anonymous-schema-225>"
                           },
                           "qty_of_child": {
                             "type": "integer",
                             "minimum": 2,
                             "maximum": 1000000,
                             "description": "Absent for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-216>"
+                            "x-parser-schema-id": "<anonymous-schema-226>"
                           },
                           "units_per_pack": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 1000000,
                             "description": "Direct factor to eaches; 1 for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-217>"
+                            "x-parser-schema-id": "<anonymous-schema-227>"
                           },
                           "is_orderable": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-218>"
+                            "x-parser-schema-id": "<anonymous-schema-228>"
                           },
                           "is_despatch_unit": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-219>"
+                            "x-parser-schema-id": "<anonymous-schema-229>"
                           },
                           "effective_from": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-220>"
+                            "x-parser-schema-id": "<anonymous-schema-230>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-221>"
+                            "x-parser-schema-id": "<anonymous-schema-231>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-211>"
+                        "x-parser-schema-id": "<anonymous-schema-221>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-210>"
+                    "x-parser-schema-id": "<anonymous-schema-220>"
                   }
                 ],
                 "x-parser-schema-id": "ProductPackLevelDeclaredEvent"
@@ -2736,7 +2880,7 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-224>"
+                            "x-parser-schema-id": "<anonymous-schema-234>"
                           },
                           "level": {
                             "type": "string",
@@ -2746,34 +2890,34 @@
                               "CASE",
                               "PALLET"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-225>"
+                            "x-parser-schema-id": "<anonymous-schema-235>"
                           },
                           "gtin": {
                             "type": "string",
                             "pattern": "^[0-9]{14}$",
-                            "x-parser-schema-id": "<anonymous-schema-226>"
+                            "x-parser-schema-id": "<anonymous-schema-236>"
                           },
                           "effective_to": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-227>"
+                            "x-parser-schema-id": "<anonymous-schema-237>"
                           },
                           "reason": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 200,
-                            "x-parser-schema-id": "<anonymous-schema-228>"
+                            "x-parser-schema-id": "<anonymous-schema-238>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-229>"
+                            "x-parser-schema-id": "<anonymous-schema-239>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-223>"
+                        "x-parser-schema-id": "<anonymous-schema-233>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-222>"
+                    "x-parser-schema-id": "<anonymous-schema-232>"
                   }
                 ],
                 "x-parser-schema-id": "ProductPackLevelRetiredEvent"
@@ -2826,37 +2970,37 @@
                         "properties": {
                           "eventName": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-232>"
+                            "x-parser-schema-id": "<anonymous-schema-242>"
                           },
                           "eventType": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-233>"
+                            "x-parser-schema-id": "<anonymous-schema-243>"
                           },
                           "occurredAt": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-234>"
+                            "x-parser-schema-id": "<anonymous-schema-244>"
                           },
                           "locationCode": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-235>"
+                            "x-parser-schema-id": "<anonymous-schema-245>"
                           },
                           "aisleId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-236>"
+                            "x-parser-schema-id": "<anonymous-schema-246>"
                           },
                           "zoneId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-237>"
+                            "x-parser-schema-id": "<anonymous-schema-247>"
                           },
                           "locationType": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-238>"
+                            "x-parser-schema-id": "<anonymous-schema-248>"
                           },
                           "role": {
                             "type": "string",
                             "description": "Storage, Dock, Yard, WorkCenter, Drop, Staging, QC, Consolidation or Shipping; absent means Storage.",
-                            "x-parser-schema-id": "<anonymous-schema-239>"
+                            "x-parser-schema-id": "<anonymous-schema-249>"
                           },
                           "dockFlow": {
                             "type": "string",
@@ -2866,30 +3010,30 @@
                               "Both"
                             ],
                             "description": "Present only when role is Dock.",
-                            "x-parser-schema-id": "<anonymous-schema-240>"
+                            "x-parser-schema-id": "<anonymous-schema-250>"
                           },
                           "activities": {
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-242>"
+                              "x-parser-schema-id": "<anonymous-schema-252>"
                             },
                             "description": "Present only when role is WorkCenter.",
-                            "x-parser-schema-id": "<anonymous-schema-241>"
+                            "x-parser-schema-id": "<anonymous-schema-251>"
                           },
                           "maxWeightKg": {
                             "type": "number",
-                            "x-parser-schema-id": "<anonymous-schema-243>"
+                            "x-parser-schema-id": "<anonymous-schema-253>"
                           },
                           "maxVolumeM3": {
                             "type": "number",
-                            "x-parser-schema-id": "<anonymous-schema-244>"
+                            "x-parser-schema-id": "<anonymous-schema-254>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-231>"
+                        "x-parser-schema-id": "<anonymous-schema-241>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-230>"
+                    "x-parser-schema-id": "<anonymous-schema-240>"
                   }
                 ],
                 "x-parser-schema-id": "LocationSlotRegisteredEvent"
@@ -2949,26 +3093,26 @@
                         "properties": {
                           "eventName": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-247>"
+                            "x-parser-schema-id": "<anonymous-schema-257>"
                           },
                           "eventType": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-248>"
+                            "x-parser-schema-id": "<anonymous-schema-258>"
                           },
                           "occurredAt": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-249>"
+                            "x-parser-schema-id": "<anonymous-schema-259>"
                           },
                           "locationCode": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-250>"
+                            "x-parser-schema-id": "<anonymous-schema-260>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-246>"
+                        "x-parser-schema-id": "<anonymous-schema-256>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-245>"
+                    "x-parser-schema-id": "<anonymous-schema-255>"
                   }
                 ],
                 "x-parser-schema-id": "LocationSlotDecommissionedEvent"
@@ -3045,7 +3189,7 @@
                         "properties": {
                           "appointment_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-253>"
+                            "x-parser-schema-id": "<anonymous-schema-263>"
                           },
                           "direction": {
                             "type": "string",
@@ -3054,47 +3198,47 @@
                               "OUTBOUND"
                             ],
                             "description": "Only INBOUND is copied.",
-                            "x-parser-schema-id": "<anonymous-schema-254>"
+                            "x-parser-schema-id": "<anonymous-schema-264>"
                           },
                           "door_code": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-255>"
+                            "x-parser-schema-id": "<anonymous-schema-265>"
                           },
                           "carrier": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-256>"
+                            "x-parser-schema-id": "<anonymous-schema-266>"
                           },
                           "window_start": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-257>"
+                            "x-parser-schema-id": "<anonymous-schema-267>"
                           },
                           "window_end": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-258>"
+                            "x-parser-schema-id": "<anonymous-schema-268>"
                           },
                           "asn_numbers": {
                             "type": "array",
                             "description": "At least one for an INBOUND appointment.",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-260>"
+                              "x-parser-schema-id": "<anonymous-schema-270>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-259>"
+                            "x-parser-schema-id": "<anonymous-schema-269>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
                             "description": "dock-scheduling's aggregate version; the version guard of the copy.",
-                            "x-parser-schema-id": "<anonymous-schema-261>"
+                            "x-parser-schema-id": "<anonymous-schema-271>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-252>"
+                        "x-parser-schema-id": "<anonymous-schema-262>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-251>"
+                    "x-parser-schema-id": "<anonymous-schema-261>"
                   }
                 ],
                 "x-parser-schema-id": "DockSchedulingAppointmentBookedEvent"
@@ -3159,19 +3303,19 @@
                         "properties": {
                           "appointment_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-264>"
+                            "x-parser-schema-id": "<anonymous-schema-274>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-265>"
+                            "x-parser-schema-id": "<anonymous-schema-275>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-263>"
+                        "x-parser-schema-id": "<anonymous-schema-273>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-262>"
+                    "x-parser-schema-id": "<anonymous-schema-272>"
                   }
                 ],
                 "x-parser-schema-id": "DockSchedulingAppointmentCancelledEvent"
@@ -3230,63 +3374,63 @@
                         "properties": {
                           "appointment_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-268>"
+                            "x-parser-schema-id": "<anonymous-schema-278>"
                           },
                           "site_id": {
                             "type": "string",
                             "description": "Ignored.",
-                            "x-parser-schema-id": "<anonymous-schema-269>"
+                            "x-parser-schema-id": "<anonymous-schema-279>"
                           },
                           "door_code": {
                             "type": "string",
                             "description": "The new door.",
-                            "x-parser-schema-id": "<anonymous-schema-270>"
+                            "x-parser-schema-id": "<anonymous-schema-280>"
                           },
                           "previous_door_code": {
                             "type": "string",
                             "description": "Logged only.",
-                            "x-parser-schema-id": "<anonymous-schema-271>"
+                            "x-parser-schema-id": "<anonymous-schema-281>"
                           },
                           "window_start": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-272>"
+                            "x-parser-schema-id": "<anonymous-schema-282>"
                           },
                           "window_end": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Must be after `window_start`.",
-                            "x-parser-schema-id": "<anonymous-schema-273>"
+                            "x-parser-schema-id": "<anonymous-schema-283>"
                           },
                           "previous_window_start": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Ignored.",
-                            "x-parser-schema-id": "<anonymous-schema-274>"
+                            "x-parser-schema-id": "<anonymous-schema-284>"
                           },
                           "previous_window_end": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Ignored.",
-                            "x-parser-schema-id": "<anonymous-schema-275>"
+                            "x-parser-schema-id": "<anonymous-schema-285>"
                           },
                           "arrival_tolerance_minutes": {
                             "type": "integer",
                             "description": "Ignored.",
-                            "x-parser-schema-id": "<anonymous-schema-276>"
+                            "x-parser-schema-id": "<anonymous-schema-286>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
                             "description": "dock-scheduling's aggregate version; the version guard of the copy.",
-                            "x-parser-schema-id": "<anonymous-schema-277>"
+                            "x-parser-schema-id": "<anonymous-schema-287>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-267>"
+                        "x-parser-schema-id": "<anonymous-schema-277>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-266>"
+                    "x-parser-schema-id": "<anonymous-schema-276>"
                   }
                 ],
                 "x-parser-schema-id": "DockSchedulingAppointmentRescheduledEvent"
@@ -3348,34 +3492,34 @@
                         "properties": {
                           "appointment_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-280>"
+                            "x-parser-schema-id": "<anonymous-schema-290>"
                           },
                           "site_id": {
                             "type": "string",
                             "description": "Ignored.",
-                            "x-parser-schema-id": "<anonymous-schema-281>"
+                            "x-parser-schema-id": "<anonymous-schema-291>"
                           },
                           "from_door_code": {
                             "type": "string",
                             "description": "Logged only.",
-                            "x-parser-schema-id": "<anonymous-schema-282>"
+                            "x-parser-schema-id": "<anonymous-schema-292>"
                           },
                           "to_door_code": {
                             "type": "string",
                             "description": "The new door.",
-                            "x-parser-schema-id": "<anonymous-schema-283>"
+                            "x-parser-schema-id": "<anonymous-schema-293>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-284>"
+                            "x-parser-schema-id": "<anonymous-schema-294>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-279>"
+                        "x-parser-schema-id": "<anonymous-schema-289>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-278>"
+                    "x-parser-schema-id": "<anonymous-schema-288>"
                   }
                 ],
                 "x-parser-schema-id": "DockSchedulingAppointmentDoorReassignedEvent"
@@ -3447,7 +3591,7 @@
                     "properties": {
                       "visit_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-287>"
+                        "x-parser-schema-id": "<anonymous-schema-297>"
                       },
                       "appointment_id": {
                         "type": [
@@ -3455,25 +3599,25 @@
                           "null"
                         ],
                         "description": "Null for a walk-in visit, which is ignored.",
-                        "x-parser-schema-id": "<anonymous-schema-288>"
+                        "x-parser-schema-id": "<anonymous-schema-298>"
                       },
                       "arrived_at": {
                         "type": "string",
                         "format": "date-time",
                         "description": "The gate arrival: the start of dock-to-stock.",
-                        "x-parser-schema-id": "<anonymous-schema-289>"
+                        "x-parser-schema-id": "<anonymous-schema-299>"
                       },
                       "version": {
                         "type": "integer",
                         "format": "int64",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-290>"
+                        "x-parser-schema-id": "<anonymous-schema-300>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-286>"
+                    "x-parser-schema-id": "<anonymous-schema-296>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-285>"
+                "x-parser-schema-id": "<anonymous-schema-295>"
               }
             ],
             "x-parser-schema-id": "VisitCheckedInEvent"
@@ -3543,19 +3687,19 @@
                       "lpn": {
                         "type": "string",
                         "description": "The license plate; for a receipt carton it is its SSCC.",
-                        "x-parser-schema-id": "<anonymous-schema-293>"
+                        "x-parser-schema-id": "<anonymous-schema-303>"
                       },
                       "at": {
                         "type": "string",
                         "format": "date-time",
                         "description": "When the container was stowed.",
-                        "x-parser-schema-id": "<anonymous-schema-294>"
+                        "x-parser-schema-id": "<anonymous-schema-304>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-292>"
+                    "x-parser-schema-id": "<anonymous-schema-302>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-291>"
+                "x-parser-schema-id": "<anonymous-schema-301>"
               }
             ],
             "x-parser-schema-id": "ContainerStowedEvent"
@@ -3598,27 +3742,29 @@
       "AsnLateForArrival": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[2]",
       "ReceiptOpened": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[3]",
       "ReceiptLineReceived": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[4]",
-      "ReceiptCartonReceived": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[5]",
-      "CartonDiscrepancyRaised": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[6]",
-      "ReceivingPolicyDeclared": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[11]",
-      "ReceiptClosed": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[7]",
+      "ReceiptLineHeld": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[5]",
+      "ReceiptCartonReceived": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[6]",
+      "CartonDiscrepancyRaised": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[7]",
+      "ReceivingPolicyDeclared": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[12]",
+      "ReceiptClosed": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[8]",
       "VisitCheckedIn": "$ref:$.channels.warehouse.yard-management.events.publish.message",
       "ContainerStowed": "$ref:$.channels.warehouse.inventory.events.publish.message",
-      "ReceiptStowCompleted": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[8]",
-      "ReceiptStowCompletedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[8]",
-      "ReceivingAdviceIssued": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[9]",
-      "ReceivingAdviceIssuedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[9]",
-      "ReceivingAdviceOverdue": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[10]",
-      "ReceivingAdviceOverdueAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[10]",
+      "ReceiptStowCompleted": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[9]",
+      "ReceiptStowCompletedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[9]",
+      "ReceivingAdviceIssued": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[10]",
+      "ReceivingAdviceIssuedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[10]",
+      "ReceivingAdviceOverdue": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[11]",
+      "ReceivingAdviceOverdueAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[11]",
       "ASNRegisteredAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[0]",
       "ASNCancelledAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[1]",
       "AsnLateForArrivalAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[2]",
       "ReceiptOpenedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[3]",
       "ReceiptLineReceivedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[4]",
-      "ReceiptCartonReceivedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[5]",
-      "CartonDiscrepancyRaisedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[6]",
-      "ReceivingPolicyDeclaredAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[11]",
-      "ReceiptClosedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[7]",
+      "ReceiptLineHeldAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[5]",
+      "ReceiptCartonReceivedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[6]",
+      "CartonDiscrepancyRaisedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[7]",
+      "ReceivingPolicyDeclaredAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[12]",
+      "ReceiptClosedAnalytics": "$ref:$.channels.warehouse.inbound-receiving.analytics.subscribe.message.oneOf[8]",
       "ProductRegistered": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0]",
       "ProductPackLevelDeclared": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[1]",
       "ProductPackLevelRetired": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[2]",
@@ -3628,7 +3774,7 @@
     "schemas": {
       "CloudEventEnvelope": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[0].payload.allOf[0]",
       "AsnLineData": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data.properties.lines.items",
-      "DiscrepancyData": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[7].payload.allOf[1].properties.data.properties.discrepancies.items",
+      "DiscrepancyData": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[8].payload.allOf[1].properties.data.properties.discrepancies.items",
       "ASNRegisteredEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[0].payload",
       "ASNCancelledEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[1].payload",
       "AsnLateForArrivalEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[2].payload",
@@ -3638,15 +3784,16 @@
       "DockSchedulingAppointmentDoorReassignedEvent": "$ref:$.channels.warehouse.dock-scheduling.events.publish.message.oneOf[3].payload",
       "ReceiptOpenedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[3].payload",
       "ReceiptLineReceivedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[4].payload",
-      "ReceiptCartonReceivedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[5].payload",
-      "CartonDiscrepancyRaisedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[6].payload",
-      "ReceiptClosedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[7].payload",
-      "ReceivingPolicyDeclaredEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[11].payload",
-      "ReceivingAdviceIssuedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[9].payload",
-      "ReceivingAdviceOverdueEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[10].payload",
+      "ReceiptLineHeldEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[5].payload",
+      "ReceiptCartonReceivedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[6].payload",
+      "CartonDiscrepancyRaisedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[7].payload",
+      "ReceiptClosedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[8].payload",
+      "ReceivingPolicyDeclaredEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[12].payload",
+      "ReceivingAdviceIssuedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[10].payload",
+      "ReceivingAdviceOverdueEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[11].payload",
       "VisitCheckedInEvent": "$ref:$.channels.warehouse.yard-management.events.publish.message.payload",
       "ContainerStowedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.payload",
-      "ReceiptStowCompletedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[8].payload",
+      "ReceiptStowCompletedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.subscribe.message.oneOf[9].payload",
       "ProductRegisteredEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0].payload",
       "ProductPackLevelDeclaredEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[1].payload",
       "ProductPackLevelRetiredEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[2].payload",
