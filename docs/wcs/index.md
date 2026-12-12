@@ -116,6 +116,11 @@ flowchart TB
 - **MQTT stays inside the WCS.** Robots and the AS/RS emulator speak MQTT to
   their controllers. Everything that crosses to the WMS or the WES is a
   CloudEvents 1.0 event on Kafka with the `wes` segment.
+- **Its own domain, the `wes` segment.** The ecosystem catalog registers the
+  three contexts in a `wcs` domain of their own, a peer of `wms` and `wes`, so
+  IQVO Assets Control maps the WCS as a domain; on the wire they keep the `wes`
+  CloudEvents segment
+  ([seam decision 5](/wcs/seam-decisions#decision-5-the-cloudevents-segment-is-wes)).
 - **Generic, built to a standard.** The fleet's verdict that equipment control
   is Generic holds. The study project builds the Generic parts anyway, behind
   VDA 5050 and a subsystem-controller interface, so that a vendor product could
