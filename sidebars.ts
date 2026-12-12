@@ -179,7 +179,12 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Fleet operations",
-      items: ["fleet-operations/incident-runbook", "fleet-operations/ai-incident-runbook", "fleet-operations/slos", "fleet-operations/alert-catalogue"],
+      items: [
+        "fleet-operations/incident-runbook",
+        "fleet-operations/ai-incident-runbook",
+        "fleet-operations/slos",
+        "fleet-operations/alert-catalogue",
+      ],
     },
     "glossary",
   ],
