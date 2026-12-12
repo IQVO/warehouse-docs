@@ -2,7 +2,7 @@
 id: ai-incident-runbook
 title: "AI incident runbook: the model-backed paths"
 sidebar_label: Incident runbook (AI paths)
-description: What to do when the shopping assistant or the ops agent reasoner stops using the model, spends too much, or misbehaves: the alerts, the checks in order, the kill switches, key rotation and rollback.
+description: "What to do when the shopping assistant or the ops agent reasoner stops using the model, spends too much, or misbehaves: the alerts, the checks in order, the kill switches, key rotation and rollback."
 ---
 
 # AI incident runbook: the model-backed paths
