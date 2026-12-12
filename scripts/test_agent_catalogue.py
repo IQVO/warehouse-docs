@@ -2,6 +2,9 @@
 """Unit tests for agent-catalogue.py (stdlib unittest)."""
 import importlib.util
 import json
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -197,6 +200,98 @@ class Outputs(unittest.TestCase):
         finally:
             for p in (ac.REGISTRY, ac.PAGE, ac.GRAPH):
                 p.unlink(missing_ok=True)
+
+
+FIXTURES = Path(__file__).with_name("testdata") / "agent-catalogue"
+
+
+def fixture_repo(test: unittest.TestCase, files: dict[str, str]) -> Path:
+    """A throwaway git repo whose origin/develop holds `files` (repo path -> fixture name), as --refresh reads it."""
+    d = Path(tempfile.mkdtemp(prefix="ac-fixture-"))
+    test.addCleanup(shutil.rmtree, d, True)
+    run = lambda *a: subprocess.run(["git", "-C", str(d), *a], check=True, capture_output=True)
+    run("init", "-q")
+    for dest, src in files.items():
+        p = d / dest
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text((FIXTURES / src).read_text())
+    run("add", "-A")
+    run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fixture")
+    run("update-ref", "refs/remotes/origin/develop", "HEAD")
+    return d
+
+
+TESTDATA = f"{ac.MCP_DIR}/testdata"
+A2A_DIR = "internal/adapters/inbound/a2a"
+A2A_TESTDATA = f"{A2A_DIR}/testdata"
+
+
+class Goldens(unittest.TestCase):
+    """Every tool registry golden format in the fleet, read from origin/develop (JSON preferred, TSV fallback)."""
+
+    def names(self, entry):
+        return {t["name"]: t["authority"] for t in entry["tools"]}
+
+    def test_json_tools_list_dump(self):
+        repo = fixture_repo(self, {f"{TESTDATA}/tool_registry.golden.json": "tool_registry.golden.json"})
+        e = ac.mcp_entry(repo, "origin/develop")
+        self.assertEqual(self.names(e), {"apply_thing": "L3", "get_thing": "L1"})
+        self.assertFalse(next(t for t in e["tools"] if t["name"] == "apply_thing")["readOnly"])
+
+    def test_tsv_with_header_comment(self):
+        repo = fixture_repo(self, {f"{TESTDATA}/tool_registry.golden": "tool_registry.golden"})
+        e = ac.mcp_entry(repo, "origin/develop")
+        self.assertEqual(self.names(e), {"get_backlog_telemetry": "L3", "peek_backlog_telemetry": "L1",
+                                         "peek_rebalance_recommendation": "L2"})
+
+    def test_json_preferred_when_both_exist(self):
+        repo = fixture_repo(self, {f"{TESTDATA}/tool_registry.golden.json": "tool_registry.golden.json",
+                                   f"{TESTDATA}/tool_registry.golden": "tool_registry.golden"})
+        self.assertEqual(set(self.names(ac.mcp_entry(repo, "origin/develop"))), {"apply_thing", "get_thing"})
+
+    def test_json_rpc_response_dump(self):
+        repo = fixture_repo(self, {f"{TESTDATA}/tool_registry.golden.json": "tool_registry.rpc.golden.json"})
+        self.assertEqual(self.names(ac.mcp_entry(repo, "origin/develop")), {"peek_thing": "L2"})
+
+
+class A2ASource(unittest.TestCase):
+    """A2A skill authority (tag authority:L<n>) read from the context's develop card, overlaying the card index."""
+
+    def test_skills_from_card_golden(self):
+        tags = ac.skills_from_card((FIXTURES / "agent_card.golden.json").read_text())
+        self.assertEqual(tags["move_thing"], ["thing", "write", "authority:L3"])
+
+    def test_skills_from_go_source_resolves_constants(self):
+        tags = ac.skills_from_go((FIXTURES / "a2a_server.go.txt").read_text())
+        self.assertEqual(tags, {"flow_status": ["wes", "telemetry", "write", "authority:L3"],
+                                "release_next_work": ["wes", "release", "write", "authority:L3"],
+                                "peek_thing": ["wes", "read", "authority:L1"]})
+
+    def test_card_golden_preferred_over_go_source(self):
+        repo = fixture_repo(self, {f"{A2A_TESTDATA}/agent_card.golden.json": "agent_card.golden.json",
+                                   f"{A2A_DIR}/server.go": "a2a_server.go.txt"})
+        self.assertEqual(set(ac.repo_skill_tags(repo, "origin/develop")), {"thing_status", "move_thing"})
+
+    def test_go_source_when_no_card_golden(self):
+        repo = fixture_repo(self, {f"{A2A_DIR}/server.go": "a2a_server.go.txt"})
+        self.assertIn("flow_status", ac.repo_skill_tags(repo, "origin/develop"))
+
+    def test_no_a2a_adapter_yields_none(self):
+        repo = fixture_repo(self, {f"{TESTDATA}/tool_registry.golden": "tool_registry.golden"})
+        self.assertIsNone(ac.repo_skill_tags(repo, "origin/develop"))
+
+    def test_develop_tags_overlay_the_card_index(self):
+        indexed = {"skills": [{"id": "flow_status", "kind": "read", "tags": ["read"]},
+                              {"id": "gone_skill", "kind": "read", "tags": ["read", "authority:L1"]}]}
+        develop = ac.skills_from_go((FIXTURES / "a2a_server.go.txt").read_text())
+        e = ac.a2a_entry(indexed, develop)
+        self.assertEqual(e["skills"], [
+            {"id": "flow_status", "kind": "write", "authority": "L3"},     # develop wins: level and kind
+            {"id": "gone_skill", "kind": "read", "authority": "L1"},       # not on develop: the index keeps it
+            {"id": "peek_thing", "kind": "read", "authority": "L1"},       # only on develop: added, sorted
+            {"id": "release_next_work", "kind": "write", "authority": "L3"},
+        ])
+        self.assertEqual(ac.a2a_entry(indexed)["skills"][0], {"id": "flow_status", "kind": "read", "authority": None})
 
 
 if __name__ == "__main__":

@@ -4,6 +4,12 @@
       "mcp": {
         "tools": [
           {
+            "name": "get_area_closure",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
             "name": "get_fleet",
             "readOnly": true,
             "destructive": false,
@@ -17,6 +23,12 @@
           },
           {
             "name": "get_robot",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_area_closures",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -50,6 +62,16 @@
           },
           {
             "id": "get_robot",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "get_area_closure",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "list_area_closures",
             "kind": "read",
             "authority": "L1"
           }
@@ -110,7 +132,14 @@
     },
     "checkout": {
       "mcp": {
-        "tools": null,
+        "tools": [
+          {
+            "name": "get_checkout_session",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
         "resources": 0,
         "prompts": 0
       },
@@ -119,7 +148,7 @@
           {
             "id": "checkout_session_status",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -212,7 +241,20 @@
     },
     "customer-returns": {
       "mcp": {
-        "tools": null,
+        "tools": [
+          {
+            "name": "get_return_authorization",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_return_authorizations",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
         "resources": 1,
         "prompts": 1
       },
@@ -548,37 +590,37 @@
             "name": "estimate_travel_distance",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_site_layout",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_zone_grid",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_zone_travel_graph",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "list_functional_locations",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "list_sites",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 1,
@@ -589,12 +631,12 @@
           {
             "id": "site_layout",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "travel_distance",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -606,31 +648,31 @@
             "name": "complete_task",
             "readOnly": false,
             "destructive": true,
-            "authority": null
+            "authority": "L3"
           },
           {
             "name": "diagnose_stuck_tasks",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "find_claimable_work",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_queue_status",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_work_batch",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 1,
@@ -641,12 +683,12 @@
           {
             "id": "backlog_status",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "complete_task",
             "kind": "write",
-            "authority": null
+            "authority": "L3"
           }
         ]
       }
@@ -722,37 +764,37 @@
             "name": "check_availability",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_bin_occupancy",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_container",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_relocation",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "list_held_stock",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "revoke_reservation",
             "readOnly": false,
             "destructive": true,
-            "authority": null
+            "authority": "L3"
           }
         ],
         "resources": 1,
@@ -763,12 +805,12 @@
           {
             "id": "check_availability",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "revoke_reservation",
             "kind": "write",
-            "authority": null
+            "authority": "L3"
           }
         ]
       }
@@ -795,7 +837,19 @@
             "authority": "L1"
           },
           {
+            "name": "find_path",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
             "name": "find_producers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_briefing",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -826,6 +880,18 @@
           },
           {
             "name": "get_impact",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_integration_options",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_journey",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -897,6 +963,12 @@
             "authority": "L1"
           },
           {
+            "name": "list_journeys",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
             "name": "list_related",
             "readOnly": true,
             "destructive": false,
@@ -934,7 +1006,7 @@
           }
         ],
         "resources": 2,
-        "prompts": 1
+        "prompts": 2
       },
       "a2a": {
         "skills": [
@@ -945,6 +1017,26 @@
           },
           {
             "id": "assess_change_impact",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "explain_element",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "plan_integration",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "search_catalog",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "trace_connection",
             "kind": "read",
             "authority": "L1"
           }
@@ -958,25 +1050,25 @@
             "name": "get_associate_scorecard",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_labor_standard",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_task_type_performance",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_task_type_utilization",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 1,
@@ -987,12 +1079,12 @@
           {
             "id": "associate_scorecard",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "task_type_status",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -1004,19 +1096,19 @@
             "name": "get_route",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "get_wave_stops",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "list_waves",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 0,
@@ -1027,12 +1119,12 @@
           {
             "id": "list_waves",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "get_route",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -1044,13 +1136,13 @@
             "name": "get_departure",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "list_departures",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 0,
@@ -1061,12 +1153,12 @@
           {
             "id": "list_departures",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "get_departure",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -1093,6 +1185,12 @@
             "authority": "L1"
           },
           {
+            "name": "lift_area_restriction",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
+          },
+          {
             "name": "list_equipment_units",
             "readOnly": true,
             "destructive": false,
@@ -1103,6 +1201,12 @@
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
+          },
+          {
+            "name": "request_area_restriction",
+            "readOnly": false,
+            "destructive": false,
+            "authority": "L3"
           }
         ],
         "resources": 1,
@@ -1140,7 +1244,32 @@
     },
     "network-fulfillment": {
       "mcp": {
-        "tools": null,
+        "tools": [
+          {
+            "name": "get_acknowledgement_report",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_network_order",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_capability_offers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_network_orders",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
         "resources": 1,
         "prompts": 1
       },
@@ -1149,19 +1278,44 @@
           {
             "id": "network_demand_status",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "advertised_availability",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
     },
     "network-inventory-planning": {
       "mcp": {
-        "tools": null,
+        "tools": [
+          {
+            "name": "find_stuck_transfers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_transfer",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_transfers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "simulate_transfer_options",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
         "resources": 0,
         "prompts": 0
       },
@@ -1170,12 +1324,12 @@
           {
             "id": "transfer_status",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "find_stuck_transfers",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -1187,13 +1341,13 @@
             "name": "get_scorecard",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "list_scorecards_by_grade",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 0,
@@ -1204,12 +1358,12 @@
           {
             "id": "node_performance",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "nodes_by_grade",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -1359,13 +1513,13 @@
             "name": "get_assignment",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           },
           {
             "name": "list_assignments",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 0,
@@ -1376,19 +1530,62 @@
           {
             "id": "find_assignments",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "assignment_detail",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
     },
     "outbound-shipping": {
       "mcp": {
-        "tools": null,
+        "tools": [
+          {
+            "name": "audit_load",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "get_bill_of_lading",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_closure_checklist",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_load",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_loads",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "loads_at_risk",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "missed_loads",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
         "resources": 1,
         "prompts": 1
       },
@@ -1634,12 +1831,12 @@
           {
             "id": "search_products",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "get_product",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -1819,7 +2016,7 @@
             "name": "get_journey",
             "readOnly": true,
             "destructive": false,
-            "authority": null
+            "authority": "L1"
           }
         ],
         "resources": 0,
@@ -1830,7 +2027,7 @@
           {
             "id": "get_journey",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           }
         ]
       }
@@ -2115,7 +2312,98 @@
     },
     "warehouse-ops-agent": {
       "mcp": {
-        "tools": null,
+        "tools": [
+          {
+            "name": "detect_stranded_reservation",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "explain_network_imbalance",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "explain_travel_factor",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "find_master_data_gaps",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_daily_brief",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_flow_balance_exception",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_inbound_outlook",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_network_node_outlook",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_network_order_outlook",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_transfer_status",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_yard_dock_brief",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "labor_reallocation_outlook",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "list_open_exceptions",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "propose_reschedule_appointment",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
+          },
+          {
+            "name": "triage_stuck_transfers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          }
+        ],
         "resources": 0,
         "prompts": 0
       },
@@ -2123,7 +2411,86 @@
     },
     "warehouse-planning": {
       "mcp": {
-        "tools": null,
+        "tools": [
+          {
+            "name": "create_capacity_plan",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "declare_inbound_labour_standard",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "declare_station_standard",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "get_capacity_plan",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_capacity_plan_variance",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_effective_process_capacity",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_expected_demand",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_inbound_demand",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_process_path_capacity",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_storage_capacity",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_station_standards",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "publish_capacity_plan",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          },
+          {
+            "name": "register_process_capacity_constraint",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
+          }
+        ],
         "resources": 0,
         "prompts": 0
       },
@@ -2132,12 +2499,12 @@
           {
             "id": "path_capacity",
             "kind": "read",
-            "authority": null
+            "authority": "L1"
           },
           {
             "id": "evaluate_capacity_plan",
             "kind": "write",
-            "authority": null
+            "authority": "L3"
           }
         ]
       }
@@ -2149,19 +2516,31 @@
             "name": "get_backlog_telemetry",
             "readOnly": false,
             "destructive": true,
-            "authority": null
+            "authority": "L3"
           },
           {
             "name": "get_rebalance_recommendation",
             "readOnly": false,
             "destructive": true,
-            "authority": null
+            "authority": "L3"
+          },
+          {
+            "name": "peek_backlog_telemetry",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "peek_rebalance_recommendation",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L2"
           },
           {
             "name": "release_next_work",
             "readOnly": false,
             "destructive": true,
-            "authority": null
+            "authority": "L3"
           }
         ],
         "resources": 1,
@@ -2172,12 +2551,12 @@
           {
             "id": "flow_status",
             "kind": "read",
-            "authority": null
+            "authority": "L2"
           },
           {
             "id": "release_next_work",
             "kind": "write",
-            "authority": null
+            "authority": "L3"
           }
         ]
       }
