@@ -62,7 +62,7 @@ jobs:
             gh pr close "$n" --delete-branch --comment "main already carries every producer's current contract; nothing left to refresh."
           fi
           echo "spec copies equal every producer's develop"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.sync.outputs.drift == 'true'
         with:
           node-version: "20"
