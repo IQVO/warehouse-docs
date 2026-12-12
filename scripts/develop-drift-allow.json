@@ -18,6 +18,12 @@
   "reason": "Deliberate: names the retired paging parameters the service rejects with 400."
  },
  {
+  "file": "docs/fleet-operations/ai-incident-runbook.md",
+  "class": "route-missing",
+  "text": "GET /v1/models",
+  "reason": "External: an outbound probe of the Anthropic Messages API to test the provider key without spending tokens, not a route of this service."
+ },
+ {
   "file": "docs/contexts/warehouse-ops-agent/bounded-context-canvas.md",
   "class": "route-missing",
   "text": "GET /loki/api/v1/query_range",
