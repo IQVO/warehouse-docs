@@ -106,3 +106,10 @@ segment is a contract label, not an industry category. The WCS tier is shown as
 its own tier on the [WMS and WES](/wms-wes) pages instead. A visible `wcs`
 segment was considered and rejected: it would amend the fleet standard for a
 label the standard says carries no meaning.
+
+The segment is not the domain. The ecosystem EventCatalog registers the three
+contexts in a `wcs` domain of their own (`domains/wcs/`, a peer of `wms` and
+`wes`), so IQVO Assets Control maps the WCS as a domain instead of folding it
+into the WES; each context declares `ceSegment: 'wes'` there, which is how the
+domain and the wire label are allowed to differ. `equipment-emulator` is
+registered in the same domain as a test double, not as a bounded context.
