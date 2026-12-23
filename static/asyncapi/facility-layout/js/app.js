@@ -1701,6 +1701,200 @@
             },
             {
               "x-no-consumer-reason": "Published Language fact; consumed on demand",
+              "name": "AisleAccessProfileDeclared",
+              "contentType": "application/cloudevents+json",
+              "title": "Aisle access profile declared",
+              "tags": [
+                {
+                  "name": "aisle"
+                }
+              ],
+              "summary": "How the levels of an aisle are reached (a default class and a class per level) was declared, changed or cleared.",
+              "description": "Raised by `DeclareAisleAccessProfile` (ADR-0054), i.e. `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`, whenever the declared profile differs from the aisle's current one; declaring the current profile publishes nothing. The aisle is identified by `aisleId`, exactly as in `AisleRegistered`, which never carries the profile (an aisle is registered with no requirement and its profile is declared after). CloudEvents `subject` and Kafka key: `aisleId` (same partition as that aisle's `AisleRegistered`).\n\nThe event is a FULL-STATE REPLACEMENT: a consumer keeping a per-aisle copy replaces its row for `aisleId` with exactly what the event carries, and when neither `accessClass` nor `levelAccess` is present the profile was cleared and the row is deleted. Both fields are omitted when none, never `null`, never an empty object.\n\nResolution of one location (written once, applied by consumers): `levelAccess[<level segment of the location code>]`, else `accessClass`, else no requirement. `FLOOR` means everybody can reach it: a consumer derives no requirement from `FLOOR`. There is no class hierarchy. This is a structural fact about the building; nothing is enforced by this context.",
+              "examples": [
+                {
+                  "name": "aisleProfileDeclared",
+                  "summary": "A high-rack aisle: lift truck by default, floor at level 01, step at 02 and a high lift at 06",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+                    "source": "/warehouse/facility-layout",
+                    "type": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                    "subject": "WH1-STOR-AMB-A07",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1",
+                    "time": "2026-02-03T04:05:06Z",
+                    "data": {
+                      "eventName": "AisleAccessProfileDeclared",
+                      "eventType": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                      "occurredAt": "2026-02-03T04:05:06Z",
+                      "aisleId": "WH1-STOR-AMB-A07",
+                      "zoneId": "WH1-STOR-AMB",
+                      "siteCode": "WH1",
+                      "accessClass": "LIFT_LOW",
+                      "levelAccess": {
+                        "01": "FLOOR",
+                        "02": "STEP",
+                        "06": "LIFT_HIGH"
+                      },
+                      "declaredAt": "2026-02-03T04:05:06Z"
+                    }
+                  }
+                },
+                {
+                  "name": "aisleProfileLevelsOnly",
+                  "summary": "Only some levels carry a requirement; there is no aisle default",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+                    "source": "/warehouse/facility-layout",
+                    "type": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                    "subject": "WH1-STOR-AMB-A07",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1",
+                    "time": "2026-02-03T04:05:06Z",
+                    "data": {
+                      "eventName": "AisleAccessProfileDeclared",
+                      "eventType": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                      "occurredAt": "2026-02-03T04:05:06Z",
+                      "aisleId": "WH1-STOR-AMB-A07",
+                      "zoneId": "WH1-STOR-AMB",
+                      "siteCode": "WH1",
+                      "levelAccess": {
+                        "06": "LIFT_HIGH"
+                      },
+                      "declaredAt": "2026-02-03T04:05:06Z"
+                    }
+                  }
+                },
+                {
+                  "name": "aisleProfileCleared",
+                  "summary": "The profile was cleared: neither field is present and a consumer deletes its row",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+                    "source": "/warehouse/facility-layout",
+                    "type": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                    "subject": "WH1-STOR-AMB-A07",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1",
+                    "time": "2026-02-03T04:05:06Z",
+                    "data": {
+                      "eventName": "AisleAccessProfileDeclared",
+                      "eventType": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                      "occurredAt": "2026-02-03T04:05:06Z",
+                      "aisleId": "WH1-STOR-AMB-A07",
+                      "zoneId": "WH1-STOR-AMB",
+                      "siteCode": "WH1",
+                      "declaredAt": "2026-02-03T04:05:06Z"
+                    }
+                  }
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                        "x-parser-schema-id": "<anonymous-schema-186>"
+                      },
+                      "dataschema": {
+                        "const": "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1",
+                        "x-parser-schema-id": "<anonymous-schema-187>"
+                      },
+                      "data": {
+                        "allOf": [
+                          "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data.allOf[0]",
+                          {
+                            "type": "object",
+                            "required": [
+                              "aisleId",
+                              "zoneId",
+                              "siteCode",
+                              "declaredAt"
+                            ],
+                            "properties": {
+                              "aisleId": {
+                                "type": "string",
+                                "description": "The aisle the profile was declared on, the same `SITE-AREA-ZONE-AISLE` id as in `AisleRegistered`.",
+                                "example": "WH1-STOR-AMB-A07",
+                                "x-parser-schema-id": "<anonymous-schema-190>"
+                              },
+                              "zoneId": {
+                                "type": "string",
+                                "description": "The Zone the aisle is scoped to.",
+                                "example": "WH1-STOR-AMB",
+                                "x-parser-schema-id": "<anonymous-schema-191>"
+                              },
+                              "siteCode": {
+                                "type": "string",
+                                "description": "The Site the zone is scoped to.",
+                                "example": "WH1",
+                                "x-parser-schema-id": "<anonymous-schema-192>"
+                              },
+                              "accessClass": {
+                                "type": "string",
+                                "enum": [
+                                  "FLOOR",
+                                  "STEP",
+                                  "LIFT_LOW",
+                                  "LIFT_HIGH",
+                                  "VNA"
+                                ],
+                                "description": "OPTIONAL. The aisle's default class: what it takes to reach a level the map below does not name. Omitted when the aisle has no default. `FLOOR` means everybody can reach it.",
+                                "example": "LIFT_LOW",
+                                "x-parser-schema-id": "<anonymous-schema-193>"
+                              },
+                              "levelAccess": {
+                                "type": "object",
+                                "maxProperties": 64,
+                                "propertyNames": {
+                                  "pattern": "^[A-Z0-9]+$",
+                                  "x-parser-schema-id": "<anonymous-schema-196>"
+                                },
+                                "additionalProperties": {
+                                  "type": "string",
+                                  "enum": [
+                                    "FLOOR",
+                                    "STEP",
+                                    "LIFT_LOW",
+                                    "LIFT_HIGH",
+                                    "VNA"
+                                  ],
+                                  "x-parser-schema-id": "<anonymous-schema-195>"
+                                },
+                                "description": "OPTIONAL. The class of single levels, keyed by the EXACT text of the level segment of a location code (`\"06\"`, not `6`), at most 64 entries. Omitted when no level is named. A level it names wins over `accessClass`.",
+                                "example": {
+                                  "01": "FLOOR",
+                                  "06": "LIFT_HIGH"
+                                },
+                                "x-parser-schema-id": "<anonymous-schema-194>"
+                              },
+                              "declaredAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the profile was declared (equals `occurredAt`).",
+                                "example": "2026-02-03T04:05:06Z",
+                                "x-parser-schema-id": "<anonymous-schema-197>"
+                              }
+                            },
+                            "x-parser-schema-id": "<anonymous-schema-189>"
+                          }
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-188>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-185>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-184>"
+              }
+            },
+            {
+              "x-no-consumer-reason": "Published Language fact; consumed on demand",
               "name": "FixedStructureRegistered",
               "contentType": "application/cloudevents+json",
               "title": "Fixed structure registered",
@@ -1719,11 +1913,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.structure.FixedStructureRegistered",
-                        "x-parser-schema-id": "<anonymous-schema-186>"
+                        "x-parser-schema-id": "<anonymous-schema-200>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:FixedStructureRegistered:v1",
-                        "x-parser-schema-id": "<anonymous-schema-187>"
+                        "x-parser-schema-id": "<anonymous-schema-201>"
                       },
                       "data": {
                         "allOf": [
@@ -1746,59 +1940,59 @@
                               "structureId": {
                                 "type": "string",
                                 "example": "STR-1",
-                                "x-parser-schema-id": "<anonymous-schema-190>"
+                                "x-parser-schema-id": "<anonymous-schema-204>"
                               },
                               "siteCode": {
                                 "type": "string",
                                 "example": "WH1",
-                                "x-parser-schema-id": "<anonymous-schema-191>"
+                                "x-parser-schema-id": "<anonymous-schema-205>"
                               },
                               "kind": {
                                 "type": "string",
                                 "description": "Wall, Column, Office, Conveyor, or Other.",
-                                "x-parser-schema-id": "<anonymous-schema-192>"
+                                "x-parser-schema-id": "<anonymous-schema-206>"
                               },
                               "xM": {
                                 "type": "number",
                                 "description": "Footprint origin, in the site's local coordinate frame, in metres.",
-                                "x-parser-schema-id": "<anonymous-schema-193>"
+                                "x-parser-schema-id": "<anonymous-schema-207>"
                               },
                               "yM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-194>"
+                                "x-parser-schema-id": "<anonymous-schema-208>"
                               },
                               "zM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-195>"
+                                "x-parser-schema-id": "<anonymous-schema-209>"
                               },
                               "widthM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-196>"
+                                "x-parser-schema-id": "<anonymous-schema-210>"
                               },
                               "depthM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-197>"
+                                "x-parser-schema-id": "<anonymous-schema-211>"
                               },
                               "heightM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-198>"
+                                "x-parser-schema-id": "<anonymous-schema-212>"
                               },
                               "label": {
                                 "type": "string",
                                 "example": "North wall",
-                                "x-parser-schema-id": "<anonymous-schema-199>"
+                                "x-parser-schema-id": "<anonymous-schema-213>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-189>"
+                            "x-parser-schema-id": "<anonymous-schema-203>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-188>"
+                        "x-parser-schema-id": "<anonymous-schema-202>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-185>"
+                    "x-parser-schema-id": "<anonymous-schema-199>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-184>"
+                "x-parser-schema-id": "<anonymous-schema-198>"
               }
             },
             {
@@ -1821,11 +2015,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.crossaisle.CrossAisleRegistered",
-                        "x-parser-schema-id": "<anonymous-schema-202>"
+                        "x-parser-schema-id": "<anonymous-schema-216>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:CrossAisleRegistered:v1",
-                        "x-parser-schema-id": "<anonymous-schema-203>"
+                        "x-parser-schema-id": "<anonymous-schema-217>"
                       },
                       "data": {
                         "allOf": [
@@ -1842,34 +2036,34 @@
                               "zoneId": {
                                 "type": "string",
                                 "example": "WH1-STOR-AMB",
-                                "x-parser-schema-id": "<anonymous-schema-206>"
+                                "x-parser-schema-id": "<anonymous-schema-220>"
                               },
                               "fromAisle": {
                                 "type": "string",
                                 "example": "A07",
-                                "x-parser-schema-id": "<anonymous-schema-207>"
+                                "x-parser-schema-id": "<anonymous-schema-221>"
                               },
                               "toAisle": {
                                 "type": "string",
                                 "example": "A08",
-                                "x-parser-schema-id": "<anonymous-schema-208>"
+                                "x-parser-schema-id": "<anonymous-schema-222>"
                               },
                               "atBay": {
                                 "type": "string",
                                 "example": "02",
-                                "x-parser-schema-id": "<anonymous-schema-209>"
+                                "x-parser-schema-id": "<anonymous-schema-223>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-205>"
+                            "x-parser-schema-id": "<anonymous-schema-219>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-204>"
+                        "x-parser-schema-id": "<anonymous-schema-218>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-201>"
+                    "x-parser-schema-id": "<anonymous-schema-215>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-200>"
+                "x-parser-schema-id": "<anonymous-schema-214>"
               }
             }
           ]
@@ -1901,7 +2095,8 @@
             "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[14]",
             "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[15]",
             "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[16]",
-            "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[17]"
+            "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[17]",
+            "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[18]"
           ]
         }
       }
@@ -1932,8 +2127,9 @@
       "facilityLayoutImported": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[12]",
       "locationGeometryUpdated": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[14]",
       "aisleGeometryUpdated": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[15]",
-      "fixedStructureRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[16]",
-      "crossAisleRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[17]"
+      "aisleAccessProfileDeclared": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[16]",
+      "fixedStructureRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[17]",
+      "crossAisleRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[18]"
     }
   },
   "x-parser-spec-parsed": true,
