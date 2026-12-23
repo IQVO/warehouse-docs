@@ -322,6 +322,118 @@
               ]
             },
             {
+              "x-no-consumer-reason": "No integration consumer by design: the ADR 0005 type catalogue lists this type as analytics only; the service's own projector folds it from the analytics stream.",
+              "name": "LoadDoorUnassigned",
+              "title": "Load door unassigned",
+              "summary": "A PLANNED load lost the door its appointment gave it (ADR 0016).",
+              "description": "`type` =\n`com.warehouse.wms.outbound-shipping.outboundload.LoadDoorUnassigned`;\nsubject and key = the load id. Raised only for a PLANNED load whose\nappointment was cancelled (`reason` APPOINTMENT_CANCELLED) or\nrescheduled to a window outside the load's run (APPOINTMENT_RESCHEDULED).\nThe load waits for another appointment; a load past PLANNED keeps\nits door. Additive: a new type, nothing existing changes.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "outboundload"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.outbound-shipping.outboundload.LoadDoorUnassigned",
+                        "x-parser-schema-id": "<anonymous-schema-30>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:outbound-shipping:events:LoadDoorUnassigned:v1",
+                        "x-parser-schema-id": "<anonymous-schema-31>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "load_id",
+                          "site_id",
+                          "cpt_id",
+                          "previous_door_code",
+                          "appointment_id",
+                          "reason",
+                          "unassigned_at",
+                          "version"
+                        ],
+                        "properties": {
+                          "load_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-33>"
+                          },
+                          "site_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-34>"
+                          },
+                          "cpt_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-35>"
+                          },
+                          "previous_door_code": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-36>"
+                          },
+                          "appointment_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-37>"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "APPOINTMENT_CANCELLED or APPOINTMENT_RESCHEDULED; read as free text.",
+                            "x-parser-schema-id": "<anonymous-schema-38>"
+                          },
+                          "unassigned_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-39>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-40>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-32>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-29>"
+                  }
+                ],
+                "x-parser-schema-id": "LoadDoorUnassignedEvent"
+              },
+              "examples": [
+                {
+                  "name": "unassigned",
+                  "summary": "Appointment appt-2211 was cancelled; load-7f3a loses door D04.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f1d2c3b-4a5e-4b7c-8d9e-0a1b2c3d4e0b",
+                    "source": "/warehouse/outbound-shipping",
+                    "type": "com.warehouse.wms.outbound-shipping.outboundload.LoadDoorUnassigned",
+                    "subject": "load-7f3a",
+                    "time": "2026-11-06T13:40:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:outbound-shipping:events:LoadDoorUnassigned:v1",
+                    "data": {
+                      "load_id": "load-7f3a",
+                      "site_id": "SITE-1",
+                      "cpt_id": "cpt-1600",
+                      "previous_door_code": "D04",
+                      "appointment_id": "appt-2211",
+                      "reason": "APPOINTMENT_CANCELLED",
+                      "unassigned_at": "2026-11-06T13:40:00Z",
+                      "version": 3
+                    }
+                  }
+                }
+              ]
+            },
+            {
               "x-no-consumer-reason": "pending: ADR 0005 names yard-management as the integration consumer, but yard-management declares no such consumer and has no handler for it on develop.",
               "name": "LoadingStarted",
               "title": "Loading started",
@@ -342,12 +454,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.outboundload.LoadingStarted",
-                        "x-parser-schema-id": "<anonymous-schema-30>"
+                        "x-parser-schema-id": "<anonymous-schema-42>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:LoadingStarted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-31>"
+                        "x-parser-schema-id": "<anonymous-schema-43>"
                       },
                       "data": {
                         "type": "object",
@@ -362,35 +474,35 @@
                         "properties": {
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-33>"
+                            "x-parser-schema-id": "<anonymous-schema-45>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-34>"
+                            "x-parser-schema-id": "<anonymous-schema-46>"
                           },
                           "door_code": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-35>"
+                            "x-parser-schema-id": "<anonymous-schema-47>"
                           },
                           "trailer_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-36>"
+                            "x-parser-schema-id": "<anonymous-schema-48>"
                           },
                           "started_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-37>"
+                            "x-parser-schema-id": "<anonymous-schema-49>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-38>"
+                            "x-parser-schema-id": "<anonymous-schema-50>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-32>"
+                        "x-parser-schema-id": "<anonymous-schema-44>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-29>"
+                    "x-parser-schema-id": "<anonymous-schema-41>"
                   }
                 ],
                 "x-parser-schema-id": "LoadingStartedEvent"
@@ -441,12 +553,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.outboundload.LoadClosed",
-                        "x-parser-schema-id": "<anonymous-schema-40>"
+                        "x-parser-schema-id": "<anonymous-schema-52>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:LoadClosed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-41>"
+                        "x-parser-schema-id": "<anonymous-schema-53>"
                       },
                       "data": {
                         "type": "object",
@@ -463,45 +575,45 @@
                         "properties": {
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-43>"
+                            "x-parser-schema-id": "<anonymous-schema-55>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-44>"
+                            "x-parser-schema-id": "<anonymous-schema-56>"
                           },
                           "door_code": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-45>"
+                            "x-parser-schema-id": "<anonymous-schema-57>"
                           },
                           "trailer_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-46>"
+                            "x-parser-schema-id": "<anonymous-schema-58>"
                           },
                           "package_count": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-47>"
+                            "x-parser-schema-id": "<anonymous-schema-59>"
                           },
                           "short_shipped_count": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-48>"
+                            "x-parser-schema-id": "<anonymous-schema-60>"
                           },
                           "closed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-49>"
+                            "x-parser-schema-id": "<anonymous-schema-61>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-50>"
+                            "x-parser-schema-id": "<anonymous-schema-62>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-42>"
+                        "x-parser-schema-id": "<anonymous-schema-54>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-39>"
+                    "x-parser-schema-id": "<anonymous-schema-51>"
                   }
                 ],
                 "x-parser-schema-id": "LoadClosedEvent"
@@ -554,12 +666,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.outboundload.LoadReopened",
-                        "x-parser-schema-id": "<anonymous-schema-52>"
+                        "x-parser-schema-id": "<anonymous-schema-64>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:LoadReopened:v1",
-                        "x-parser-schema-id": "<anonymous-schema-53>"
+                        "x-parser-schema-id": "<anonymous-schema-65>"
                       },
                       "data": {
                         "type": "object",
@@ -572,27 +684,27 @@
                         "properties": {
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-55>"
+                            "x-parser-schema-id": "<anonymous-schema-67>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-56>"
+                            "x-parser-schema-id": "<anonymous-schema-68>"
                           },
                           "reopened_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-57>"
+                            "x-parser-schema-id": "<anonymous-schema-69>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-58>"
+                            "x-parser-schema-id": "<anonymous-schema-70>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-54>"
+                        "x-parser-schema-id": "<anonymous-schema-66>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-51>"
+                    "x-parser-schema-id": "<anonymous-schema-63>"
                   }
                 ],
                 "x-parser-schema-id": "LoadReopenedEvent"
@@ -641,12 +753,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.outboundload.LoadCancelled",
-                        "x-parser-schema-id": "<anonymous-schema-60>"
+                        "x-parser-schema-id": "<anonymous-schema-72>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:LoadCancelled:v1",
-                        "x-parser-schema-id": "<anonymous-schema-61>"
+                        "x-parser-schema-id": "<anonymous-schema-73>"
                       },
                       "data": {
                         "type": "object",
@@ -659,27 +771,27 @@
                         "properties": {
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-63>"
+                            "x-parser-schema-id": "<anonymous-schema-75>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-64>"
+                            "x-parser-schema-id": "<anonymous-schema-76>"
                           },
                           "cancelled_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-65>"
+                            "x-parser-schema-id": "<anonymous-schema-77>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-66>"
+                            "x-parser-schema-id": "<anonymous-schema-78>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-62>"
+                        "x-parser-schema-id": "<anonymous-schema-74>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-59>"
+                    "x-parser-schema-id": "<anonymous-schema-71>"
                   }
                 ],
                 "x-parser-schema-id": "LoadCancelledEvent"
@@ -727,12 +839,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.outboundload.ShipmentConfirmed",
-                        "x-parser-schema-id": "<anonymous-schema-68>"
+                        "x-parser-schema-id": "<anonymous-schema-80>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:ShipmentConfirmed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-69>"
+                        "x-parser-schema-id": "<anonymous-schema-81>"
                       },
                       "data": {
                         "type": "object",
@@ -750,32 +862,32 @@
                         "properties": {
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-71>"
+                            "x-parser-schema-id": "<anonymous-schema-83>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-72>"
+                            "x-parser-schema-id": "<anonymous-schema-84>"
                           },
                           "cpt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-73>"
+                            "x-parser-schema-id": "<anonymous-schema-85>"
                           },
                           "carrier": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-74>"
+                            "x-parser-schema-id": "<anonymous-schema-86>"
                           },
                           "trailer_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-75>"
+                            "x-parser-schema-id": "<anonymous-schema-87>"
                           },
                           "seal_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-76>"
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           },
                           "departed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-77>"
+                            "x-parser-schema-id": "<anonymous-schema-89>"
                           },
                           "orders": {
                             "type": "array",
@@ -788,23 +900,23 @@
                               "properties": {
                                 "order_id": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-80>"
+                                  "x-parser-schema-id": "<anonymous-schema-92>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-79>"
+                              "x-parser-schema-id": "<anonymous-schema-91>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-78>"
+                            "x-parser-schema-id": "<anonymous-schema-90>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-81>"
+                            "x-parser-schema-id": "<anonymous-schema-93>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-70>"
+                        "x-parser-schema-id": "<anonymous-schema-82>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-67>"
+                    "x-parser-schema-id": "<anonymous-schema-79>"
                   }
                 ],
                 "x-parser-schema-id": "ShipmentConfirmedEvent"
@@ -865,12 +977,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.shippingpackage.PackageStaged",
-                        "x-parser-schema-id": "<anonymous-schema-83>"
+                        "x-parser-schema-id": "<anonymous-schema-95>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:PackageStaged:v1",
-                        "x-parser-schema-id": "<anonymous-schema-84>"
+                        "x-parser-schema-id": "<anonymous-schema-96>"
                       },
                       "data": {
                         "type": "object",
@@ -885,35 +997,35 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-86>"
+                            "x-parser-schema-id": "<anonymous-schema-98>"
                           },
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-87>"
+                            "x-parser-schema-id": "<anonymous-schema-99>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-88>"
+                            "x-parser-schema-id": "<anonymous-schema-100>"
                           },
                           "staging_location": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-89>"
+                            "x-parser-schema-id": "<anonymous-schema-101>"
                           },
                           "staged_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-90>"
+                            "x-parser-schema-id": "<anonymous-schema-102>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-91>"
+                            "x-parser-schema-id": "<anonymous-schema-103>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-85>"
+                        "x-parser-schema-id": "<anonymous-schema-97>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-82>"
+                    "x-parser-schema-id": "<anonymous-schema-94>"
                   }
                 ],
                 "x-parser-schema-id": "PackageStagedEvent"
@@ -964,12 +1076,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.shippingpackage.PackageLoaded",
-                        "x-parser-schema-id": "<anonymous-schema-93>"
+                        "x-parser-schema-id": "<anonymous-schema-105>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:PackageLoaded:v1",
-                        "x-parser-schema-id": "<anonymous-schema-94>"
+                        "x-parser-schema-id": "<anonymous-schema-106>"
                       },
                       "data": {
                         "type": "object",
@@ -983,31 +1095,31 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-96>"
+                            "x-parser-schema-id": "<anonymous-schema-108>"
                           },
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-97>"
+                            "x-parser-schema-id": "<anonymous-schema-109>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-98>"
+                            "x-parser-schema-id": "<anonymous-schema-110>"
                           },
                           "loaded_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-99>"
+                            "x-parser-schema-id": "<anonymous-schema-111>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-100>"
+                            "x-parser-schema-id": "<anonymous-schema-112>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-95>"
+                        "x-parser-schema-id": "<anonymous-schema-107>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-92>"
+                    "x-parser-schema-id": "<anonymous-schema-104>"
                   }
                 ],
                 "x-parser-schema-id": "PackageLoadedEvent"
@@ -1057,12 +1169,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.shippingpackage.PackageUnloaded",
-                        "x-parser-schema-id": "<anonymous-schema-102>"
+                        "x-parser-schema-id": "<anonymous-schema-114>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:PackageUnloaded:v1",
-                        "x-parser-schema-id": "<anonymous-schema-103>"
+                        "x-parser-schema-id": "<anonymous-schema-115>"
                       },
                       "data": {
                         "type": "object",
@@ -1076,36 +1188,36 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-105>"
+                            "x-parser-schema-id": "<anonymous-schema-117>"
                           },
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-106>"
+                            "x-parser-schema-id": "<anonymous-schema-118>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-107>"
+                            "x-parser-schema-id": "<anonymous-schema-119>"
                           },
                           "unloaded_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-108>"
+                            "x-parser-schema-id": "<anonymous-schema-120>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Operator's reason, omitted when none was given.",
-                            "x-parser-schema-id": "<anonymous-schema-109>"
+                            "x-parser-schema-id": "<anonymous-schema-121>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-110>"
+                            "x-parser-schema-id": "<anonymous-schema-122>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-104>"
+                        "x-parser-schema-id": "<anonymous-schema-116>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-101>"
+                    "x-parser-schema-id": "<anonymous-schema-113>"
                   }
                 ],
                 "x-parser-schema-id": "PackageUnloadedEvent"
@@ -1155,12 +1267,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.shippingpackage.PackageMissedLoad",
-                        "x-parser-schema-id": "<anonymous-schema-112>"
+                        "x-parser-schema-id": "<anonymous-schema-124>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:PackageMissedLoad:v1",
-                        "x-parser-schema-id": "<anonymous-schema-113>"
+                        "x-parser-schema-id": "<anonymous-schema-125>"
                       },
                       "data": {
                         "type": "object",
@@ -1175,41 +1287,41 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-115>"
+                            "x-parser-schema-id": "<anonymous-schema-127>"
                           },
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-116>"
+                            "x-parser-schema-id": "<anonymous-schema-128>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-117>"
+                            "x-parser-schema-id": "<anonymous-schema-129>"
                           },
                           "source_order_id": {
                             "type": "string",
                             "description": "Omitted when the manifest carried none (ADR 0003).",
-                            "x-parser-schema-id": "<anonymous-schema-118>"
+                            "x-parser-schema-id": "<anonymous-schema-130>"
                           },
                           "cutoff": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-119>"
+                            "x-parser-schema-id": "<anonymous-schema-131>"
                           },
                           "detected_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-120>"
+                            "x-parser-schema-id": "<anonymous-schema-132>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-121>"
+                            "x-parser-schema-id": "<anonymous-schema-133>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-114>"
+                        "x-parser-schema-id": "<anonymous-schema-126>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-111>"
+                    "x-parser-schema-id": "<anonymous-schema-123>"
                   }
                 ],
                 "x-parser-schema-id": "PackageMissedLoadEvent"
@@ -1261,12 +1373,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.billoflading.BillOfLadingIssued",
-                        "x-parser-schema-id": "<anonymous-schema-123>"
+                        "x-parser-schema-id": "<anonymous-schema-135>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:BillOfLadingIssued:v1",
-                        "x-parser-schema-id": "<anonymous-schema-124>"
+                        "x-parser-schema-id": "<anonymous-schema-136>"
                       },
                       "data": {
                         "type": "object",
@@ -1285,54 +1397,54 @@
                         "properties": {
                           "bol_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-126>"
+                            "x-parser-schema-id": "<anonymous-schema-138>"
                           },
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-127>"
+                            "x-parser-schema-id": "<anonymous-schema-139>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-128>"
+                            "x-parser-schema-id": "<anonymous-schema-140>"
                           },
                           "carrier": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-129>"
+                            "x-parser-schema-id": "<anonymous-schema-141>"
                           },
                           "trailer_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-130>"
+                            "x-parser-schema-id": "<anonymous-schema-142>"
                           },
                           "seal_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-131>"
+                            "x-parser-schema-id": "<anonymous-schema-143>"
                           },
                           "package_count": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-132>"
+                            "x-parser-schema-id": "<anonymous-schema-144>"
                           },
                           "total_weight_g": {
                             "type": "number",
                             "minimum": 0,
                             "description": "Sum of the shipped packages' weight_g; 0 when none carried one.",
-                            "x-parser-schema-id": "<anonymous-schema-133>"
+                            "x-parser-schema-id": "<anonymous-schema-145>"
                           },
                           "issued_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-134>"
+                            "x-parser-schema-id": "<anonymous-schema-146>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-135>"
+                            "x-parser-schema-id": "<anonymous-schema-147>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-125>"
+                        "x-parser-schema-id": "<anonymous-schema-137>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-122>"
+                    "x-parser-schema-id": "<anonymous-schema-134>"
                   }
                 ],
                 "x-parser-schema-id": "BillOfLadingIssuedEvent"
@@ -1387,12 +1499,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.outbound-shipping.billoflading.BillOfLadingVoided",
-                        "x-parser-schema-id": "<anonymous-schema-137>"
+                        "x-parser-schema-id": "<anonymous-schema-149>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:outbound-shipping:events:BillOfLadingVoided:v1",
-                        "x-parser-schema-id": "<anonymous-schema-138>"
+                        "x-parser-schema-id": "<anonymous-schema-150>"
                       },
                       "data": {
                         "type": "object",
@@ -1407,35 +1519,35 @@
                         "properties": {
                           "bol_number": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-140>"
+                            "x-parser-schema-id": "<anonymous-schema-152>"
                           },
                           "load_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-141>"
+                            "x-parser-schema-id": "<anonymous-schema-153>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-142>"
+                            "x-parser-schema-id": "<anonymous-schema-154>"
                           },
                           "reason": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-143>"
+                            "x-parser-schema-id": "<anonymous-schema-155>"
                           },
                           "voided_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-144>"
+                            "x-parser-schema-id": "<anonymous-schema-156>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-145>"
+                            "x-parser-schema-id": "<anonymous-schema-157>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-139>"
+                        "x-parser-schema-id": "<anonymous-schema-151>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-136>"
+                    "x-parser-schema-id": "<anonymous-schema-148>"
                   }
                 ],
                 "x-parser-schema-id": "BillOfLadingVoidedEvent"
@@ -1494,7 +1606,8 @@
             "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[9]",
             "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[10]",
             "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[11]",
-            "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[12]"
+            "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[12]",
+            "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[13]"
           ]
         }
       }
@@ -1537,38 +1650,38 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-146>"
+                    "x-parser-schema-id": "<anonymous-schema-158>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-147>"
+                    "x-parser-schema-id": "<anonymous-schema-159>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/fulfillment-execution",
-                    "x-parser-schema-id": "<anonymous-schema-148>"
+                    "x-parser-schema-id": "<anonymous-schema-160>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.fulfillment-execution.package.PackageManifested",
-                    "x-parser-schema-id": "<anonymous-schema-149>"
+                    "x-parser-schema-id": "<anonymous-schema-161>"
                   },
                   "subject": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-150>"
+                    "x-parser-schema-id": "<anonymous-schema-162>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-151>"
+                    "x-parser-schema-id": "<anonymous-schema-163>"
                   },
                   "datacontenttype": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-152>"
+                    "x-parser-schema-id": "<anonymous-schema-164>"
                   },
                   "dataschema": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-153>"
+                    "x-parser-schema-id": "<anonymous-schema-165>"
                   },
                   "data": {
                     "type": "object",
@@ -1579,35 +1692,35 @@
                     "properties": {
                       "package_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-155>"
+                        "x-parser-schema-id": "<anonymous-schema-167>"
                       },
                       "order_ref": {
                         "type": "string",
                         "description": "Stored verbatim, never parsed (ADR 0003).",
-                        "x-parser-schema-id": "<anonymous-schema-156>"
+                        "x-parser-schema-id": "<anonymous-schema-168>"
                       },
                       "site_id": {
                         "type": "string",
                         "description": "Additive (ADR 0003); omitted today — no source in the chain yet.",
-                        "x-parser-schema-id": "<anonymous-schema-157>"
+                        "x-parser-schema-id": "<anonymous-schema-169>"
                       },
                       "source_order_id": {
                         "type": "string",
                         "description": "Additive (ADR 0003); the order-management OrderId.",
-                        "x-parser-schema-id": "<anonymous-schema-158>"
+                        "x-parser-schema-id": "<anonymous-schema-170>"
                       },
                       "cpt": {
                         "type": "string",
                         "description": "Additive (ADR 0003); RFC 3339 instant of the owning cutoff.",
-                        "x-parser-schema-id": "<anonymous-schema-159>"
+                        "x-parser-schema-id": "<anonymous-schema-171>"
                       },
                       "weight_g": {
                         "type": "number",
                         "description": "Additive (ADR 0003); actual SLAM weight in grams.",
-                        "x-parser-schema-id": "<anonymous-schema-160>"
+                        "x-parser-schema-id": "<anonymous-schema-172>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-154>"
+                    "x-parser-schema-id": "<anonymous-schema-166>"
                   }
                 },
                 "x-parser-schema-id": "PackageManifestedEvent"
@@ -1661,38 +1774,38 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-161>"
+                    "x-parser-schema-id": "<anonymous-schema-173>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-162>"
+                    "x-parser-schema-id": "<anonymous-schema-174>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/fulfillment-execution",
-                    "x-parser-schema-id": "<anonymous-schema-163>"
+                    "x-parser-schema-id": "<anonymous-schema-175>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.fulfillment-execution.package.PackageDiverted",
-                    "x-parser-schema-id": "<anonymous-schema-164>"
+                    "x-parser-schema-id": "<anonymous-schema-176>"
                   },
                   "subject": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-165>"
+                    "x-parser-schema-id": "<anonymous-schema-177>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-166>"
+                    "x-parser-schema-id": "<anonymous-schema-178>"
                   },
                   "datacontenttype": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-167>"
+                    "x-parser-schema-id": "<anonymous-schema-179>"
                   },
                   "dataschema": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-168>"
+                    "x-parser-schema-id": "<anonymous-schema-180>"
                   },
                   "data": {
                     "type": "object",
@@ -1702,10 +1815,10 @@
                     "properties": {
                       "package_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-170>"
+                        "x-parser-schema-id": "<anonymous-schema-182>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-169>"
+                    "x-parser-schema-id": "<anonymous-schema-181>"
                   }
                 },
                 "x-parser-schema-id": "PackageDivertedEvent"
@@ -1770,38 +1883,38 @@
               "specversion": {
                 "type": "string",
                 "const": "1.0",
-                "x-parser-schema-id": "<anonymous-schema-171>"
+                "x-parser-schema-id": "<anonymous-schema-183>"
               },
               "id": {
                 "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-172>"
+                "x-parser-schema-id": "<anonymous-schema-184>"
               },
               "source": {
                 "type": "string",
                 "const": "/warehouse/process-path-management",
-                "x-parser-schema-id": "<anonymous-schema-173>"
+                "x-parser-schema-id": "<anonymous-schema-185>"
               },
               "type": {
                 "type": "string",
                 "const": "com.warehouse.wes.process-path-management.cptschedule.CPTScheduleChanged",
-                "x-parser-schema-id": "<anonymous-schema-174>"
+                "x-parser-schema-id": "<anonymous-schema-186>"
               },
               "subject": {
                 "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-175>"
+                "x-parser-schema-id": "<anonymous-schema-187>"
               },
               "time": {
                 "type": "string",
                 "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-176>"
+                "x-parser-schema-id": "<anonymous-schema-188>"
               },
               "datacontenttype": {
                 "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-177>"
+                "x-parser-schema-id": "<anonymous-schema-189>"
               },
               "dataschema": {
                 "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-178>"
+                "x-parser-schema-id": "<anonymous-schema-190>"
               },
               "data": {
                 "type": "object",
@@ -1813,11 +1926,11 @@
                 "properties": {
                   "site_id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-180>"
+                    "x-parser-schema-id": "<anonymous-schema-192>"
                   },
                   "timezone": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-181>"
+                    "x-parser-schema-id": "<anonymous-schema-193>"
                   },
                   "cutoffs": {
                     "type": "array",
@@ -1832,39 +1945,39 @@
                       "properties": {
                         "cpt_id": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-184>"
+                          "x-parser-schema-id": "<anonymous-schema-196>"
                         },
                         "local_time": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-185>"
+                          "x-parser-schema-id": "<anonymous-schema-197>"
                         },
                         "days_of_week": {
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-187>"
+                            "x-parser-schema-id": "<anonymous-schema-199>"
                           },
-                          "x-parser-schema-id": "<anonymous-schema-186>"
+                          "x-parser-schema-id": "<anonymous-schema-198>"
                         },
                         "ship_method": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-188>"
+                          "x-parser-schema-id": "<anonymous-schema-200>"
                         },
                         "eligible_path_ids": {
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-190>"
+                            "x-parser-schema-id": "<anonymous-schema-202>"
                           },
-                          "x-parser-schema-id": "<anonymous-schema-189>"
+                          "x-parser-schema-id": "<anonymous-schema-201>"
                         }
                       },
-                      "x-parser-schema-id": "<anonymous-schema-183>"
+                      "x-parser-schema-id": "<anonymous-schema-195>"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-182>"
+                    "x-parser-schema-id": "<anonymous-schema-194>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-179>"
+                "x-parser-schema-id": "<anonymous-schema-191>"
               }
             },
             "x-parser-schema-id": "CPTScheduleChangedEvent"
@@ -1948,38 +2061,38 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-191>"
+                    "x-parser-schema-id": "<anonymous-schema-203>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-192>"
+                    "x-parser-schema-id": "<anonymous-schema-204>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/facility-layout",
-                    "x-parser-schema-id": "<anonymous-schema-193>"
+                    "x-parser-schema-id": "<anonymous-schema-205>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.facility-layout.zone.ZoneRegistered",
-                    "x-parser-schema-id": "<anonymous-schema-194>"
+                    "x-parser-schema-id": "<anonymous-schema-206>"
                   },
                   "subject": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-195>"
+                    "x-parser-schema-id": "<anonymous-schema-207>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-196>"
+                    "x-parser-schema-id": "<anonymous-schema-208>"
                   },
                   "datacontenttype": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-197>"
+                    "x-parser-schema-id": "<anonymous-schema-209>"
                   },
                   "dataschema": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-198>"
+                    "x-parser-schema-id": "<anonymous-schema-210>"
                   },
                   "data": {
                     "type": "object",
@@ -1991,30 +2104,30 @@
                     "properties": {
                       "zoneId": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-200>"
+                        "x-parser-schema-id": "<anonymous-schema-212>"
                       },
                       "siteCode": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-201>"
+                        "x-parser-schema-id": "<anonymous-schema-213>"
                       },
                       "areaCode": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-202>"
+                        "x-parser-schema-id": "<anonymous-schema-214>"
                       },
                       "zoneCode": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-203>"
+                        "x-parser-schema-id": "<anonymous-schema-215>"
                       },
                       "temperatureClass": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-204>"
+                        "x-parser-schema-id": "<anonymous-schema-216>"
                       },
                       "hazmat": {
                         "type": "boolean",
-                        "x-parser-schema-id": "<anonymous-schema-205>"
+                        "x-parser-schema-id": "<anonymous-schema-217>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-199>"
+                    "x-parser-schema-id": "<anonymous-schema-211>"
                   }
                 },
                 "x-parser-schema-id": "ZoneRegisteredEvent"
@@ -2069,38 +2182,38 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-206>"
+                    "x-parser-schema-id": "<anonymous-schema-218>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-207>"
+                    "x-parser-schema-id": "<anonymous-schema-219>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/facility-layout",
-                    "x-parser-schema-id": "<anonymous-schema-208>"
+                    "x-parser-schema-id": "<anonymous-schema-220>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered",
-                    "x-parser-schema-id": "<anonymous-schema-209>"
+                    "x-parser-schema-id": "<anonymous-schema-221>"
                   },
                   "subject": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-210>"
+                    "x-parser-schema-id": "<anonymous-schema-222>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-211>"
+                    "x-parser-schema-id": "<anonymous-schema-223>"
                   },
                   "datacontenttype": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-212>"
+                    "x-parser-schema-id": "<anonymous-schema-224>"
                   },
                   "dataschema": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-213>"
+                    "x-parser-schema-id": "<anonymous-schema-225>"
                   },
                   "data": {
                     "type": "object",
@@ -2113,31 +2226,31 @@
                     "properties": {
                       "locationCode": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-215>"
+                        "x-parser-schema-id": "<anonymous-schema-227>"
                       },
                       "aisleId": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-216>"
+                        "x-parser-schema-id": "<anonymous-schema-228>"
                       },
                       "zoneId": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-217>"
+                        "x-parser-schema-id": "<anonymous-schema-229>"
                       },
                       "locationType": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-218>"
+                        "x-parser-schema-id": "<anonymous-schema-230>"
                       },
                       "role": {
                         "type": "string",
                         "description": "LocationRole (ADR-0016 of the producer); absent on pre-role events, treated as Storage.",
-                        "x-parser-schema-id": "<anonymous-schema-219>"
+                        "x-parser-schema-id": "<anonymous-schema-231>"
                       },
                       "dockFlow": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-220>"
+                        "x-parser-schema-id": "<anonymous-schema-232>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-214>"
+                    "x-parser-schema-id": "<anonymous-schema-226>"
                   }
                 },
                 "x-parser-schema-id": "LocationSlotRegisteredEvent"
@@ -2171,209 +2284,344 @@
       }
     },
     "warehouse.dock-scheduling.events": {
-      "description": "dock-scheduling's integration topic. This service consumes ONLY\n`DockAppointmentBooked` with `direction=OUTBOUND` (DoorFromAppointment\npolicy: an appointment naming the load's cpt assigns the door).\n`cpt_id` and `carrier_scac` are nullable — an appointment without a\ncpt names no load. PINNED from the producer's\n`origin/feature/service` (campaign spike Q5): re-verify against the\nproducer's `origin/develop` AsyncAPI before fleet wiring lands.\n",
+      "description": "dock-scheduling's integration topic. This service consumes\n`DockAppointmentBooked` with `direction=OUTBOUND` (DoorFromAppointment\npolicy: an appointment naming the load's cpt assigns the door), and\n`DockAppointmentRescheduled` / `DockAppointmentCancelled`, which update\nthe local appointment copy and the PLANNED load bound to it (ADR 0016).\n`cpt_id` and `carrier_scac` are nullable — an appointment without a\ncpt names no load. PINNED from the producer's\n`origin/feature/service` (campaign spike Q5): re-verify against the\nproducer's `origin/develop` AsyncAPI before fleet wiring lands.\n",
       "publish": {
         "operationId": "consumeDockAppointments",
         "summary": "Consume outbound dock appointments.",
-        "description": "INBOUND appointments are ignored. An OUTBOUND appointment carrying a\n`cpt_id` assigns the door to the open load of that (site, cpt,\ndate, ship method), if one exists when the event arrives; a later\nappointment for the same cpt re-assigns and the change is published\nas `LoadDoorAssigned` again.\n",
+        "description": "INBOUND appointments are ignored. An OUTBOUND appointment carrying a\n`cpt_id` assigns the door to the open load of that (site, cpt,\ndate, ship method), if one exists when the event arrives; a later\nappointment for the same cpt re-assigns and the change is published\nas `LoadDoorAssigned` again. An appointment that arrives before its\nload is kept, and planning the load assigns its door (ADR 0016).\nA reschedule moves the copy to its new door and window and a cancel\nmarks it cancelled, each only when its version is newer (one for an\nappointment never seen leaves a tombstone a late booking cannot\noverwrite). A PLANNED load bound to the appointment follows: a\nreschedule moves it (`LoadDoorAssigned`) or, out of its run,\nunassigns it (`LoadDoorUnassigned`); a cancel unassigns it. A load\npast PLANNED keeps its door.\n",
         "tags": [
           {
             "name": "consumed"
           }
         ],
         "message": {
-          "name": "DockAppointmentBooked",
-          "title": "DockAppointmentBooked (consumed)",
-          "summary": "dock-scheduling's appointment booking; an OUTBOUND appointment names the cpt and assigns the door.",
-          "description": "PINNED from dock-scheduling's `origin/feature/service` (campaign\nspike Q5) — its develop contract does not exist yet; re-pin before\nfleet wiring. Only `direction=OUTBOUND` is acted on. `cpt_id` and\n`carrier_scac` are nullable: an appointment without a cpt names no\nload. `expected_seal_number` is nullable.\n",
-          "contentType": "application/cloudevents+json",
-          "tags": [
+          "oneOf": [
             {
-              "name": "consumed"
-            }
-          ],
-          "payload": {
-            "type": "object",
-            "required": [
-              "specversion",
-              "id",
-              "source",
-              "type",
-              "datacontenttype",
-              "data"
-            ],
-            "properties": {
-              "specversion": {
-                "type": "string",
-                "const": "1.0",
-                "x-parser-schema-id": "<anonymous-schema-221>"
-              },
-              "id": {
-                "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-222>"
-              },
-              "source": {
-                "type": "string",
-                "const": "/warehouse/dock-scheduling",
-                "x-parser-schema-id": "<anonymous-schema-223>"
-              },
-              "type": {
-                "type": "string",
-                "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked",
-                "x-parser-schema-id": "<anonymous-schema-224>"
-              },
-              "subject": {
-                "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-225>"
-              },
-              "time": {
-                "type": "string",
-                "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-226>"
-              },
-              "datacontenttype": {
-                "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-227>"
-              },
-              "dataschema": {
-                "type": "string",
-                "x-parser-schema-id": "<anonymous-schema-228>"
-              },
-              "data": {
+              "name": "DockAppointmentBooked",
+              "title": "DockAppointmentBooked (consumed)",
+              "summary": "dock-scheduling's appointment booking; an OUTBOUND appointment names the cpt and assigns the door.",
+              "description": "PINNED from dock-scheduling's `origin/feature/service` (campaign\nspike Q5) — its develop contract does not exist yet; re-pin before\nfleet wiring. Only `direction=OUTBOUND` is acted on. `cpt_id` and\n`carrier_scac` are nullable: an appointment without a cpt names no\nload. `expected_seal_number` is nullable.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "payload": {
                 "type": "object",
                 "required": [
-                  "appointment_id",
-                  "site_id",
-                  "direction",
-                  "door_code",
-                  "carrier",
-                  "version"
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "datacontenttype",
+                  "data"
                 ],
                 "properties": {
-                  "appointment_id": {
+                  "specversion": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-230>"
-                  },
-                  "site_id": {
-                    "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-231>"
-                  },
-                  "direction": {
-                    "type": "string",
-                    "enum": [
-                      "INBOUND",
-                      "OUTBOUND"
-                    ],
-                    "x-parser-schema-id": "<anonymous-schema-232>"
-                  },
-                  "door_code": {
-                    "type": "string",
+                    "const": "1.0",
                     "x-parser-schema-id": "<anonymous-schema-233>"
                   },
-                  "carrier": {
+                  "id": {
                     "type": "string",
                     "x-parser-schema-id": "<anonymous-schema-234>"
                   },
-                  "carrier_scac": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                  "source": {
+                    "type": "string",
+                    "const": "/warehouse/dock-scheduling",
                     "x-parser-schema-id": "<anonymous-schema-235>"
                   },
-                  "cpt_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "description": "Nullable; an appointment without a cpt names no load.",
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked",
                     "x-parser-schema-id": "<anonymous-schema-236>"
                   },
-                  "window_start": {
+                  "subject": {
                     "type": "string",
-                    "format": "date-time",
                     "x-parser-schema-id": "<anonymous-schema-237>"
                   },
-                  "window_end": {
+                  "time": {
                     "type": "string",
                     "format": "date-time",
                     "x-parser-schema-id": "<anonymous-schema-238>"
                   },
-                  "asn_numbers": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "x-parser-schema-id": "<anonymous-schema-240>"
-                    },
+                  "datacontenttype": {
+                    "type": "string",
                     "x-parser-schema-id": "<anonymous-schema-239>"
                   },
-                  "shipment_refs": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "x-parser-schema-id": "<anonymous-schema-242>"
+                  "dataschema": {
+                    "type": "string",
+                    "x-parser-schema-id": "<anonymous-schema-240>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "appointment_id",
+                      "site_id",
+                      "direction",
+                      "door_code",
+                      "carrier",
+                      "version"
+                    ],
+                    "properties": {
+                      "appointment_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-242>"
+                      },
+                      "site_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-243>"
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "INBOUND",
+                          "OUTBOUND"
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-244>"
+                      },
+                      "door_code": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-245>"
+                      },
+                      "carrier": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-246>"
+                      },
+                      "carrier_scac": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-247>"
+                      },
+                      "cpt_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Nullable; an appointment without a cpt names no load.",
+                        "x-parser-schema-id": "<anonymous-schema-248>"
+                      },
+                      "window_start": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-parser-schema-id": "<anonymous-schema-249>"
+                      },
+                      "window_end": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-parser-schema-id": "<anonymous-schema-250>"
+                      },
+                      "asn_numbers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "x-parser-schema-id": "<anonymous-schema-252>"
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-251>"
+                      },
+                      "shipment_refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "x-parser-schema-id": "<anonymous-schema-254>"
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-253>"
+                      },
+                      "expected_seal_number": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-255>"
+                      },
+                      "arrival_tolerance_minutes": {
+                        "type": "integer",
+                        "x-parser-schema-id": "<anonymous-schema-256>"
+                      },
+                      "provenance": {
+                        "type": "string",
+                        "enum": [
+                          "native",
+                          "legacy-import"
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-257>"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "x-parser-schema-id": "<anonymous-schema-258>"
+                      }
                     },
                     "x-parser-schema-id": "<anonymous-schema-241>"
-                  },
-                  "expected_seal_number": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "x-parser-schema-id": "<anonymous-schema-243>"
-                  },
-                  "arrival_tolerance_minutes": {
-                    "type": "integer",
-                    "x-parser-schema-id": "<anonymous-schema-244>"
-                  },
-                  "provenance": {
-                    "type": "string",
-                    "enum": [
-                      "native",
-                      "legacy-import"
-                    ],
-                    "x-parser-schema-id": "<anonymous-schema-245>"
-                  },
-                  "version": {
-                    "type": "integer",
-                    "x-parser-schema-id": "<anonymous-schema-246>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-229>"
+                "x-parser-schema-id": "DockAppointmentBookedEvent"
+              },
+              "examples": [
+                {
+                  "name": "outboundAppointment",
+                  "summary": "An OUTBOUND appointment at door D04 for the 16:00 cutoff.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "4b5c6d7e-8f9a-4b0c-1d2e-3f4a5b6c7d8e",
+                    "source": "/warehouse/dock-scheduling",
+                    "type": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked",
+                    "subject": "appt-2211",
+                    "time": "2026-11-06T09:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:dock-scheduling:events:DockAppointmentBooked:v1",
+                    "data": {
+                      "appointment_id": "appt-2211",
+                      "site_id": "SITE-1",
+                      "direction": "OUTBOUND",
+                      "door_code": "D04",
+                      "carrier": "STDOUT",
+                      "carrier_scac": "STDOUT",
+                      "cpt_id": "cpt-1600",
+                      "window_start": "2026-11-06T14:00:00Z",
+                      "window_end": "2026-11-06T16:00:00Z",
+                      "asn_numbers": [],
+                      "shipment_refs": [],
+                      "expected_seal_number": null,
+                      "arrival_tolerance_minutes": 30,
+                      "provenance": "native",
+                      "version": 1
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "DockAppointmentRescheduled",
+              "title": "DockAppointmentRescheduled (consumed)",
+              "summary": "dock-scheduling moved an appointment; the copy takes the new door and window.",
+              "description": "Applied when `version` is newer than the copy's (ADR 0016); a PLANNED\nload bound to the appointment moves to the new door, or loses it when\nthe new window is outside its run. The `previous_*` fields and `arrival_tolerance_minutes` are ignored.\nProducer contract: dock-scheduling `apis/asyncapi.yaml` (pinned at\n`contracts/dock-scheduling.asyncapi.yaml`).\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "payload": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "datacontenttype",
+                  "data"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled",
+                    "x-parser-schema-id": "<anonymous-schema-260>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "appointment_id",
+                      "site_id",
+                      "door_code",
+                      "version"
+                    ],
+                    "properties": {
+                      "appointment_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-262>"
+                      },
+                      "site_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-263>"
+                      },
+                      "door_code": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-264>"
+                      },
+                      "window_start": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-parser-schema-id": "<anonymous-schema-265>"
+                      },
+                      "window_end": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-parser-schema-id": "<anonymous-schema-266>"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "x-parser-schema-id": "<anonymous-schema-267>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-261>"
+                  }
+                },
+                "x-parser-schema-id": "<anonymous-schema-259>"
               }
             },
-            "x-parser-schema-id": "DockAppointmentBookedEvent"
-          },
-          "examples": [
             {
-              "name": "outboundAppointment",
-              "summary": "An OUTBOUND appointment at door D04 for the 16:00 cutoff.",
-              "payload": {
-                "specversion": "1.0",
-                "id": "4b5c6d7e-8f9a-4b0c-1d2e-3f4a5b6c7d8e",
-                "source": "/warehouse/dock-scheduling",
-                "type": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked",
-                "subject": "appt-2211",
-                "time": "2026-11-06T09:00:00Z",
-                "datacontenttype": "application/json",
-                "dataschema": "urn:warehouse:dock-scheduling:events:DockAppointmentBooked:v1",
-                "data": {
-                  "appointment_id": "appt-2211",
-                  "site_id": "SITE-1",
-                  "direction": "OUTBOUND",
-                  "door_code": "D04",
-                  "carrier": "STDOUT",
-                  "carrier_scac": "STDOUT",
-                  "cpt_id": "cpt-1600",
-                  "window_start": "2026-11-06T14:00:00Z",
-                  "window_end": "2026-11-06T16:00:00Z",
-                  "asn_numbers": [],
-                  "shipment_refs": [],
-                  "expected_seal_number": null,
-                  "arrival_tolerance_minutes": 30,
-                  "provenance": "native",
-                  "version": 1
+              "name": "DockAppointmentCancelled",
+              "title": "DockAppointmentCancelled (consumed)",
+              "summary": "dock-scheduling cancelled an appointment; the copy is marked cancelled.",
+              "description": "Applied when `version` is newer than the copy's (ADR 0016); an unknown\nappointment leaves a cancelled tombstone. A cancelled copy never gives\na door to a load planned later, and a PLANNED load bound to it loses\nthe door. `reason`\nis free text (the producer adds values); it is not interpreted.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
                 }
+              ],
+              "payload": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "datacontenttype",
+                  "data"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled",
+                    "x-parser-schema-id": "<anonymous-schema-269>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "appointment_id",
+                      "site_id",
+                      "version"
+                    ],
+                    "properties": {
+                      "appointment_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-271>"
+                      },
+                      "site_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-272>"
+                      },
+                      "door_code": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-273>"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-274>"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "x-parser-schema-id": "<anonymous-schema-275>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-270>"
+                  }
+                },
+                "x-parser-schema-id": "<anonymous-schema-268>"
               }
             }
           ]
@@ -2418,38 +2666,38 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-247>"
+                    "x-parser-schema-id": "<anonymous-schema-276>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-248>"
+                    "x-parser-schema-id": "<anonymous-schema-277>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/yard-management",
-                    "x-parser-schema-id": "<anonymous-schema-249>"
+                    "x-parser-schema-id": "<anonymous-schema-278>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.yard-management.trailer.TrailerDocked",
-                    "x-parser-schema-id": "<anonymous-schema-250>"
+                    "x-parser-schema-id": "<anonymous-schema-279>"
                   },
                   "subject": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-251>"
+                    "x-parser-schema-id": "<anonymous-schema-280>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-252>"
+                    "x-parser-schema-id": "<anonymous-schema-281>"
                   },
                   "datacontenttype": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-253>"
+                    "x-parser-schema-id": "<anonymous-schema-282>"
                   },
                   "dataschema": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-254>"
+                    "x-parser-schema-id": "<anonymous-schema-283>"
                   },
                   "data": {
                     "type": "object",
@@ -2463,43 +2711,43 @@
                     "properties": {
                       "trailer_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-256>"
+                        "x-parser-schema-id": "<anonymous-schema-285>"
                       },
                       "site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-257>"
+                        "x-parser-schema-id": "<anonymous-schema-286>"
                       },
                       "door_code": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-258>"
+                        "x-parser-schema-id": "<anonymous-schema-287>"
                       },
                       "appointment_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-259>"
+                        "x-parser-schema-id": "<anonymous-schema-288>"
                       },
                       "asn_numbers": {
                         "type": "array",
                         "items": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-261>"
+                          "x-parser-schema-id": "<anonymous-schema-290>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-260>"
+                        "x-parser-schema-id": "<anonymous-schema-289>"
                       },
                       "visit_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-262>"
+                        "x-parser-schema-id": "<anonymous-schema-291>"
                       },
                       "docked_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-263>"
+                        "x-parser-schema-id": "<anonymous-schema-292>"
                       },
                       "version": {
                         "type": "integer",
-                        "x-parser-schema-id": "<anonymous-schema-264>"
+                        "x-parser-schema-id": "<anonymous-schema-293>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-255>"
+                    "x-parser-schema-id": "<anonymous-schema-284>"
                   }
                 },
                 "x-parser-schema-id": "TrailerDockedEvent"
@@ -2556,38 +2804,38 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-265>"
+                    "x-parser-schema-id": "<anonymous-schema-294>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-266>"
+                    "x-parser-schema-id": "<anonymous-schema-295>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/yard-management",
-                    "x-parser-schema-id": "<anonymous-schema-267>"
+                    "x-parser-schema-id": "<anonymous-schema-296>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.yard-management.trailer.DoorWorkCompleted",
-                    "x-parser-schema-id": "<anonymous-schema-268>"
+                    "x-parser-schema-id": "<anonymous-schema-297>"
                   },
                   "subject": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-269>"
+                    "x-parser-schema-id": "<anonymous-schema-298>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-270>"
+                    "x-parser-schema-id": "<anonymous-schema-299>"
                   },
                   "datacontenttype": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-271>"
+                    "x-parser-schema-id": "<anonymous-schema-300>"
                   },
                   "dataschema": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-272>"
+                    "x-parser-schema-id": "<anonymous-schema-301>"
                   },
                   "data": {
                     "type": "object",
@@ -2601,35 +2849,35 @@
                     "properties": {
                       "trailer_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-274>"
+                        "x-parser-schema-id": "<anonymous-schema-303>"
                       },
                       "site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-275>"
+                        "x-parser-schema-id": "<anonymous-schema-304>"
                       },
                       "door_code": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-276>"
+                        "x-parser-schema-id": "<anonymous-schema-305>"
                       },
                       "appointment_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-277>"
+                        "x-parser-schema-id": "<anonymous-schema-306>"
                       },
                       "completed_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-278>"
+                        "x-parser-schema-id": "<anonymous-schema-307>"
                       },
                       "load_state": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-279>"
+                        "x-parser-schema-id": "<anonymous-schema-308>"
                       },
                       "version": {
                         "type": "integer",
-                        "x-parser-schema-id": "<anonymous-schema-280>"
+                        "x-parser-schema-id": "<anonymous-schema-309>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-273>"
+                    "x-parser-schema-id": "<anonymous-schema-302>"
                   }
                 },
                 "x-parser-schema-id": "DoorWorkCompletedEvent"
@@ -2685,38 +2933,38 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-281>"
+                    "x-parser-schema-id": "<anonymous-schema-310>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-282>"
+                    "x-parser-schema-id": "<anonymous-schema-311>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/yard-management",
-                    "x-parser-schema-id": "<anonymous-schema-283>"
+                    "x-parser-schema-id": "<anonymous-schema-312>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.yard-management.trailer.TrailerDeparted",
-                    "x-parser-schema-id": "<anonymous-schema-284>"
+                    "x-parser-schema-id": "<anonymous-schema-313>"
                   },
                   "subject": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-285>"
+                    "x-parser-schema-id": "<anonymous-schema-314>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-286>"
+                    "x-parser-schema-id": "<anonymous-schema-315>"
                   },
                   "datacontenttype": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-287>"
+                    "x-parser-schema-id": "<anonymous-schema-316>"
                   },
                   "dataschema": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-288>"
+                    "x-parser-schema-id": "<anonymous-schema-317>"
                   },
                   "data": {
                     "type": "object",
@@ -2729,40 +2977,40 @@
                     "properties": {
                       "trailer_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-290>"
+                        "x-parser-schema-id": "<anonymous-schema-319>"
                       },
                       "site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-291>"
+                        "x-parser-schema-id": "<anonymous-schema-320>"
                       },
                       "visit_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-292>"
+                        "x-parser-schema-id": "<anonymous-schema-321>"
                       },
                       "departed_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-293>"
+                        "x-parser-schema-id": "<anonymous-schema-322>"
                       },
                       "dwell_minutes": {
                         "type": "integer",
-                        "x-parser-schema-id": "<anonymous-schema-294>"
+                        "x-parser-schema-id": "<anonymous-schema-323>"
                       },
                       "load_state": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-295>"
+                        "x-parser-schema-id": "<anonymous-schema-324>"
                       },
                       "seal_number": {
                         "type": "string",
                         "description": "The seal yard-management recorded; required to issue the BOL (ErrSealMissing without it).",
-                        "x-parser-schema-id": "<anonymous-schema-296>"
+                        "x-parser-schema-id": "<anonymous-schema-325>"
                       },
                       "version": {
                         "type": "integer",
-                        "x-parser-schema-id": "<anonymous-schema-297>"
+                        "x-parser-schema-id": "<anonymous-schema-326>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-289>"
+                    "x-parser-schema-id": "<anonymous-schema-318>"
                   }
                 },
                 "x-parser-schema-id": "TrailerDepartedEvent"
@@ -2803,23 +3051,26 @@
     "messages": {
       "LoadPlanned": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[0]",
       "LoadDoorAssigned": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[1]",
-      "LoadingStarted": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[2]",
-      "LoadClosed": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[3]",
-      "LoadReopened": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[4]",
-      "LoadCancelled": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[5]",
-      "ShipmentConfirmed": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[6]",
-      "PackageStaged": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[7]",
-      "PackageLoaded": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[8]",
-      "PackageUnloaded": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[9]",
-      "PackageMissedLoad": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[10]",
-      "BillOfLadingIssued": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[11]",
-      "BillOfLadingVoided": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[12]",
+      "LoadDoorUnassigned": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[2]",
+      "LoadingStarted": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[3]",
+      "LoadClosed": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[4]",
+      "LoadReopened": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[5]",
+      "LoadCancelled": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[6]",
+      "ShipmentConfirmed": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[7]",
+      "PackageStaged": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[8]",
+      "PackageLoaded": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[9]",
+      "PackageUnloaded": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[10]",
+      "PackageMissedLoad": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[11]",
+      "BillOfLadingIssued": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[12]",
+      "BillOfLadingVoided": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[13]",
       "PackageManifested": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[0]",
       "PackageDiverted": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[1]",
       "CPTScheduleChanged": "$ref:$.channels.warehouse.process-path-management.events.publish.message",
       "ZoneRegistered": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[0]",
       "LocationSlotRegistered": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[1]",
-      "DockAppointmentBooked": "$ref:$.channels.warehouse.dock-scheduling.events.publish.message",
+      "DockAppointmentRescheduled": "$ref:$.channels.warehouse.dock-scheduling.events.publish.message.oneOf[1]",
+      "DockAppointmentCancelled": "$ref:$.channels.warehouse.dock-scheduling.events.publish.message.oneOf[2]",
+      "DockAppointmentBooked": "$ref:$.channels.warehouse.dock-scheduling.events.publish.message.oneOf[0]",
       "TrailerDocked": "$ref:$.channels.warehouse.yard-management.events.publish.message.oneOf[0]",
       "DoorWorkCompleted": "$ref:$.channels.warehouse.yard-management.events.publish.message.oneOf[1]",
       "TrailerDeparted": "$ref:$.channels.warehouse.yard-management.events.publish.message.oneOf[2]"
@@ -2828,23 +3079,24 @@
       "CloudEventEnvelope": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[0].payload.allOf[0]",
       "LoadPlannedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[0].payload",
       "LoadDoorAssignedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[1].payload",
-      "LoadingStartedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[2].payload",
-      "LoadClosedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[3].payload",
-      "LoadReopenedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[4].payload",
-      "LoadCancelledEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[5].payload",
-      "ShipmentConfirmedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[6].payload",
-      "PackageStagedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[7].payload",
-      "PackageLoadedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[8].payload",
-      "PackageUnloadedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[9].payload",
-      "PackageMissedLoadEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[10].payload",
-      "BillOfLadingIssuedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[11].payload",
-      "BillOfLadingVoidedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[12].payload",
+      "LoadDoorUnassignedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[2].payload",
+      "LoadingStartedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[3].payload",
+      "LoadClosedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[4].payload",
+      "LoadReopenedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[5].payload",
+      "LoadCancelledEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[6].payload",
+      "ShipmentConfirmedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[7].payload",
+      "PackageStagedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[8].payload",
+      "PackageLoadedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[9].payload",
+      "PackageUnloadedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[10].payload",
+      "PackageMissedLoadEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[11].payload",
+      "BillOfLadingIssuedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[12].payload",
+      "BillOfLadingVoidedEvent": "$ref:$.channels.warehouse.outbound-shipping.events.subscribe.message.oneOf[13].payload",
       "PackageManifestedEvent": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[0].payload",
       "PackageDivertedEvent": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[1].payload",
       "CPTScheduleChangedEvent": "$ref:$.channels.warehouse.process-path-management.events.publish.message.payload",
       "ZoneRegisteredEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[0].payload",
       "LocationSlotRegisteredEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[1].payload",
-      "DockAppointmentBookedEvent": "$ref:$.channels.warehouse.dock-scheduling.events.publish.message.payload",
+      "DockAppointmentBookedEvent": "$ref:$.channels.warehouse.dock-scheduling.events.publish.message.oneOf[0].payload",
       "TrailerDockedEvent": "$ref:$.channels.warehouse.yard-management.events.publish.message.oneOf[0].payload",
       "DoorWorkCompletedEvent": "$ref:$.channels.warehouse.yard-management.events.publish.message.oneOf[1].payload",
       "TrailerDepartedEvent": "$ref:$.channels.warehouse.yard-management.events.publish.message.oneOf[2].payload"

@@ -12,7 +12,7 @@
     "license": {
       "name": "UNLICENSED"
     },
-    "description": "Event catalog for the **returns-processing** bounded context (WMS\nsubdomain): the reverse flow of goods — authorize a return against a\nshipped order line (RMA), receive and grade it (ReturnReceipt), decide\nwhat happens to it (Disposition) and hand restockable units back to\ninventory-storage as a staged line (ADR 0001, ADR 0002).\n\n**Published.** Three aggregates define seven event types (six are raised\nby a use case today; `ReturnAuthorizationRejected` is declared and\nencodable but no use case raises it), published to\n`warehouse.returns-processing.events` through a **transactional outbox**:\nthe aggregate row and its already-encoded events are written in ONE\ndatabase transaction and a relay drains them to Kafka (at-least-once; the\nCloudEvents `id` is stored with the outbox row, so a retry republishes the\nsame `id`). `ReturnLineStaged` is the only type that asks a sibling to do\nsomething: inventory-storage consumes it into its staged-receipt use case\n(same shape as its `ReceiptLineReceived` plus `rma_id`, `disposition_id`,\n`site_id`); `UnexpectedReturnReceived` is what exception-management turns\ninto a problem-solve case. Every one of the seven types is ALSO mirrored\non `warehouse.returns-processing.analytics` (dataschema\n`urn:warehouse:returns-processing:analytics:<EventName>:v1`), the stream\nthis service's own projector consumes (ADR 0007).\n\n**Consumed (ADR 0003).** `ProductClassified` from product-master, the\nallocated order lines (`OrderAllocated` / `OrderPartiallyAllocated`) from\norder-management and `PackageManifested` (the shipped fact per work unit,\n`order_ref` = `{order_id}-line-{line_no}`) from fulfillment-execution.\nEach feeds a durable local copy; no sibling is ever called live. A message\nthat is not a valid CloudEvents 1.0 event is skipped with a WARN log (its\noffset is committed); a valid event of an unlisted `type` is ignored; a\npayload that can never be applied (undecodable `data`, blank ids, a\n`order_ref` that is not `{order_id}-line-{line_no}`) is dead-lettered to\n`<consumed topic>.dlq` without retry; any other handler error is retried\nand dead-lettered after 5 attempts. Consumer groups come from `PRODUCT_CLASSIFICATION_CONSUMER_GROUP`,\n`ORDER_LINES_CONSUMER_GROUP` and `MANIFEST_CONSUMER_GROUP`. The consumed\nmessages below are the producers' own contracts, restated here and never\nimported.\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nThe relay sets that one header only: no W3C trace-context headers\n(`traceparent` / `tracestate`) are written. `specversion`, `id`, `source` (`/warehouse/returns-processing`), `type`,\n`subject`, `time`, `datacontenttype` (`application/json`) and `dataschema`\n(`urn:warehouse:returns-processing:<events|analytics>:<EventName>:v1`) are\nall required. Kafka key = the subject. Type =\n`com.warehouse.wms.returns-processing.<entity>.<EventName>`. A breaking\npayload change is a new `.v2` type, never a mutation.\n"
+    "description": "Event catalog for the **returns-processing** bounded context (WMS\nsubdomain): the reverse flow of goods — authorize a return against a\nshipped order line (RMA), receive and grade it (ReturnReceipt), decide\nwhat happens to it (Disposition) and hand restockable units back to\ninventory-storage as a staged line (ADR 0001, ADR 0002).\n\n**Published.** Three aggregates define nine event types (eight are raised\nby a use case today; `ReturnAuthorizationRejected` is declared and\nencodable but no use case raises it), published to\n`warehouse.returns-processing.events` through a **transactional outbox**:\nthe aggregate row and its already-encoded events are written in ONE\ndatabase transaction and a relay drains them to Kafka (at-least-once; the\nCloudEvents `id` is stored with the outbox row, so a retry republishes the\nsame `id`). `ReturnLineStaged` is the only type that asks a sibling to do\nsomething: inventory-storage consumes it into its staged-receipt use case\n(same shape as its `ReceiptLineReceived` plus `rma_id`, `disposition_id`,\n`site_id`); `UnexpectedReturnReceived` is what exception-management turns\ninto a problem-solve case. Every one of the nine types is ALSO mirrored\non `warehouse.returns-processing.analytics` (dataschema\n`urn:warehouse:returns-processing:analytics:<EventName>:v1`), the stream\nthis service's own projector consumes (ADR 0007).\n\n**Consumed (ADR 0003).** `ProductClassified` from product-master, the\nallocated order lines (`OrderAllocated` / `OrderPartiallyAllocated`) from\norder-management and `PackageManifested` (the shipped fact per work unit,\n`order_ref` = `{order_id}-line-{line_no}`) from fulfillment-execution.\nEach feeds a durable local copy; no sibling is ever called live. A message\nthat is not a valid CloudEvents 1.0 event is skipped with a WARN log (its\noffset is committed); a valid event of an unlisted `type` is ignored; a\npayload that can never be applied (undecodable `data`, blank ids, a\n`order_ref` that is not `{order_id}-line-{line_no}`) is dead-lettered to\n`<consumed topic>.dlq` without retry; any other handler error is retried\nand dead-lettered after 5 attempts. Consumer groups come from `PRODUCT_CLASSIFICATION_CONSUMER_GROUP`,\n`ORDER_LINES_CONSUMER_GROUP` and `MANIFEST_CONSUMER_GROUP`. The consumed\nmessages below are the producers' own contracts, restated here and never\nimported.\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nThe relay sets that one header only: no W3C trace-context headers\n(`traceparent` / `tracestate`) are written. `specversion`, `id`, `source` (`/warehouse/returns-processing`), `type`,\n`subject`, `time`, `datacontenttype` (`application/json`) and `dataschema`\n(`urn:warehouse:returns-processing:<events|analytics>:<EventName>:v1`) are\nall required. Kafka key = the subject. Type =\n`com.warehouse.wms.returns-processing.<entity>.<EventName>`. A breaking\npayload change is a new `.v2` type, never a mutation.\n"
   },
   "servers": {
     "production": {
@@ -59,7 +59,7 @@
       "subscribe": {
         "operationId": "receiveReturnsProcessingEvents",
         "summary": "Receive RMA, receipt and disposition events.",
-        "description": "Subscribe to the reverse flow of goods: authorizations and their\nrejections, arrivals and inspection grades, the policy decision per\ninspected line and, only for a RESTOCK outcome, the staged line\nhanded to inventory-storage. Route on the full `type`\n(`com.warehouse.wms.returns-processing.<entity>.<EventName>`).\n",
+        "description": "Subscribe to the reverse flow of goods: authorizations, their\nrejections, their receipt and closure (ADR 0014), arrivals and inspection grades, the policy decision per\ninspected line and, only for a RESTOCK outcome, the staged line\nhanded to inventory-storage. Route on the full `type`\n(`com.warehouse.wms.returns-processing.<entity>.<EventName>`).\n",
         "tags": [
           {
             "name": "returns-processing"
@@ -337,6 +337,198 @@
             },
             {
               "x-no-consumer-reason": "returns ledger fact with no fleet consumer; its analytics twin is read only by this service's own projector (ADR 0007); consumed on demand",
+              "name": "ReturnAuthorizationReceived",
+              "title": "Return authorization received",
+              "summary": "The goods of an authorized return arrived; the RMA moved AUTHORIZED to RECEIVED.",
+              "description": "`type` = `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationReceived`;\nsubject and key = the rmaId. Raised when a receipt opened against the RMA names it on a MATCHED line (ADR 0014); `received_at` is the receipt's `opened_at`. An RMA that was not AUTHORIZED, or that no local RMA backs (a network advice id), raises nothing.\nAdditive (ADR 0014): no existing message or field changed.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "returnauthorization"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "rma_id",
+                          "order_id",
+                          "line_no",
+                          "sku",
+                          "quantity",
+                          "site_id",
+                          "received_at"
+                        ],
+                        "properties": {
+                          "rma_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-31>"
+                          },
+                          "order_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-32>"
+                          },
+                          "line_no": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-33>"
+                          },
+                          "sku": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-34>"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-35>"
+                          },
+                          "site_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-36>"
+                          },
+                          "received_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-37>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-30>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-29>"
+                  }
+                ],
+                "x-parser-schema-id": "ReturnAuthorizationReceivedEvent"
+              },
+              "examples": [
+                {
+                  "name": "received",
+                  "summary": "The goods of an authorized return arrived; the RMA moved AUTHORIZED to RECEIVED.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "2d4f6a8c-0e1b-4d3a-9c5e-7f8a9b0c1d2e",
+                    "source": "/warehouse/returns-processing",
+                    "type": "com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationReceived",
+                    "subject": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                    "time": "2026-10-22T10:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:returns-processing:events:ReturnAuthorizationReceived:v1",
+                    "data": {
+                      "rma_id": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                      "order_id": "ord-7c9e2f1a",
+                      "line_no": 2,
+                      "sku": "SKU-2",
+                      "quantity": 1,
+                      "site_id": "site-1",
+                      "received_at": "2026-10-22T10:00:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "x-no-consumer-reason": "returns ledger fact with no fleet consumer; its analytics twin is read only by this service's own projector (ADR 0007); consumed on demand",
+              "name": "ReturnAuthorizationClosed",
+              "title": "Return authorization closed",
+              "summary": "Every matched line of the receipt that carried the goods is dispositioned; the RMA moved RECEIVED to CLOSED (terminal).",
+              "description": "`type` = `com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationClosed`;\nsubject and key = the rmaId. Raised when the last MATCHED line of the receipt naming a RECEIVED RMA is graded (ADR 0014). Quantities are not summed against the RMA: a short return still closes. Closing frees the order line for a new RMA.\nAdditive (ADR 0014): no existing message or field changed.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "returnauthorization"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "rma_id",
+                          "order_id",
+                          "line_no",
+                          "sku",
+                          "quantity",
+                          "site_id",
+                          "closed_at"
+                        ],
+                        "properties": {
+                          "rma_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-40>"
+                          },
+                          "order_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-41>"
+                          },
+                          "line_no": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-42>"
+                          },
+                          "sku": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-43>"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-44>"
+                          },
+                          "site_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-45>"
+                          },
+                          "closed_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-46>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-39>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-38>"
+                  }
+                ],
+                "x-parser-schema-id": "ReturnAuthorizationClosedEvent"
+              },
+              "examples": [
+                {
+                  "name": "closed",
+                  "summary": "Every matched line of the receipt that carried the goods is dispositioned; the RMA moved RECEIVED to CLOSED (terminal).",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3e5a7b9d-1f2c-4e4b-8d6f-8a9b0c1d2e3f",
+                    "source": "/warehouse/returns-processing",
+                    "type": "com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationClosed",
+                    "subject": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                    "time": "2026-10-22T10:07:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:returns-processing:events:ReturnAuthorizationClosed:v1",
+                    "data": {
+                      "rma_id": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                      "order_id": "ord-7c9e2f1a",
+                      "line_no": 2,
+                      "sku": "SKU-2",
+                      "quantity": 1,
+                      "site_id": "site-1",
+                      "closed_at": "2026-10-22T10:07:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "x-no-consumer-reason": "returns ledger fact with no fleet consumer; its analytics twin is read only by this service's own projector (ADR 0007); consumed on demand",
               "name": "ReturnReceiptOpened",
               "title": "Return receipt opened",
               "summary": "Returned goods arrived; each line matches an RMA line or is explicitly unexpected.",
@@ -365,22 +557,22 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-31>"
+                            "x-parser-schema-id": "<anonymous-schema-49>"
                           },
                           "rma_id": {
                             "type": "string",
                             "nullable": true,
                             "description": "The RMA the parcel was opened against; null when the whole parcel is unexpected.",
-                            "x-parser-schema-id": "<anonymous-schema-32>"
+                            "x-parser-schema-id": "<anonymous-schema-50>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-33>"
+                            "x-parser-schema-id": "<anonymous-schema-51>"
                           },
                           "opened_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-34>"
+                            "x-parser-schema-id": "<anonymous-schema-52>"
                           },
                           "lines": {
                             "type": "array",
@@ -397,33 +589,33 @@
                                 "line_no": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "x-parser-schema-id": "<anonymous-schema-36>"
+                                  "x-parser-schema-id": "<anonymous-schema-54>"
                                 },
                                 "sku": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-37>"
+                                  "x-parser-schema-id": "<anonymous-schema-55>"
                                 },
                                 "quantity": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "x-parser-schema-id": "<anonymous-schema-38>"
+                                  "x-parser-schema-id": "<anonymous-schema-56>"
                                 },
                                 "rma_id": {
                                   "type": "string",
                                   "nullable": true,
                                   "description": "The RMA this line matches; null means the line is UNEXPECTED.",
-                                  "x-parser-schema-id": "<anonymous-schema-39>"
+                                  "x-parser-schema-id": "<anonymous-schema-57>"
                                 }
                               },
                               "x-parser-schema-id": "ReceiptLineData"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-35>"
+                            "x-parser-schema-id": "<anonymous-schema-53>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-30>"
+                        "x-parser-schema-id": "<anonymous-schema-48>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-29>"
+                    "x-parser-schema-id": "<anonymous-schema-47>"
                   }
                 ],
                 "x-parser-schema-id": "ReturnReceiptOpenedEvent"
@@ -497,22 +689,22 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-42>"
+                            "x-parser-schema-id": "<anonymous-schema-60>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-43>"
+                            "x-parser-schema-id": "<anonymous-schema-61>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-44>"
+                            "x-parser-schema-id": "<anonymous-schema-62>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The inspected quantity; never more than the received quantity of the line.",
-                            "x-parser-schema-id": "<anonymous-schema-45>"
+                            "x-parser-schema-id": "<anonymous-schema-63>"
                           },
                           "grade": {
                             "type": "string",
@@ -522,28 +714,28 @@
                               "C",
                               "SCRAP"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-46>"
+                            "x-parser-schema-id": "<anonymous-schema-64>"
                           },
                           "reason_codes": {
                             "type": "array",
                             "nullable": true,
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-48>"
+                              "x-parser-schema-id": "<anonymous-schema-66>"
                             },
                             "description": "Why the grade; e.g. CUSTOMER_DAMAGE, OPENED_BOX, MISSING_PARTS. null when the inspection request sent no reasonCodes.",
-                            "x-parser-schema-id": "<anonymous-schema-47>"
+                            "x-parser-schema-id": "<anonymous-schema-65>"
                           },
                           "inspected_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-49>"
+                            "x-parser-schema-id": "<anonymous-schema-67>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-41>"
+                        "x-parser-schema-id": "<anonymous-schema-59>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-40>"
+                    "x-parser-schema-id": "<anonymous-schema-58>"
                   }
                 ],
                 "x-parser-schema-id": "ReturnLineInspectedEvent"
@@ -606,36 +798,36 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-52>"
+                            "x-parser-schema-id": "<anonymous-schema-70>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-53>"
+                            "x-parser-schema-id": "<anonymous-schema-71>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-54>"
+                            "x-parser-schema-id": "<anonymous-schema-72>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-55>"
+                            "x-parser-schema-id": "<anonymous-schema-73>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-56>"
+                            "x-parser-schema-id": "<anonymous-schema-74>"
                           },
                           "received_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-57>"
+                            "x-parser-schema-id": "<anonymous-schema-75>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-51>"
+                        "x-parser-schema-id": "<anonymous-schema-69>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-50>"
+                    "x-parser-schema-id": "<anonymous-schema-68>"
                   }
                 ],
                 "x-parser-schema-id": "UnexpectedReturnReceivedEvent"
@@ -701,25 +893,25 @@
                         "properties": {
                           "disposition_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-60>"
+                            "x-parser-schema-id": "<anonymous-schema-78>"
                           },
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-61>"
+                            "x-parser-schema-id": "<anonymous-schema-79>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-62>"
+                            "x-parser-schema-id": "<anonymous-schema-80>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-63>"
+                            "x-parser-schema-id": "<anonymous-schema-81>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-64>"
+                            "x-parser-schema-id": "<anonymous-schema-82>"
                           },
                           "grade": {
                             "type": "string",
@@ -729,7 +921,7 @@
                               "C",
                               "SCRAP"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-65>"
+                            "x-parser-schema-id": "<anonymous-schema-83>"
                           },
                           "outcome": {
                             "type": "string",
@@ -740,35 +932,35 @@
                               "DISPOSE",
                               "RTV"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-66>"
+                            "x-parser-schema-id": "<anonymous-schema-84>"
                           },
                           "policy_version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-67>"
+                            "x-parser-schema-id": "<anonymous-schema-85>"
                           },
                           "supersedes": {
                             "type": "string",
                             "nullable": true,
                             "description": "The disposition this override supersedes; null on a policy decision.",
-                            "x-parser-schema-id": "<anonymous-schema-68>"
+                            "x-parser-schema-id": "<anonymous-schema-86>"
                           },
                           "reason": {
                             "type": "string",
                             "nullable": true,
                             "description": "Mandatory on an override; null on a policy decision.",
-                            "x-parser-schema-id": "<anonymous-schema-69>"
+                            "x-parser-schema-id": "<anonymous-schema-87>"
                           },
                           "decided_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-70>"
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-59>"
+                        "x-parser-schema-id": "<anonymous-schema-77>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-58>"
+                    "x-parser-schema-id": "<anonymous-schema-76>"
                   }
                 ],
                 "x-parser-schema-id": "DispositionDecidedEvent"
@@ -836,54 +1028,54 @@
                         "properties": {
                           "receipt_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-73>"
+                            "x-parser-schema-id": "<anonymous-schema-91>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-74>"
+                            "x-parser-schema-id": "<anonymous-schema-92>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-75>"
+                            "x-parser-schema-id": "<anonymous-schema-93>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-76>"
+                            "x-parser-schema-id": "<anonymous-schema-94>"
                           },
                           "condition": {
                             "type": "string",
                             "const": "Good",
                             "description": "inbound-receiving's ReceiptLineReceived carries this field; a staged return line is always Good.",
-                            "x-parser-schema-id": "<anonymous-schema-77>"
+                            "x-parser-schema-id": "<anonymous-schema-95>"
                           },
                           "received_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the line arrived on the receipt.",
-                            "x-parser-schema-id": "<anonymous-schema-78>"
+                            "x-parser-schema-id": "<anonymous-schema-96>"
                           },
                           "rma_id": {
                             "type": "string",
                             "nullable": true,
                             "description": "The RMA the line was authorized against; null when the line is UNEXPECTED (a parcel line with no RMA that was still inspected and restocked).",
-                            "x-parser-schema-id": "<anonymous-schema-79>"
+                            "x-parser-schema-id": "<anonymous-schema-97>"
                           },
                           "disposition_id": {
                             "type": "string",
                             "description": "The RESTOCK disposition this staging belongs to; the idempotency key downstream.",
-                            "x-parser-schema-id": "<anonymous-schema-80>"
+                            "x-parser-schema-id": "<anonymous-schema-98>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-81>"
+                            "x-parser-schema-id": "<anonymous-schema-99>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-72>"
+                        "x-parser-schema-id": "<anonymous-schema-90>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-71>"
+                    "x-parser-schema-id": "<anonymous-schema-89>"
                   }
                 ],
                 "x-parser-schema-id": "ReturnLineStagedEvent"
@@ -921,11 +1113,11 @@
       }
     },
     "warehouse.returns-processing.analytics": {
-      "description": "This service's own analytics stream (ADR 0007), written by the SAME\ntransactional outbox pass as the integration topic: every domain event\nappears here too, under the SAME CloudEvents id, `type`, `subject` and\nkey and with a byte-identical payload; only the `dataschema` stream\nsegment differs\n(urn:warehouse:returns-processing:analytics:<EventName>:v1). It is NOT\nan integration contract: the only consumer is this service's\ncmd/returns-projector (fixed group from `ANALYTICS_CONSUMER_GROUP`),\nwhich folds five of the seven types into the analytical database (the\ntwo authorization twins are acknowledged and ignored); its\ndeterministic poison goes to\nwarehouse.returns-processing.analytics.dlq. Other contexts keep reading\nwarehouse.returns-processing.events.\n",
+      "description": "This service's own analytics stream (ADR 0007), written by the SAME\ntransactional outbox pass as the integration topic: every domain event\nappears here too, under the SAME CloudEvents id, `type`, `subject` and\nkey and with a byte-identical payload; only the `dataschema` stream\nsegment differs\n(urn:warehouse:returns-processing:analytics:<EventName>:v1). It is NOT\nan integration contract: the only consumer is this service's\ncmd/returns-projector (fixed group from `ANALYTICS_CONSUMER_GROUP`),\nwhich folds five of the nine types into the analytical database (the\nfour authorization twins are acknowledged and ignored); its\ndeterministic poison goes to\nwarehouse.returns-processing.analytics.dlq. Other contexts keep reading\nwarehouse.returns-processing.events.\n",
       "subscribe": {
         "operationId": "receiveReturnsProcessingAnalytics",
         "summary": "Receive the analytics twin of every domain event.",
-        "description": "Payloads are byte-for-byte the integration payloads (ADR 0007);\nonly the dataschema names the analytics stream. The projector folds\n`ReturnReceiptOpened`, `UnexpectedReturnReceived`,\n`ReturnLineInspected`, `DispositionDecided` and `ReturnLineStaged`\ninto the analytical facts; `ReturnAuthorized` and\n`ReturnAuthorizationRejected` answer no report and are ignored.\n",
+        "description": "Payloads are byte-for-byte the integration payloads (ADR 0007);\nonly the dataschema names the analytics stream. The projector folds\n`ReturnReceiptOpened`, `UnexpectedReturnReceived`,\n`ReturnLineInspected`, `DispositionDecided` and `ReturnLineStaged`\ninto the analytical facts; `ReturnAuthorized`, `ReturnAuthorizationRejected`,\n`ReturnAuthorizationReceived` and `ReturnAuthorizationClosed` answer no\nreport and are ignored.\n",
         "tags": [
           {
             "name": "analytics"
@@ -1012,6 +1204,82 @@
               ]
             },
             {
+              "name": "ReturnAuthorizationReceived",
+              "title": "Return authorization received (analytics twin)",
+              "summary": "The analytics-stream twin of ReturnAuthorizationReceived (ADR 0007).",
+              "description": "Same `type`, `id`, `subject`, key and payload as the integration message; `dataschema` = `urn:warehouse:returns-processing:analytics:ReturnAuthorizationReceived:v1`. Consumed only by cmd/returns-projector, which ignores it.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "analytics"
+                }
+              ],
+              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[2].payload",
+              "examples": [
+                {
+                  "name": "received",
+                  "summary": "The analytics twin of the received example above.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "2d4f6a8c-0e1b-4d3a-9c5e-7f8a9b0c1d2e",
+                    "source": "/warehouse/returns-processing",
+                    "type": "com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationReceived",
+                    "subject": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                    "time": "2026-10-22T10:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:returns-processing:analytics:ReturnAuthorizationReceived:v1",
+                    "data": {
+                      "rma_id": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                      "order_id": "ord-7c9e2f1a",
+                      "line_no": 2,
+                      "sku": "SKU-2",
+                      "quantity": 1,
+                      "site_id": "site-1",
+                      "received_at": "2026-10-22T10:00:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "ReturnAuthorizationClosed",
+              "title": "Return authorization closed (analytics twin)",
+              "summary": "The analytics-stream twin of ReturnAuthorizationClosed (ADR 0007).",
+              "description": "Same `type`, `id`, `subject`, key and payload as the integration message; `dataschema` = `urn:warehouse:returns-processing:analytics:ReturnAuthorizationClosed:v1`. Consumed only by cmd/returns-projector, which ignores it.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "analytics"
+                }
+              ],
+              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[3].payload",
+              "examples": [
+                {
+                  "name": "closed",
+                  "summary": "The analytics twin of the closed example above.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3e5a7b9d-1f2c-4e4b-8d6f-8a9b0c1d2e3f",
+                    "source": "/warehouse/returns-processing",
+                    "type": "com.warehouse.wms.returns-processing.returnauthorization.ReturnAuthorizationClosed",
+                    "subject": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                    "time": "2026-10-22T10:07:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:returns-processing:analytics:ReturnAuthorizationClosed:v1",
+                    "data": {
+                      "rma_id": "rma-6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b90",
+                      "order_id": "ord-7c9e2f1a",
+                      "line_no": 2,
+                      "sku": "SKU-2",
+                      "quantity": 1,
+                      "site_id": "site-1",
+                      "closed_at": "2026-10-22T10:07:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
               "name": "ReturnReceiptOpened",
               "title": "Return receipt opened (analytics twin)",
               "summary": "The analytics-stream twin of ReturnReceiptOpened (ADR 0007).",
@@ -1022,7 +1290,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[2].payload",
+              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[4].payload",
               "examples": [
                 {
                   "name": "opened",
@@ -1071,7 +1339,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[3].payload",
+              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[5].payload",
               "examples": [
                 {
                   "name": "inspected",
@@ -1111,7 +1379,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[4].payload",
+              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[6].payload",
               "examples": [
                 {
                   "name": "unexpected",
@@ -1148,7 +1416,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[5].payload",
+              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[7].payload",
               "examples": [
                 {
                   "name": "decided",
@@ -1190,7 +1458,7 @@
                   "name": "analytics"
                 }
               ],
-              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[6].payload",
+              "payload": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[8].payload",
               "examples": [
                 {
                   "name": "staged",
@@ -1264,44 +1532,44 @@
                     "properties": {
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-84>"
+                        "x-parser-schema-id": "<anonymous-schema-102>"
                       },
                       "handling_tags": {
                         "type": "array",
                         "items": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-86>"
+                          "x-parser-schema-id": "<anonymous-schema-104>"
                         },
                         "description": "e.g. Hazmat, TemperatureSensitive; empty for an untagged SKU.",
-                        "x-parser-schema-id": "<anonymous-schema-85>"
+                        "x-parser-schema-id": "<anonymous-schema-103>"
                       },
                       "temperature_class": {
                         "type": "string",
                         "description": "Ambient, Chilled, Frozen or the producer's empty default.",
-                        "x-parser-schema-id": "<anonymous-schema-87>"
+                        "x-parser-schema-id": "<anonymous-schema-105>"
                       },
                       "dot_hazard_class": {
                         "type": "integer",
                         "minimum": 0,
                         "description": "The DOT hazard class; 0 means the SKU carries no rating.",
-                        "x-parser-schema-id": "<anonymous-schema-88>"
+                        "x-parser-schema-id": "<anonymous-schema-106>"
                       },
                       "classification_source": {
                         "type": "string",
                         "description": "native or imported.",
-                        "x-parser-schema-id": "<anonymous-schema-89>"
+                        "x-parser-schema-id": "<anonymous-schema-107>"
                       },
                       "version": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "Per-SKU monotonically increasing; apply only when greater than the stored one.",
-                        "x-parser-schema-id": "<anonymous-schema-90>"
+                        "x-parser-schema-id": "<anonymous-schema-108>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-83>"
+                    "x-parser-schema-id": "<anonymous-schema-101>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-82>"
+                "x-parser-schema-id": "<anonymous-schema-100>"
               }
             ],
             "x-parser-schema-id": "ProductClassifiedEvent"
@@ -1376,12 +1644,12 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-93>"
+                            "x-parser-schema-id": "<anonymous-schema-111>"
                           },
                           "promise_date": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-94>"
+                            "x-parser-schema-id": "<anonymous-schema-112>"
                           },
                           "lines": {
                             "type": "array",
@@ -1400,34 +1668,34 @@
                                 "line_no": {
                                   "type": "integer",
                                   "minimum": 1,
-                                  "x-parser-schema-id": "<anonymous-schema-96>"
+                                  "x-parser-schema-id": "<anonymous-schema-114>"
                                 },
                                 "sku": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-97>"
+                                  "x-parser-schema-id": "<anonymous-schema-115>"
                                 },
                                 "path_id": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-98>"
+                                  "x-parser-schema-id": "<anonymous-schema-116>"
                                 },
                                 "gift_wrap": {
                                   "type": "boolean",
-                                  "x-parser-schema-id": "<anonymous-schema-99>"
+                                  "x-parser-schema-id": "<anonymous-schema-117>"
                                 },
                                 "fulfillment_class": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-100>"
+                                  "x-parser-schema-id": "<anonymous-schema-118>"
                                 }
                               },
                               "x-parser-schema-id": "AllocatedLine"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-95>"
+                            "x-parser-schema-id": "<anonymous-schema-113>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-92>"
+                        "x-parser-schema-id": "<anonymous-schema-110>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-91>"
+                    "x-parser-schema-id": "<anonymous-schema-109>"
                   }
                 ],
                 "x-parser-schema-id": "OrderAllocatedEvent"
@@ -1489,25 +1757,25 @@
                         "properties": {
                           "order_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-103>"
+                            "x-parser-schema-id": "<anonymous-schema-121>"
                           },
                           "promise_date": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-104>"
+                            "x-parser-schema-id": "<anonymous-schema-122>"
                           },
                           "lines": {
                             "type": "array",
                             "minItems": 1,
                             "description": "ONLY the allocated lines, in the same shape as OrderAllocated.",
                             "items": "$ref:$.channels.warehouse.order-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data.properties.lines.items",
-                            "x-parser-schema-id": "<anonymous-schema-105>"
+                            "x-parser-schema-id": "<anonymous-schema-123>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-102>"
+                        "x-parser-schema-id": "<anonymous-schema-120>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-101>"
+                    "x-parser-schema-id": "<anonymous-schema-119>"
                   }
                 ],
                 "x-parser-schema-id": "OrderPartiallyAllocatedEvent"
@@ -1583,18 +1851,18 @@
                     "properties": {
                       "package_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-108>"
+                        "x-parser-schema-id": "<anonymous-schema-126>"
                       },
                       "order_ref": {
                         "type": "string",
                         "description": "The WES work unit id {order_id}-line-{line_no}.",
-                        "x-parser-schema-id": "<anonymous-schema-109>"
+                        "x-parser-schema-id": "<anonymous-schema-127>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-107>"
+                    "x-parser-schema-id": "<anonymous-schema-125>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-106>"
+                "x-parser-schema-id": "<anonymous-schema-124>"
               }
             ],
             "x-parser-schema-id": "PackageManifestedEvent"
@@ -1627,18 +1895,22 @@
     "messages": {
       "ReturnAuthorized": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[0]",
       "ReturnAuthorizationRejected": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[1]",
-      "ReturnReceiptOpened": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[2]",
-      "ReturnLineInspected": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[3]",
-      "UnexpectedReturnReceived": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[4]",
-      "DispositionDecided": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[5]",
-      "ReturnLineStaged": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[6]",
+      "ReturnAuthorizationReceived": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[2]",
+      "ReturnAuthorizationClosed": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[3]",
+      "ReturnReceiptOpened": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[4]",
+      "ReturnLineInspected": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[5]",
+      "UnexpectedReturnReceived": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[6]",
+      "DispositionDecided": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[7]",
+      "ReturnLineStaged": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[8]",
       "ReturnAuthorizedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[0]",
       "ReturnAuthorizationRejectedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[1]",
-      "ReturnReceiptOpenedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[2]",
-      "ReturnLineInspectedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[3]",
-      "UnexpectedReturnReceivedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[4]",
-      "DispositionDecidedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[5]",
-      "ReturnLineStagedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[6]",
+      "ReturnAuthorizationReceivedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[2]",
+      "ReturnAuthorizationClosedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[3]",
+      "ReturnReceiptOpenedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[4]",
+      "ReturnLineInspectedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[5]",
+      "UnexpectedReturnReceivedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[6]",
+      "DispositionDecidedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[7]",
+      "ReturnLineStagedAnalytics": "$ref:$.channels.warehouse.returns-processing.analytics.subscribe.message.oneOf[8]",
       "ProductClassified": "$ref:$.channels.warehouse.product-master.events.publish.message",
       "OrderAllocated": "$ref:$.channels.warehouse.order-management.events.publish.message.oneOf[0]",
       "OrderPartiallyAllocated": "$ref:$.channels.warehouse.order-management.events.publish.message.oneOf[1]",
@@ -1648,12 +1920,14 @@
       "CloudEventEnvelope": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[0].payload.allOf[0]",
       "ReturnAuthorizedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[0].payload",
       "ReturnAuthorizationRejectedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[1].payload",
-      "ReceiptLineData": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[2].payload.allOf[1].properties.data.properties.lines.items",
-      "ReturnReceiptOpenedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[2].payload",
-      "ReturnLineInspectedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[3].payload",
-      "UnexpectedReturnReceivedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[4].payload",
-      "DispositionDecidedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[5].payload",
-      "ReturnLineStagedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[6].payload",
+      "ReturnAuthorizationReceivedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[2].payload",
+      "ReturnAuthorizationClosedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[3].payload",
+      "ReceiptLineData": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[4].payload.allOf[1].properties.data.properties.lines.items",
+      "ReturnReceiptOpenedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[4].payload",
+      "ReturnLineInspectedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[5].payload",
+      "UnexpectedReturnReceivedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[6].payload",
+      "DispositionDecidedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[7].payload",
+      "ReturnLineStagedEvent": "$ref:$.channels.warehouse.returns-processing.events.subscribe.message.oneOf[8].payload",
       "ProductClassifiedEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.payload",
       "AllocatedLine": "$ref:$.channels.warehouse.order-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data.properties.lines.items",
       "OrderAllocatedEvent": "$ref:$.channels.warehouse.order-management.events.publish.message.oneOf[0].payload",
