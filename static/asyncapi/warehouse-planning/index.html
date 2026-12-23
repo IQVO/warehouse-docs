@@ -69,8 +69,9 @@ appointment events are NO LONGER consumed, and a deployment that still sets
 (fulfillment-execution, topic <code>warehouse.fulfillment.events</code>, group
 <code>OBSERVED_CAPACITY_CONSUMER_GROUP</code>) keeps a local observed-capacity read
 model current that feeds an ADVISORY planned-versus-observed variance; it
-never changes a planned capacity and is attributed to the configured site
-(<code>DEMAND_SITE_ID</code>). Both consumers dead-letter unusable payloads to
+never changes a planned capacity and is attributed to the event's optional
+<code>site_id</code>, or to the configured fallback site (<code>DEMAND_SITE_ID</code>) when the
+event carries none (ADR 0028). Both consumers dead-letter unusable payloads to
 <code>&lt;topic&gt;.dlq</code>.</p>
 <p><strong>Consumed (ADR 0022).</strong> labor-performance's <code>LaborStandardDefined</code> and
 <code>LaborStandardRevised</code> (topic <code>warehouse.labor-performance.events</code>, its
@@ -1052,6 +1053,10 @@ CloudEvents 1.0, or a TaskCompleted without <code>task_id</code>/<code>task_type
 <code>warehouse.fulfillment.events.dlq</code> (raw bytes plus <code>x-dlq-*</code> headers).</p>
 </div></div><p class="text-gray-600 text-sm mt-2">Consume fulfillment-execution&#x27;s TaskCompleted.</p><div class="mt-2"><div class="prose max-w-none text-sm"><p>Consumed by this service into a LOCAL observed-capacity read model
 (<code>observed_capacity</code>, one row per location + process type + minute; additive).
+The location is the event's optional <code>data.site_id</code> (surrounding space trimmed), or the
+configured fallback site <code>DEMAND_SITE_ID</code> when it is absent or blank (ADR 0028, which
+supersedes ADR 0017 decision 3 for completions; rows written before it stay under the
+fallback site and are not rewritten).
 It feeds the ADVISORY planned-versus-observed variance
 (<code>GET /capacity-plans/{id}/variance</code>, <code>get_capacity_plan_variance</code>); it never
 changes a planned capacity and never republishes a plan. The idempotency claim on
