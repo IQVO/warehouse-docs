@@ -4,7 +4,7 @@
   "info": {
     "title": "Workforce Management Events",
     "version": "1.0.0",
-    "description": "Domain-event catalog for **Workforce Management**, a Supporting bounded\ncontext in the WES (Warehouse Execution Systems) subdomain. It owns \"who\nis on shift, on which process path, at what rate; direct vs indirect\nhours\" — the shift-start planning horizon (a human commits a split of\nheadcount across paths) plus intra-shift assignment tracking (moving\nassociates between paths as backlogs deviate). It stops at the path\nboundary: it never links an associate to a specific task, and it never\ndecides a rebalance — it makes the labor picture legible and enforces its\ninvariants.\n\nThree aggregates raise the events documented here:\n\n- `AssociateShift` (package `internal/domain/associate`) — roster entry:\n  who is on, their certifications, their break state, their logged hours.\n  Raises `AssociateShiftStarted`, `AssociateCertified`,\n  `AssociateBreakStarted`, `AssociateBreakEnded`, `AssociateShiftEnded`.\n- `ShiftPlan` (package `internal/domain/shiftplan`) — the committed split\n  of headcount across paths for one site's shift (`siteCode`; `buildingId`\n  is its deprecated alias, ADR 0035), made of `PathPlan`\n  lines. Raises `ShiftPlanProposed`, `ShiftPlanCommitted` and the\n  staffing-gap flag `PathUnderstaffed`.\n- `LaborAssignment` (package `internal/domain/assignment`) — one\n  associate on one path for an interval, with exactly one ACTIVE\n  assignment per associate at a time. Raises `LaborAssigned` and\n  `LaborReassigned`.\n\n**Envelope (mandatory).** Every Kafka message this service produces or\nconsumes is a CloudEvents 1.0 event in *structured content mode*\n(ADR-0026, superseding the envelope half of ADR-0004): the Kafka message\nvalue is the JSON event format, content type\n`application/cloudevents+json`, and every message carries the Kafka header\n`content-type: application/cloudevents+json; charset=UTF-8` alongside the\nW3C `traceparent`/`tracestate` headers. All of `specversion` (`1.0`),\n`id`, `source` (`/warehouse/workforce-management`), `type`, `subject`,\n`time`, `datacontenttype` (`application/json`) and `dataschema` are\nREQUIRED; the bounded context's own payload sits under `data`. There is\nno flat envelope and no envelope toggle.\n\n**Type naming convention.** The CloudEvents `type` attribute is\nreverse-DNS dotted and follows the exact shape\n`com.warehouse.<subdomain>.<bounded-context>.<entity>.<EventName>`, all\nlowercase except the final PascalCase event name. For this context the\nsubdomain is `wes` and the bounded context is `workforce-management`, so\nfor example a committed shift plan is published as\n`com.warehouse.wes.workforce-management.shiftplan.ShiftPlanCommitted`.\nThe `entity` segment is the aggregate that raises the event —\n`associate`, `shiftplan` or `assignment`. `PathUnderstaffed` uses\n`shiftplan`, since the gap is measured against a committed `ShiftPlan`'s\nplanned heads. A breaking payload change gets a new `.v2` type and a new\n`dataschema` version, never a mutation of the old one.\n\n**dataschema.** `urn:warehouse:workforce-management:<stream>:<EventName>:v1`\nwhere `<stream>` is `events` for `warehouse.workforce.events` and\n`analytics` for `warehouse.workforce.analytics`. The same occurrence keeps\nthe same `type` on both topics; `dataschema` names the payload shape.\n\n**Subject.** The aggregate instance id: the associate id for\n`associate`/`assignment` events, the path id for `PathUnderstaffed` and\n`ShiftPlanProposed`, and the ShiftPlan aggregate id\n`<buildingId>/<shiftId>` for `ShiftPlanCommitted` (the same value as the\nintegration message's Kafka key). The first segment of that id IS the site\ncode (ADR 0035): the subject and the Kafka key are unchanged by the\nsiteCode convergence, so no consumer's partitioning or ordering moves.\n\n**siteCode / buildingId (ADR 0035).** The ShiftPlan key has one canonical\nname, `siteCode` (the facility-layout Site code), and one deprecated alias,\n`buildingId`, with the SAME value. `ShiftPlanProposed` and\n`ShiftPlanCommitted` (v1, both topics where published) therefore carry\n`site_code` next to the unchanged, now deprecated, `building_id`. The\nchange is additive: no `.v2`, nothing removed, `site_code` is not\n`required` in the schema because messages produced before the addition lack\nit. Removing `building_id` is a future breaking change with its own ADR.\n\n**Which events leave the process on which topic.** The integration topic\n`warehouse.workforce.events` carries **only** `ShiftPlanCommitted`, fanned\nout into one message per `PathPlan` line. Every event in this catalog is\npublished to the internal analytics topic\n`warehouse.workforce.analytics` (consumed by this service's own analytics\nprojector, ADR-0010). Each message below pins its exact `type` and\n`dataschema` and documents the payload actually on the wire.\n",
+    "description": "Domain-event catalog for **Workforce Management**, a Supporting bounded\ncontext in the WES (Warehouse Execution Systems) subdomain. It owns \"who\nis on shift, on which process path, at what rate; direct vs indirect\nhours\" — the shift-start planning horizon (a human commits a split of\nheadcount across paths) plus intra-shift assignment tracking (moving\nassociates between paths as backlogs deviate). It stops at the path\nboundary: it never links an associate to a specific task, and it never\ndecides a rebalance — it makes the labor picture legible and enforces its\ninvariants.\n\nThree aggregates raise the events documented here:\n\n- `AssociateShift` (package `internal/domain/associate`) — roster entry:\n  who is on, their certifications, their break state, their logged hours.\n  Raises `AssociateShiftStarted`, `AssociateCertified`,\n  `AssociateBreakStarted`, `AssociateBreakEnded`, `AssociateShiftEnded`.\n- `ShiftPlan` (package `internal/domain/shiftplan`) — the committed split\n  of headcount across paths for one site's shift (`siteCode`; `buildingId`\n  is its deprecated alias, ADR 0035), made of `PathPlan`\n  lines. Raises `ShiftPlanProposed`, `ShiftPlanCommitted` and the\n  staffing-gap flag `PathUnderstaffed`.\n- `LaborAssignment` (package `internal/domain/assignment`) — one\n  associate on one path for an interval, with exactly one ACTIVE\n  assignment per associate at a time. Raises `LaborAssigned` and\n  `LaborReassigned`.\n\n**Envelope (mandatory).** Every Kafka message this service produces or\nconsumes is a CloudEvents 1.0 event in *structured content mode*\n(ADR-0026, superseding the envelope half of ADR-0004): the Kafka message\nvalue is the JSON event format, content type\n`application/cloudevents+json`, and every message carries the Kafka header\n`content-type: application/cloudevents+json; charset=UTF-8` alongside the\nW3C `traceparent`/`tracestate` headers. All of `specversion` (`1.0`),\n`id`, `source` (`/warehouse/workforce-management`), `type`, `subject`,\n`time`, `datacontenttype` (`application/json`) and `dataschema` are\nREQUIRED; the bounded context's own payload sits under `data`. There is\nno flat envelope and no envelope toggle.\n\n**Type naming convention.** The CloudEvents `type` attribute is\nreverse-DNS dotted and follows the exact shape\n`com.warehouse.<subdomain>.<bounded-context>.<entity>.<EventName>`, all\nlowercase except the final PascalCase event name. For this context the\nsubdomain is `wes` and the bounded context is `workforce-management`, so\nfor example a committed shift plan is published as\n`com.warehouse.wes.workforce-management.shiftplan.ShiftPlanCommitted`.\nThe `entity` segment is the aggregate that raises the event —\n`associate`, `shiftplan` or `assignment`. `PathUnderstaffed` uses\n`shiftplan`, since the gap is measured against a committed `ShiftPlan`'s\nplanned heads. A breaking payload change gets a new `.v2` type and a new\n`dataschema` version, never a mutation of the old one.\n\n**dataschema.** `urn:warehouse:workforce-management:<stream>:<EventName>:v1`\nwhere `<stream>` is `events` for `warehouse.workforce.events` and\n`analytics` for `warehouse.workforce.analytics`. The same occurrence keeps\nthe same `type` on both topics; `dataschema` names the payload shape.\n\n**Subject.** The aggregate instance id: the associate id for\n`associate`/`assignment` events, the path id for `PathUnderstaffed` and\n`ShiftPlanProposed`, and the ShiftPlan aggregate id\n`<buildingId>/<shiftId>` for `ShiftPlanCommitted` (the same value as the\nintegration message's Kafka key). The first segment of that id IS the site\ncode (ADR 0035): the subject and the Kafka key are unchanged by the\nsiteCode convergence, so no consumer's partitioning or ordering moves.\n\n**siteCode / buildingId (ADR 0035).** The ShiftPlan key has one canonical\nname, `siteCode` (the facility-layout Site code), and one deprecated alias,\n`buildingId`, with the SAME value. `ShiftPlanProposed` and\n`ShiftPlanCommitted` (v1, both topics where published) therefore carry\n`site_code` next to the unchanged, now deprecated, `building_id`. The\nchange is additive: no `.v2`, nothing removed, `site_code` is not\n`required` in the schema because messages produced before the addition lack\nit. Removing `building_id` is a future breaking change with its own ADR.\n\n**Which events leave the process on which topic.** The integration topic\n`warehouse.workforce.events` carries `ShiftPlanCommitted`, fanned out into\none message per `PathPlan` line, and (ADR 0046, additive) the two attendance\nevents `AssociateShiftStarted` and `AssociateShiftEnded`, one message each.\nNothing else is on it. Every event in this catalog is\npublished to the internal analytics topic\n`warehouse.workforce.analytics` (consumed by this service's own analytics\nprojector, ADR-0010). Each message below pins its exact `type` and\n`dataschema` and documents the payload actually on the wire.\n",
     "contact": {
       "name": "Workforce Management — claudioed",
       "url": "https://github.com/claudioed/workforce-management",
@@ -47,7 +47,7 @@
       "subscribe": {
         "operationId": "consumeWorkforceEvents",
         "summary": "Consume Workforce Management domain events.",
-        "description": "Subscribe to the Workforce Management domain-event stream. Every\nmessage is a CloudEvents 1.0 structured-mode event; route on the full\n`type` context attribute, which follows\n`com.warehouse.wes.workforce-management.<entity>.<EventName>`.\n\nOnly `ShiftPlanCommitted` is published to this topic, fanned out into\none message per `PathPlan` line of the committed plan, each with its\nown unique `id`. The remaining messages listed here are published to\nthe analytics topic only — see each message's description.\n",
+        "description": "Subscribe to the Workforce Management domain-event stream. Every\nmessage is a CloudEvents 1.0 structured-mode event; route on the full\n`type` context attribute, which follows\n`com.warehouse.wes.workforce-management.<entity>.<EventName>`.\n\nTwo kinds of message are published to this topic: `ShiftPlanCommitted`,\nfanned out into one message per `PathPlan` line of the committed plan,\neach with its own unique `id`; and the attendance events\n`AssociateShiftStarted` and `AssociateShiftEnded`, one message each,\nkeyed by the associate id (ADR 0046). The remaining messages listed\nhere are published to the analytics topic only — see each message's\ndescription.\n",
         "tags": [
           {
             "name": "workforce-management"
@@ -59,7 +59,7 @@
               "name": "ShiftPlanCommitted",
               "title": "Shift plan committed",
               "summary": "A human committed a headcount split across process paths for a site's shift.",
-              "description": "Raised by the `ShiftPlan` aggregate when a human commits the split of\nheadcount across process paths for one site's shift. The commit\nis validated in the domain: `plannedHeads(path)` must not exceed\n`installedStations(path)`, and planned hours must fit the shift's max\nhours.\n\n**Published to `warehouse.workforce.events`.** This is the only\ndomain event on the integration topic; wes-work-planning dispatches on\nits exact `type`. The adapter loads the committed\nplan through the `ShiftPlanRepo` and **fans the single domain event\nout into one Kafka message per `PathPlan` line** — a plan committed\nwith three path lines produces three messages on\n`warehouse.workforce.events`, each carrying that one line's\n`path_id`, `planned_heads`, `planned_rate` and `planned_hours`\nalongside the plan's `site_code` (canonical) and `building_id`\n(deprecated, same value) and `shift_id`. Consumers must\ntherefore expect N messages per commit, not one, and must not assume\na message carries the whole plan. Every line message has its own\nunique CloudEvents `id` (minted once and persisted with the outbox\nrow, so a redelivery repeats it); `subject` is the ShiftPlan aggregate\nid `<buildingId>/<shiftId>`, identical to the Kafka key.\n",
+              "description": "Raised by the `ShiftPlan` aggregate when a human commits the split of\nheadcount across process paths for one site's shift. The commit\nis validated in the domain: `plannedHeads(path)` must not exceed\n`installedStations(path)`, and planned hours must fit the shift's max\nhours.\n\n**Published to `warehouse.workforce.events`.** This is the only\nplan event on the integration topic (the attendance events\n`AssociateShiftStarted` and `AssociateShiftEnded` share it, ADR 0046);\nwes-work-planning dispatches on its exact `type`. The adapter loads the committed\nplan through the `ShiftPlanRepo` and **fans the single domain event\nout into one Kafka message per `PathPlan` line** — a plan committed\nwith three path lines produces three messages on\n`warehouse.workforce.events`, each carrying that one line's\n`path_id`, `planned_heads`, `planned_rate` and `planned_hours`\nalongside the plan's `site_code` (canonical) and `building_id`\n(deprecated, same value) and `shift_id`. Consumers must\ntherefore expect N messages per commit, not one, and must not assume\na message carries the whole plan. Every line message has its own\nunique CloudEvents `id` (minted once and persisted with the outbox\nrow, so a redelivery repeats it); `subject` is the ShiftPlan aggregate\nid `<buildingId>/<shiftId>`, identical to the Kafka key.\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -254,6 +254,180 @@
                   }
                 }
               ]
+            },
+            {
+              "x-no-consumer-reason": "pending: intended consumer workforce-scheduling (workforce-management ADR 0046) is not built or registered yet; it must declare the type in its asyncapi",
+              "name": "AssociateShiftStarted",
+              "title": "Associate shift started (integration)",
+              "summary": "An associate's roster entry opened at a site; the clock-in fact other contexts compare with their schedule.",
+              "description": "Published to `warehouse.workforce.events` (ADR 0046, additive). The\nintegration form of the event: same `type` as the analytics message,\n`dataschema` `urn:warehouse:workforce-management:events:AssociateShiftStarted:v1`\nand a payload of the associate and, when known, the site. The\ncertifications held at shift start are not carried; they are not an\nattendance fact. `time` is when the roster entry was created.\n\nKafka key and `subject` are the associate id. One message per\noccurrence, with an `id` minted once and persisted with the outbox row.\n`site_code` is omitted when the site is unknown (a roster entry\ncreated before the site was recorded): consumers must treat absence as\n\"unknown\", never as a site and never as \"all sites\". No shift key is\ncarried: a roster entry has none; a consumer matches the associate and\nsite to its own shift window by `time`.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "associate"
+                },
+                {
+                  "name": "workforce-management"
+                }
+              ],
+              "payload": {
+                "title": "AssociateShiftStarted CloudEvent (integration)",
+                "description": "CloudEvent for the integration form of an associate's shift start.",
+                "allOf": [
+                  "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Fixed type for this event.",
+                        "const": "com.warehouse.wes.workforce-management.associate.AssociateShiftStarted",
+                        "x-parser-schema-id": "<anonymous-schema-22>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "description": "Fixed dataschema for this event.",
+                        "const": "urn:warehouse:workforce-management:events:AssociateShiftStarted:v1",
+                        "x-parser-schema-id": "<anonymous-schema-23>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "description": "The associate now on shift, and the site when known.",
+                        "required": [
+                          "associate_id"
+                        ],
+                        "properties": {
+                          "associate_id": {
+                            "type": "string",
+                            "description": "Identifier of the associate.",
+                            "x-parser-schema-id": "<anonymous-schema-25>"
+                          },
+                          "site_code": {
+                            "type": "string",
+                            "description": "Canonical site the associate works at (ADR 0034). Omitted\nwhen the site is unknown; absence means unknown, not\n\"all sites\". Not `required`: roster entries created before\nthe site was recorded lack it.\n",
+                            "x-parser-schema-id": "<anonymous-schema-26>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-24>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-21>"
+                  }
+                ],
+                "x-parser-schema-id": "AssociateShiftStartedIntegrationEvent"
+              },
+              "examples": [
+                {
+                  "name": "clockedInAtSite",
+                  "summary": "Associate A-1001 starts a shift at site BLD1.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "7a3e1c9d-2b4f-4e8a-91d6-0c5b8f2a6d13",
+                    "source": "/warehouse/workforce-management",
+                    "type": "com.warehouse.wes.workforce-management.associate.AssociateShiftStarted",
+                    "subject": "A-1001",
+                    "time": "2026-08-21T22:05:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-management:events:AssociateShiftStarted:v1",
+                    "data": {
+                      "associate_id": "A-1001",
+                      "site_code": "BLD1"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "x-no-consumer-reason": "pending: intended consumer workforce-scheduling (workforce-management ADR 0046) is not built or registered yet; it must declare the type in its asyncapi",
+              "name": "AssociateShiftEnded",
+              "title": "Associate shift ended (integration)",
+              "summary": "An associate's roster entry closed at a site; the clock-out fact other contexts compare with their schedule.",
+              "description": "Published to `warehouse.workforce.events` (ADR 0046, additive). The\nintegration form of the event, `dataschema`\n`urn:warehouse:workforce-management:events:AssociateShiftEnded:v1`.\nSame keying, `site_code` and unknown-site rules as\n`AssociateShiftStartedIntegration`. Ending an already-ended shift\nraises nothing, so there is at most one such message per roster entry.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "associate"
+                },
+                {
+                  "name": "workforce-management"
+                }
+              ],
+              "payload": {
+                "title": "AssociateShiftEnded CloudEvent (integration)",
+                "description": "CloudEvent for the integration form of an associate's shift end.",
+                "allOf": [
+                  "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Fixed type for this event.",
+                        "const": "com.warehouse.wes.workforce-management.associate.AssociateShiftEnded",
+                        "x-parser-schema-id": "<anonymous-schema-28>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "description": "Fixed dataschema for this event.",
+                        "const": "urn:warehouse:workforce-management:events:AssociateShiftEnded:v1",
+                        "x-parser-schema-id": "<anonymous-schema-29>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "description": "The associate whose shift closed, and the site when known.",
+                        "required": [
+                          "associate_id"
+                        ],
+                        "properties": {
+                          "associate_id": {
+                            "type": "string",
+                            "description": "Identifier of the associate.",
+                            "x-parser-schema-id": "<anonymous-schema-31>"
+                          },
+                          "site_code": {
+                            "type": "string",
+                            "description": "Canonical site the associate works at (ADR 0034). Omitted\nwhen the site is unknown; absence means unknown, not\n\"all sites\". Not `required`: roster entries created before\nthe site was recorded lack it.\n",
+                            "x-parser-schema-id": "<anonymous-schema-32>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-30>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-27>"
+                  }
+                ],
+                "x-parser-schema-id": "AssociateShiftEndedIntegrationEvent"
+              },
+              "examples": [
+                {
+                  "name": "clockedOutAtSite",
+                  "summary": "Associate A-1001 ends the shift at site BLD1.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "b81d4f6a-3c27-4a95-8e0b-5d9a1c7e4f20",
+                    "source": "/warehouse/workforce-management",
+                    "type": "com.warehouse.wes.workforce-management.associate.AssociateShiftEnded",
+                    "subject": "A-1001",
+                    "time": "2026-08-22T06:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-management:events:AssociateShiftEnded:v1",
+                    "data": {
+                      "associate_id": "A-1001",
+                      "site_code": "BLD1"
+                    }
+                  }
+                }
+              ]
             }
           ]
         }
@@ -303,13 +477,13 @@
                         "type": "string",
                         "description": "Fixed type for this event (same occurrence type as the integration message).",
                         "const": "com.warehouse.wes.workforce-management.shiftplan.ShiftPlanCommitted",
-                        "x-parser-schema-id": "<anonymous-schema-22>"
+                        "x-parser-schema-id": "<anonymous-schema-34>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:ShiftPlanCommitted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-23>"
+                        "x-parser-schema-id": "<anonymous-schema-35>"
                       },
                       "data": {
                         "type": "object",
@@ -322,24 +496,24 @@
                           "site_code": {
                             "type": "string",
                             "description": "Canonical name of the shift-plan key (ADR 0035): the Site\ncode the shift plan was committed for. Carries the SAME\nvalue as `building_id`. Added after v1 shipped, so it is\ndeliberately not `required` -- messages produced before\nthe addition lack it; consumers must fall back to\n`building_id` when it is absent.\n",
-                            "x-parser-schema-id": "<anonymous-schema-25>"
+                            "x-parser-schema-id": "<anonymous-schema-37>"
                           },
                           "building_id": {
                             "type": "string",
                             "deprecated": true,
                             "description": "DEPRECATED -- use `site_code`; same value. Kept, not\nremoved (additive change, no `.v2`); removal needs a later\nbreaking ADR. Site the shift plan was committed for.\n",
-                            "x-parser-schema-id": "<anonymous-schema-26>"
+                            "x-parser-schema-id": "<anonymous-schema-38>"
                           },
                           "shift_id": {
                             "type": "string",
                             "description": "Shift the plan covers.",
-                            "x-parser-schema-id": "<anonymous-schema-27>"
+                            "x-parser-schema-id": "<anonymous-schema-39>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-24>"
+                        "x-parser-schema-id": "<anonymous-schema-36>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-21>"
+                    "x-parser-schema-id": "<anonymous-schema-33>"
                   }
                 ],
                 "x-parser-schema-id": "ShiftPlanCommittedAnalyticsEvent"
@@ -397,13 +571,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.shiftplan.ShiftPlanProposed",
-                        "x-parser-schema-id": "<anonymous-schema-29>"
+                        "x-parser-schema-id": "<anonymous-schema-41>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:ShiftPlanProposed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-30>"
+                        "x-parser-schema-id": "<anonymous-schema-42>"
                       },
                       "data": {
                         "type": "object",
@@ -418,35 +592,35 @@
                           "site_code": {
                             "type": "string",
                             "description": "Canonical name of the shift-plan key (ADR 0035): the Site\ncode the proposal was computed for. Carries the SAME\nvalue as `building_id`. Added after v1 shipped, so it is\ndeliberately not `required`; consumers must fall back to\n`building_id` when it is absent.\n",
-                            "x-parser-schema-id": "<anonymous-schema-32>"
+                            "x-parser-schema-id": "<anonymous-schema-44>"
                           },
                           "building_id": {
                             "type": "string",
                             "deprecated": true,
                             "description": "DEPRECATED -- use `site_code`; same value. Kept, not\nremoved (additive change, no `.v2`); removal needs a later\nbreaking ADR. Site the proposal was computed for.\n",
-                            "x-parser-schema-id": "<anonymous-schema-33>"
+                            "x-parser-schema-id": "<anonymous-schema-45>"
                           },
                           "path_id": {
                             "type": "string",
                             "description": "Process path the heads were proposed for.",
-                            "x-parser-schema-id": "<anonymous-schema-34>"
+                            "x-parser-schema-id": "<anonymous-schema-46>"
                           },
                           "planned_heads": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Proposed heads, computed as ceil(charge / plannedRate).",
-                            "x-parser-schema-id": "<anonymous-schema-35>"
+                            "x-parser-schema-id": "<anonymous-schema-47>"
                           },
                           "planned_rate": {
                             "type": "number",
                             "description": "Planned units per hour per head used in the computation.",
-                            "x-parser-schema-id": "<anonymous-schema-36>"
+                            "x-parser-schema-id": "<anonymous-schema-48>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-31>"
+                        "x-parser-schema-id": "<anonymous-schema-43>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-28>"
+                    "x-parser-schema-id": "<anonymous-schema-40>"
                   }
                 ],
                 "x-parser-schema-id": "ShiftPlanProposedEvent"
@@ -506,13 +680,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.shiftplan.PathUnderstaffed",
-                        "x-parser-schema-id": "<anonymous-schema-38>"
+                        "x-parser-schema-id": "<anonymous-schema-50>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:PathUnderstaffed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-39>"
+                        "x-parser-schema-id": "<anonymous-schema-51>"
                       },
                       "data": {
                         "type": "object",
@@ -526,31 +700,31 @@
                           "path_id": {
                             "type": "string",
                             "description": "Process path whose active assignments fall short of plan.",
-                            "x-parser-schema-id": "<anonymous-schema-41>"
+                            "x-parser-schema-id": "<anonymous-schema-53>"
                           },
                           "planned_heads": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Heads committed to this path on the current ShiftPlan.",
-                            "x-parser-schema-id": "<anonymous-schema-42>"
+                            "x-parser-schema-id": "<anonymous-schema-54>"
                           },
                           "active_heads": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Count of currently ACTIVE LaborAssignments on this path.",
-                            "x-parser-schema-id": "<anonymous-schema-43>"
+                            "x-parser-schema-id": "<anonymous-schema-55>"
                           },
                           "site_code": {
                             "type": "string",
                             "description": "ADDITIVE and optional (ADR 0034; the payload stays v1). The canonical Site code (the facility-layout Site code, the same identifier warehouse-planning carries as `site_id`) the gap was computed for: `active_heads` then counts only associates with an active shift at that site. Omitted when the gap was computed fleet-wide, so consumers MUST treat absence as \"unscoped\" (every site together), never as a particular site.",
                             "example": "WH1",
-                            "x-parser-schema-id": "<anonymous-schema-44>"
+                            "x-parser-schema-id": "<anonymous-schema-56>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-40>"
+                        "x-parser-schema-id": "<anonymous-schema-52>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-37>"
+                    "x-parser-schema-id": "<anonymous-schema-49>"
                   }
                 ],
                 "x-parser-schema-id": "PathUnderstaffedEvent"
@@ -601,7 +775,7 @@
               "name": "AssociateShiftStarted",
               "title": "Associate shift started",
               "summary": "An associate's roster entry was created for the shift, with their certifications.",
-              "description": "Raised by the `AssociateShift` aggregate when an associate's shift\nroster entry is created. The associate's certifications are the\nqualification gate for assignment: an associate untrained on a path\ncannot be placed on it.\n\n**Not on the integration topic.** Published only to the internal\nanalytics topic `warehouse.workforce.analytics` (dataschema\n`urn:warehouse:workforce-management:analytics:<EventName>:v1`).\n",
+              "description": "Raised by the `AssociateShift` aggregate when an associate's shift\nroster entry is created. The associate's certifications are the\nqualification gate for assignment: an associate untrained on a path\ncannot be placed on it.\n\n**Analytics form.** This message is the analytics-topic form\n(`warehouse.workforce.analytics`, dataschema\n`urn:warehouse:workforce-management:analytics:<EventName>:v1`). Same\n`type` as `AssociateShiftStartedIntegration` (ADR 0046), a different `dataschema` and\npayload; that one is on the integration topic.\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -628,13 +802,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.associate.AssociateShiftStarted",
-                        "x-parser-schema-id": "<anonymous-schema-46>"
+                        "x-parser-schema-id": "<anonymous-schema-58>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:AssociateShiftStarted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-47>"
+                        "x-parser-schema-id": "<anonymous-schema-59>"
                       },
                       "data": {
                         "type": "object",
@@ -646,13 +820,13 @@
                           "associate_id": {
                             "type": "string",
                             "description": "Identifier of the associate starting the shift.",
-                            "x-parser-schema-id": "<anonymous-schema-49>"
+                            "x-parser-schema-id": "<anonymous-schema-61>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-48>"
+                        "x-parser-schema-id": "<anonymous-schema-60>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-45>"
+                    "x-parser-schema-id": "<anonymous-schema-57>"
                   }
                 ],
                 "x-parser-schema-id": "AssociateShiftStartedEvent"
@@ -708,13 +882,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.associate.AssociateCertified",
-                        "x-parser-schema-id": "<anonymous-schema-51>"
+                        "x-parser-schema-id": "<anonymous-schema-63>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:AssociateCertified:v1",
-                        "x-parser-schema-id": "<anonymous-schema-52>"
+                        "x-parser-schema-id": "<anonymous-schema-64>"
                       },
                       "data": {
                         "type": "object",
@@ -727,18 +901,18 @@
                           "associate_id": {
                             "type": "string",
                             "description": "Identifier of the associate being certified.",
-                            "x-parser-schema-id": "<anonymous-schema-54>"
+                            "x-parser-schema-id": "<anonymous-schema-66>"
                           },
                           "certification": {
                             "type": "string",
                             "description": "The named qualification granted, e.g. \"hazmat\".",
-                            "x-parser-schema-id": "<anonymous-schema-55>"
+                            "x-parser-schema-id": "<anonymous-schema-67>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-53>"
+                        "x-parser-schema-id": "<anonymous-schema-65>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-50>"
+                    "x-parser-schema-id": "<anonymous-schema-62>"
                   }
                 ],
                 "x-parser-schema-id": "AssociateCertifiedEvent"
@@ -795,13 +969,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.associate.AssociateBreakStarted",
-                        "x-parser-schema-id": "<anonymous-schema-57>"
+                        "x-parser-schema-id": "<anonymous-schema-69>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:AssociateBreakStarted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-58>"
+                        "x-parser-schema-id": "<anonymous-schema-70>"
                       },
                       "data": {
                         "type": "object",
@@ -813,13 +987,13 @@
                           "associate_id": {
                             "type": "string",
                             "description": "Identifier of the associate starting a break.",
-                            "x-parser-schema-id": "<anonymous-schema-60>"
+                            "x-parser-schema-id": "<anonymous-schema-72>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-59>"
+                        "x-parser-schema-id": "<anonymous-schema-71>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-56>"
+                    "x-parser-schema-id": "<anonymous-schema-68>"
                   }
                 ],
                 "x-parser-schema-id": "AssociateBreakStartedEvent"
@@ -875,13 +1049,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.associate.AssociateBreakEnded",
-                        "x-parser-schema-id": "<anonymous-schema-62>"
+                        "x-parser-schema-id": "<anonymous-schema-74>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:AssociateBreakEnded:v1",
-                        "x-parser-schema-id": "<anonymous-schema-63>"
+                        "x-parser-schema-id": "<anonymous-schema-75>"
                       },
                       "data": {
                         "type": "object",
@@ -893,13 +1067,13 @@
                           "associate_id": {
                             "type": "string",
                             "description": "Identifier of the associate ending a break.",
-                            "x-parser-schema-id": "<anonymous-schema-65>"
+                            "x-parser-schema-id": "<anonymous-schema-77>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-64>"
+                        "x-parser-schema-id": "<anonymous-schema-76>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-61>"
+                    "x-parser-schema-id": "<anonymous-schema-73>"
                   }
                 ],
                 "x-parser-schema-id": "AssociateBreakEndedEvent"
@@ -928,7 +1102,7 @@
               "name": "AssociateShiftEnded",
               "title": "Associate shift ended",
               "summary": "An associate's shift closed, ending all of their active assignments.",
-              "description": "Raised by the `AssociateShift` aggregate when an associate's shift\ncloses. Closing a shift ends every active `LaborAssignment` for that\nassociate, so downstream consumers should treat this as a terminal\nsignal for the associate's labor picture on the shift.\n\n**Not on the integration topic.** Published only to the internal\nanalytics topic `warehouse.workforce.analytics` (dataschema\n`urn:warehouse:workforce-management:analytics:<EventName>:v1`).\n",
+              "description": "Raised by the `AssociateShift` aggregate when an associate's shift\ncloses. Closing a shift ends every active `LaborAssignment` for that\nassociate, so downstream consumers should treat this as a terminal\nsignal for the associate's labor picture on the shift.\n\n**Analytics form.** This message is the analytics-topic form\n(`warehouse.workforce.analytics`, dataschema\n`urn:warehouse:workforce-management:analytics:<EventName>:v1`). Same\n`type` as `AssociateShiftEndedIntegration` (ADR 0046), a different `dataschema` and\npayload; that one is on the integration topic.\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -955,13 +1129,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.associate.AssociateShiftEnded",
-                        "x-parser-schema-id": "<anonymous-schema-67>"
+                        "x-parser-schema-id": "<anonymous-schema-79>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:AssociateShiftEnded:v1",
-                        "x-parser-schema-id": "<anonymous-schema-68>"
+                        "x-parser-schema-id": "<anonymous-schema-80>"
                       },
                       "data": {
                         "type": "object",
@@ -973,13 +1147,13 @@
                           "associate_id": {
                             "type": "string",
                             "description": "Identifier of the associate whose shift ended.",
-                            "x-parser-schema-id": "<anonymous-schema-70>"
+                            "x-parser-schema-id": "<anonymous-schema-82>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-69>"
+                        "x-parser-schema-id": "<anonymous-schema-81>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-66>"
+                    "x-parser-schema-id": "<anonymous-schema-78>"
                   }
                 ],
                 "x-parser-schema-id": "AssociateShiftEndedEvent"
@@ -1035,13 +1209,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.assignment.LaborAssigned",
-                        "x-parser-schema-id": "<anonymous-schema-72>"
+                        "x-parser-schema-id": "<anonymous-schema-84>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:LaborAssigned:v1",
-                        "x-parser-schema-id": "<anonymous-schema-73>"
+                        "x-parser-schema-id": "<anonymous-schema-85>"
                       },
                       "data": {
                         "type": "object",
@@ -1054,12 +1228,12 @@
                           "associate_id": {
                             "type": "string",
                             "description": "Identifier of the assigned associate.",
-                            "x-parser-schema-id": "<anonymous-schema-75>"
+                            "x-parser-schema-id": "<anonymous-schema-87>"
                           },
                           "path_id": {
                             "type": "string",
                             "description": "Process path the associate now works, e.g. \"pack\". Never a task id.",
-                            "x-parser-schema-id": "<anonymous-schema-76>"
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           },
                           "initiated_by": {
                             "type": "object",
@@ -1075,34 +1249,34 @@
                                   "a2a"
                                 ],
                                 "description": "The agent surface the call arrived through; set by the adapter.",
-                                "x-parser-schema-id": "<anonymous-schema-77>"
+                                "x-parser-schema-id": "<anonymous-schema-89>"
                               },
                               "proposal_id": {
                                 "type": "string",
                                 "maxLength": 128,
                                 "description": "Identifier of the proposal the agent executed, when given.",
-                                "x-parser-schema-id": "<anonymous-schema-78>"
+                                "x-parser-schema-id": "<anonymous-schema-90>"
                               },
                               "approved_by": {
                                 "type": "string",
                                 "maxLength": 128,
                                 "description": "Identifier of the human who approved the proposal, when given.",
-                                "x-parser-schema-id": "<anonymous-schema-79>"
+                                "x-parser-schema-id": "<anonymous-schema-91>"
                               },
                               "agent_id": {
                                 "type": "string",
                                 "maxLength": 128,
                                 "description": "Identifier of the calling agent, when given.",
-                                "x-parser-schema-id": "<anonymous-schema-80>"
+                                "x-parser-schema-id": "<anonymous-schema-92>"
                               }
                             },
                             "x-parser-schema-id": "InitiatedBy"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-74>"
+                        "x-parser-schema-id": "<anonymous-schema-86>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-71>"
+                    "x-parser-schema-id": "<anonymous-schema-83>"
                   }
                 ],
                 "x-parser-schema-id": "LaborAssignedEvent"
@@ -1183,13 +1357,13 @@
                         "type": "string",
                         "description": "Fixed type for this event.",
                         "const": "com.warehouse.wes.workforce-management.assignment.LaborReassigned",
-                        "x-parser-schema-id": "<anonymous-schema-82>"
+                        "x-parser-schema-id": "<anonymous-schema-94>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "Fixed dataschema for this event.",
                         "const": "urn:warehouse:workforce-management:analytics:LaborReassigned:v1",
-                        "x-parser-schema-id": "<anonymous-schema-83>"
+                        "x-parser-schema-id": "<anonymous-schema-95>"
                       },
                       "data": {
                         "type": "object",
@@ -1203,24 +1377,24 @@
                           "associate_id": {
                             "type": "string",
                             "description": "Identifier of the reassigned associate.",
-                            "x-parser-schema-id": "<anonymous-schema-85>"
+                            "x-parser-schema-id": "<anonymous-schema-97>"
                           },
                           "from_path_id": {
                             "type": "string",
                             "description": "Process path whose active assignment was ended.",
-                            "x-parser-schema-id": "<anonymous-schema-86>"
+                            "x-parser-schema-id": "<anonymous-schema-98>"
                           },
                           "to_path_id": {
                             "type": "string",
                             "description": "Process path the associate was moved onto.",
-                            "x-parser-schema-id": "<anonymous-schema-87>"
+                            "x-parser-schema-id": "<anonymous-schema-99>"
                           },
                           "initiated_by": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[8].payload.allOf[1].properties.data.properties.initiated_by"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-84>"
+                        "x-parser-schema-id": "<anonymous-schema-96>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-81>"
+                    "x-parser-schema-id": "<anonymous-schema-93>"
                   }
                 ],
                 "x-parser-schema-id": "LaborReassignedEvent"
@@ -1320,46 +1494,46 @@
                 "enum": [
                   "1.0"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-88>"
+                "x-parser-schema-id": "<anonymous-schema-100>"
               },
               "id": {
                 "type": "string",
                 "description": "CloudEvents id; the cache's dedupe key.",
-                "x-parser-schema-id": "<anonymous-schema-89>"
+                "x-parser-schema-id": "<anonymous-schema-101>"
               },
               "source": {
                 "type": "string",
                 "enum": [
                   "/warehouse/labor-performance"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-90>"
+                "x-parser-schema-id": "<anonymous-schema-102>"
               },
               "type": {
                 "type": "string",
                 "const": "com.warehouse.wes.labor-performance.performance.TaskPerformanceRecorded",
-                "x-parser-schema-id": "<anonymous-schema-91>"
+                "x-parser-schema-id": "<anonymous-schema-103>"
               },
               "subject": {
                 "type": "string",
                 "description": "The associate id (also the Kafka key); the task id when the task could not be scored.",
-                "x-parser-schema-id": "<anonymous-schema-92>"
+                "x-parser-schema-id": "<anonymous-schema-104>"
               },
               "time": {
                 "type": "string",
                 "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-93>"
+                "x-parser-schema-id": "<anonymous-schema-105>"
               },
               "datacontenttype": {
                 "type": "string",
                 "enum": [
                   "application/json"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-94>"
+                "x-parser-schema-id": "<anonymous-schema-106>"
               },
               "dataschema": {
                 "type": "string",
                 "description": "urn:warehouse:labor-performance:events:TaskPerformanceRecorded:v1",
-                "x-parser-schema-id": "<anonymous-schema-95>"
+                "x-parser-schema-id": "<anonymous-schema-107>"
               },
               "data": {
                 "type": "object",
@@ -1374,46 +1548,46 @@
                   "task_id": {
                     "type": "string",
                     "description": "fulfillment-execution's task id, an opaque foreign reference.",
-                    "x-parser-schema-id": "<anonymous-schema-97>"
+                    "x-parser-schema-id": "<anonymous-schema-109>"
                   },
                   "associate_id": {
                     "type": "string",
                     "description": "The associate who completed the task; the empty string means no checked-in occupant (e.g. a robot station).",
-                    "x-parser-schema-id": "<anonymous-schema-98>"
+                    "x-parser-schema-id": "<anonymous-schema-110>"
                   },
                   "task_type": {
                     "type": "string",
                     "description": "PICK, PACK, SLAM, or the empty string when the type could not be resolved.",
-                    "x-parser-schema-id": "<anonymous-schema-99>"
+                    "x-parser-schema-id": "<anonymous-schema-111>"
                   },
                   "efficiency_pct": {
                     "type": "number",
                     "format": "double",
                     "nullable": true,
                     "description": "100 * standard_seconds / actual_seconds, or NULL when unscorable; never coerced to 0.",
-                    "x-parser-schema-id": "<anonymous-schema-100>"
+                    "x-parser-schema-id": "<anonymous-schema-112>"
                   },
                   "actual_seconds": {
                     "type": "integer",
                     "format": "int64",
                     "description": "The measured duration; 0 means unmeasurable.",
-                    "x-parser-schema-id": "<anonymous-schema-101>"
+                    "x-parser-schema-id": "<anonymous-schema-113>"
                   },
                   "idle_seconds_before": {
                     "type": "integer",
                     "format": "int64",
                     "nullable": true,
                     "description": "The idle gap immediately before this task's claim; NULL when not observed (additive field).",
-                    "x-parser-schema-id": "<anonymous-schema-102>"
+                    "x-parser-schema-id": "<anonymous-schema-114>"
                   },
                   "completed_at": {
                     "type": "string",
                     "format": "date-time",
                     "description": "When the associate finished — the business time, distinct from the CloudEvents `time`.",
-                    "x-parser-schema-id": "<anonymous-schema-103>"
+                    "x-parser-schema-id": "<anonymous-schema-115>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-96>"
+                "x-parser-schema-id": "<anonymous-schema-108>"
               }
             },
             "x-parser-schema-id": "TaskPerformanceRecordedEvent"
@@ -1492,45 +1666,45 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-104>"
+                    "x-parser-schema-id": "<anonymous-schema-116>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-105>"
+                    "x-parser-schema-id": "<anonymous-schema-117>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/process-path-management"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-106>"
+                    "x-parser-schema-id": "<anonymous-schema-118>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathCreated",
-                    "x-parser-schema-id": "<anonymous-schema-107>"
+                    "x-parser-schema-id": "<anonymous-schema-119>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The path id (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-108>"
+                    "x-parser-schema-id": "<anonymous-schema-120>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-109>"
+                    "x-parser-schema-id": "<anonymous-schema-121>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-110>"
+                    "x-parser-schema-id": "<anonymous-schema-122>"
                   },
                   "dataschema": {
                     "type": "string",
                     "const": "urn:warehouse:process-path-management:events:ProcessPathCreated:v1",
-                    "x-parser-schema-id": "<anonymous-schema-111>"
+                    "x-parser-schema-id": "<anonymous-schema-123>"
                   },
                   "data": {
                     "type": "object",
@@ -1541,24 +1715,24 @@
                     "properties": {
                       "path_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-113>"
+                        "x-parser-schema-id": "<anonymous-schema-125>"
                       },
                       "match_prefix": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-114>"
+                        "x-parser-schema-id": "<anonymous-schema-126>"
                       },
                       "direct": {
                         "type": "boolean",
                         "description": "Decoded and discarded; absent means false.",
-                        "x-parser-schema-id": "<anonymous-schema-115>"
+                        "x-parser-schema-id": "<anonymous-schema-127>"
                       },
                       "required_capabilities": {
                         "type": "array",
                         "items": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-117>"
+                          "x-parser-schema-id": "<anonymous-schema-129>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-116>"
+                        "x-parser-schema-id": "<anonymous-schema-128>"
                       },
                       "destination_location_role": {
                         "type": "string",
@@ -1568,10 +1742,10 @@
                           "Shipping"
                         ],
                         "description": "Omitted when the path declares none.",
-                        "x-parser-schema-id": "<anonymous-schema-118>"
+                        "x-parser-schema-id": "<anonymous-schema-130>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-112>"
+                    "x-parser-schema-id": "<anonymous-schema-124>"
                   }
                 },
                 "x-parser-schema-id": "ProcessPathCreatedEvent"
@@ -1609,45 +1783,45 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-119>"
+                    "x-parser-schema-id": "<anonymous-schema-131>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-120>"
+                    "x-parser-schema-id": "<anonymous-schema-132>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/process-path-management"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-121>"
+                    "x-parser-schema-id": "<anonymous-schema-133>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathUpdated",
-                    "x-parser-schema-id": "<anonymous-schema-122>"
+                    "x-parser-schema-id": "<anonymous-schema-134>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The path id (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-123>"
+                    "x-parser-schema-id": "<anonymous-schema-135>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-124>"
+                    "x-parser-schema-id": "<anonymous-schema-136>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-125>"
+                    "x-parser-schema-id": "<anonymous-schema-137>"
                   },
                   "dataschema": {
                     "type": "string",
                     "const": "urn:warehouse:process-path-management:events:ProcessPathUpdated:v1",
-                    "x-parser-schema-id": "<anonymous-schema-126>"
+                    "x-parser-schema-id": "<anonymous-schema-138>"
                   },
                   "data": {
                     "type": "object",
@@ -1658,24 +1832,24 @@
                     "properties": {
                       "path_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-128>"
+                        "x-parser-schema-id": "<anonymous-schema-140>"
                       },
                       "match_prefix": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-129>"
+                        "x-parser-schema-id": "<anonymous-schema-141>"
                       },
                       "direct": {
                         "type": "boolean",
                         "description": "Decoded and discarded; absent means false.",
-                        "x-parser-schema-id": "<anonymous-schema-130>"
+                        "x-parser-schema-id": "<anonymous-schema-142>"
                       },
                       "required_capabilities": {
                         "type": "array",
                         "items": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-132>"
+                          "x-parser-schema-id": "<anonymous-schema-144>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-131>"
+                        "x-parser-schema-id": "<anonymous-schema-143>"
                       },
                       "destination_location_role": {
                         "type": "string",
@@ -1685,10 +1859,10 @@
                           "Shipping"
                         ],
                         "description": "Omitted when the path declares none.",
-                        "x-parser-schema-id": "<anonymous-schema-133>"
+                        "x-parser-schema-id": "<anonymous-schema-145>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-127>"
+                    "x-parser-schema-id": "<anonymous-schema-139>"
                   }
                 },
                 "x-parser-schema-id": "ProcessPathUpdatedEvent"
@@ -1726,45 +1900,45 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-134>"
+                    "x-parser-schema-id": "<anonymous-schema-146>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-135>"
+                    "x-parser-schema-id": "<anonymous-schema-147>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/process-path-management"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-136>"
+                    "x-parser-schema-id": "<anonymous-schema-148>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathDeactivated",
-                    "x-parser-schema-id": "<anonymous-schema-137>"
+                    "x-parser-schema-id": "<anonymous-schema-149>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The path id (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-138>"
+                    "x-parser-schema-id": "<anonymous-schema-150>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-139>"
+                    "x-parser-schema-id": "<anonymous-schema-151>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-140>"
+                    "x-parser-schema-id": "<anonymous-schema-152>"
                   },
                   "dataschema": {
                     "type": "string",
                     "const": "urn:warehouse:process-path-management:events:ProcessPathDeactivated:v1",
-                    "x-parser-schema-id": "<anonymous-schema-141>"
+                    "x-parser-schema-id": "<anonymous-schema-153>"
                   },
                   "data": {
                     "type": "object",
@@ -1774,10 +1948,10 @@
                     "properties": {
                       "path_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-143>"
+                        "x-parser-schema-id": "<anonymous-schema-155>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-142>"
+                    "x-parser-schema-id": "<anonymous-schema-154>"
                   }
                 },
                 "x-parser-schema-id": "ProcessPathDeactivatedEvent"
@@ -1831,46 +2005,46 @@
                 "enum": [
                   "1.0"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-144>"
+                "x-parser-schema-id": "<anonymous-schema-156>"
               },
               "id": {
                 "type": "string",
                 "description": "CloudEvents id; the consumer's claim (dedupe) key.",
-                "x-parser-schema-id": "<anonymous-schema-145>"
+                "x-parser-schema-id": "<anonymous-schema-157>"
               },
               "source": {
                 "type": "string",
                 "enum": [
                   "/warehouse/warehouse-planning"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-146>"
+                "x-parser-schema-id": "<anonymous-schema-158>"
               },
               "type": {
                 "type": "string",
                 "const": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted",
-                "x-parser-schema-id": "<anonymous-schema-147>"
+                "x-parser-schema-id": "<anonymous-schema-159>"
               },
               "subject": {
                 "type": "string",
                 "description": "site_id/shift_id/path_id (also the Kafka key).",
-                "x-parser-schema-id": "<anonymous-schema-148>"
+                "x-parser-schema-id": "<anonymous-schema-160>"
               },
               "time": {
                 "type": "string",
                 "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-149>"
+                "x-parser-schema-id": "<anonymous-schema-161>"
               },
               "datacontenttype": {
                 "type": "string",
                 "enum": [
                   "application/json"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-150>"
+                "x-parser-schema-id": "<anonymous-schema-162>"
               },
               "dataschema": {
                 "type": "string",
                 "description": "urn:warehouse:warehouse-planning:events:LabourPlanCommitted:v1",
-                "x-parser-schema-id": "<anonymous-schema-151>"
+                "x-parser-schema-id": "<anonymous-schema-163>"
               },
               "data": {
                 "type": "object",
@@ -1890,47 +2064,47 @@
                     "type": "string",
                     "minLength": 1,
                     "description": "The facility-layout site code (ADR 0035); stored here as site_code.",
-                    "x-parser-schema-id": "<anonymous-schema-153>"
+                    "x-parser-schema-id": "<anonymous-schema-165>"
                   },
                   "shift_id": {
                     "type": "string",
                     "minLength": 1,
-                    "x-parser-schema-id": "<anonymous-schema-154>"
+                    "x-parser-schema-id": "<anonymous-schema-166>"
                   },
                   "path_id": {
                     "type": "string",
                     "minLength": 1,
-                    "x-parser-schema-id": "<anonymous-schema-155>"
+                    "x-parser-schema-id": "<anonymous-schema-167>"
                   },
                   "planned_heads": {
                     "type": "integer",
                     "minimum": 0,
                     "description": "The heads the demand requires; the proposal's proposedHeads when no charge is sent.",
-                    "x-parser-schema-id": "<anonymous-schema-156>"
+                    "x-parser-schema-id": "<anonymous-schema-168>"
                   },
                   "rate_units_per_hour": {
                     "type": "number",
                     "format": "double",
                     "exclusiveMinimum": 0,
-                    "x-parser-schema-id": "<anonymous-schema-157>"
+                    "x-parser-schema-id": "<anonymous-schema-169>"
                   },
                   "hours": {
                     "type": "number",
                     "format": "double",
                     "exclusiveMinimum": 0,
-                    "x-parser-schema-id": "<anonymous-schema-158>"
+                    "x-parser-schema-id": "<anonymous-schema-170>"
                   },
                   "installed_stations": {
                     "type": "integer",
                     "minimum": 0,
                     "description": "Not kept by this service; at least planned_heads.",
-                    "x-parser-schema-id": "<anonymous-schema-159>"
+                    "x-parser-schema-id": "<anonymous-schema-171>"
                   },
                   "shift_start": {
                     "type": "string",
                     "format": "date-time",
                     "description": "OPTIONAL; may be absent. Not kept by this service.",
-                    "x-parser-schema-id": "<anonymous-schema-160>"
+                    "x-parser-schema-id": "<anonymous-schema-172>"
                   },
                   "heads_source": {
                     "type": "string",
@@ -1938,16 +2112,16 @@
                       "request",
                       "forecast"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-161>"
+                    "x-parser-schema-id": "<anonymous-schema-173>"
                   },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
                     "description": "+1 per accepted change of the key; the copy applies only a greater version.",
-                    "x-parser-schema-id": "<anonymous-schema-162>"
+                    "x-parser-schema-id": "<anonymous-schema-174>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-152>"
+                "x-parser-schema-id": "<anonymous-schema-164>"
               }
             },
             "x-parser-schema-id": "LabourPlanCommittedEvent"
@@ -2012,6 +2186,8 @@
   "components": {
     "messages": {
       "ShiftPlanCommitted": "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[0]",
+      "AssociateShiftStartedIntegration": "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[1]",
+      "AssociateShiftEndedIntegration": "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[2]",
       "ShiftPlanCommittedAnalytics": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[0]",
       "ShiftPlanProposed": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[1]",
       "PathUnderstaffed": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[2]",
@@ -2039,6 +2215,8 @@
       "AssociateBreakStartedEvent": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[5].payload",
       "AssociateBreakEndedEvent": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[6].payload",
       "AssociateShiftEndedEvent": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[7].payload",
+      "AssociateShiftStartedIntegrationEvent": "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[1].payload",
+      "AssociateShiftEndedIntegrationEvent": "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[2].payload",
       "InitiatedBy": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[8].payload.allOf[1].properties.data.properties.initiated_by",
       "LaborAssignedEvent": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[8].payload",
       "LaborReassignedEvent": "$ref:$.channels.warehouse.workforce.analytics.subscribe.message.oneOf[9].payload",
