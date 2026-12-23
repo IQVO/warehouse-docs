@@ -1232,7 +1232,7 @@
               "name": "BinStockLevelChanged",
               "title": "Bin Stock Level Changed",
               "summary": "The absolute stock level of one SKU in one bin after a ledger change — on hand, reserved, and a per-(bin, sku) version.",
-              "description": "Raised from the SAME transaction as every ledger change that moves the level of a SKU in a bin (ADR 0040), through the transactional outbox: stow and transfer stow (`STOW`), a confirmed pick (`PICK`), a relocation or RELOCATE task (`RELOCATE`: two events, the source bin then the destination bin), a cycle-count shortfall (`COUNT`), a reservation or transfer allocation (`RESERVE`), and a revoked or expired reservation (`REVOKE`). One event per distinct (bin, sku) per transaction, carrying the FINAL level after the whole transaction: an order whose lines pick the same (bin, sku) raises it once. Nothing is raised when the level did not change (idempotent replays, rejected commands).\n\n`on_hand` and `reserved` are ABSOLUTE levels after the change, never deltas. `on_hand` is the quantity physically in the bin as the ledger sees it (located, still-present units: units a cycle count marked unlocated, and fully picked-out units, are not counted); `reserved` is the part of it bound to active reservations, so `on_hand - reserved` is what a new reservation could still draw from the bin. `version` is the persisted per-(bin, sku) counter, strictly increasing and gapless across restarts and concurrent changes: a consumer keeps the highest version it has seen for a (bin, sku) and ignores any lower one.\n\n`reason` is `STOW`, `PICK`, `RELOCATE`, `REPLENISHMENT`, `COUNT`, `RESERVE`, `REVOKE` or `UNLOCATED`; consumers ignore values they do not know. `REPLENISHMENT` is the reason of a relocation made by a completed REPLENISH task (ADR 0041: two events, the source bin then the destination bin, like RELOCATE), and `UNLOCATED` is reserved for an unlocated receive with a bin: it is not emitted today (a receive names no bin). A bin whose site cannot be determined (not registered, or neither a recorded site custody nor a facility-layout location code) raises no event. Stock owned by a seller (ADR 0045) has its own level per owner: the optional `owner_ref` names it and the `version` counter is per (bin, sku, owner); a consumer that ignores `owner_ref` sees interleaved levels, so it should key on (bin, sku, owner_ref).\n\n**Integration topic only** (no analytics variant). Kafka key and CloudEvents `subject` are `<bin>:<sku>`, so every level of one pair lands on one partition in version order (ADR 0021). pick-face-replenishment consumes it to detect a forward pick slot below its minimum.",
+              "description": "Raised from the SAME transaction as every ledger change that moves the level of a SKU in a bin (ADR 0040), through the transactional outbox: stow and transfer stow (`STOW`), a confirmed pick (`PICK`), a relocation or RELOCATE task (`RELOCATE`: two events, the source bin then the destination bin), a cycle-count shortfall (`COUNT`), a reservation or transfer allocation (`RESERVE`), and a revoked or expired reservation (`REVOKE`). One event per distinct (bin, sku) per transaction, carrying the FINAL level after the whole transaction: an order whose lines pick the same (bin, sku) raises it once. Nothing is raised when the level did not change (idempotent replays, rejected commands).\n\n`on_hand` and `reserved` are ABSOLUTE levels after the change, never deltas. `on_hand` is the quantity physically in the bin as the ledger sees it (located, still-present units: units a cycle count marked unlocated, and fully picked-out units, are not counted); `reserved` is the part of it bound to active reservations, so `on_hand - reserved` is what a new reservation could still draw from the bin. `version` is the persisted per-(bin, sku) counter, strictly increasing and gapless across restarts and concurrent changes: a consumer keeps the highest version it has seen for a (bin, sku) and ignores any lower one.\n\n`reason` is `STOW`, `PICK`, `RELOCATE`, `REPLENISHMENT`, `COUNT`, `RESERVE`, `REVOKE`, `UNLOCATED` or `RESYNC`; consumers ignore values they do not know. `RESYNC` (ADR 0056) re-emits the CURRENT level of a (bin, sku, owner) pair that holds stock or has published a level, without any ledger change, from the `resync-bin-levels` subcommand or the opt-in startup run (`BIN_LEVEL_RESYNC_ON_START`), in keyset batches through the same outbox and version counter as a live change, so its `version` is higher than any level already published and a consumer applies it like any other level; a pair that has published a level is re-emitted, at 0 when empty, and a pair that never published and holds no stock emits nothing. `REPLENISHMENT` is the reason of a relocation made by a completed REPLENISH task (ADR 0041: two events, the source bin then the destination bin, like RELOCATE), and `UNLOCATED` is reserved for an unlocated receive with a bin: it is not emitted today (a receive names no bin). A bin whose site cannot be determined (not registered, or neither a recorded site custody nor a facility-layout location code) raises no event. Stock owned by a seller (ADR 0045) has its own level per owner: the optional `owner_ref` names it and the `version` counter is per (bin, sku, owner); a consumer that ignores `owner_ref` sees interleaved levels, so it should key on (bin, sku, owner_ref).\n\n**Integration topic only** (no analytics variant). Kafka key and CloudEvents `subject` are `<bin>:<sku>`, so every level of one pair lands on one partition in version order (ADR 0021). pick-face-replenishment consumes it to detect a forward pick slot below its minimum.",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -1331,9 +1331,10 @@
                               "COUNT",
                               "RESERVE",
                               "REVOKE",
-                              "UNLOCATED"
+                              "UNLOCATED",
+                              "RESYNC"
                             ],
-                            "description": "What moved the level. Consumers ignore values they do not know. UNLOCATED is not emitted yet; REPLENISHMENT is emitted by a completed REPLENISH task (ADR 0041).",
+                            "description": "What moved the level. Consumers ignore values they do not know. UNLOCATED is not emitted yet; REPLENISHMENT is emitted by a completed REPLENISH task (ADR 0041); RESYNC re-emits the current level of a pair that holds stock or has published a level (at 0 when empty) without a ledger change (ADR 0056).",
                             "x-parser-schema-id": "<anonymous-schema-122>"
                           },
                           "occurred_at": {
@@ -1372,6 +1373,30 @@
                       "version": 7,
                       "reason": "PICK",
                       "occurred_at": "2026-08-21T22:00:00Z"
+                    }
+                  }
+                },
+                {
+                  "name": "resyncReEmitsTheCurrentLevel",
+                  "summary": "A resync re-emitted the current level of SKU-1 in a forward bin, with no ledger change (ADR 0056).",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "4f2a9c3e-6b1d-4e7a-9c2b-1a3d5e7f9b0c",
+                    "source": "/warehouse/inventory-storage",
+                    "type": "com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged",
+                    "subject": "WH1-STOR-AMB-A01-01-01-A:SKU-1",
+                    "time": "2026-12-12T03:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inventory-storage:events:BinStockLevelChanged:v1",
+                    "data": {
+                      "site_code": "WH1",
+                      "bin": "WH1-STOR-AMB-A01-01-01-A",
+                      "sku": "SKU-1",
+                      "on_hand": 12,
+                      "reserved": 5,
+                      "version": 8,
+                      "reason": "RESYNC",
+                      "occurred_at": "2026-12-12T03:00:00Z"
                     }
                   }
                 }
@@ -2557,7 +2582,6 @@
               ]
             },
             {
-              "x-no-consumer-reason": "pending: held-stock fact (ADR 0052); no consumer declared in any fleet spec yet",
               "name": "StockHeld",
               "title": "Stock Held",
               "summary": "A received quantity was held out of usable stock.",
@@ -2709,7 +2733,6 @@
               ]
             },
             {
-              "x-no-consumer-reason": "pending: held-stock fact (ADR 0052); no consumer declared in any fleet spec yet",
               "name": "StockReleased",
               "title": "Stock Released",
               "summary": "A held quantity was released back to usable stock.",
@@ -2835,7 +2858,6 @@
               ]
             },
             {
-              "x-no-consumer-reason": "pending: held-stock fact (ADR 0052); no consumer declared in any fleet spec yet",
               "name": "StockDispositioned",
               "title": "Stock Dispositioned",
               "summary": "A disposition was decided for a held unit.",
@@ -2985,6 +3007,395 @@
                   }
                 }
               ]
+            },
+            {
+              "x-no-consumer-reason": "pending: cycle-count overage fact (ADR 0057); exception-management does not consume it yet and no consumer is declared in any fleet spec",
+              "name": "CountOverageReconciled",
+              "title": "Count Overage Reconciled",
+              "summary": "A cycle-count overage was approved and booked as stock.",
+              "description": "Raised when a human APPROVES the surplus a cycle count found (ADR 0057), in the same transaction that books the stock unit. `stock_unit_id` is the unit the surplus became in the counted bin; the level change itself is carried by `BinStockLevelChanged` with reason `COUNT`. The overage was first reported by `DiscrepancyDetected` (keyed by the same bin id, so both stay ordered on one partition). Kafka key and `subject` are the bin id.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "cycle-count",
+                  "description": "Raised by the count-overage use cases (ADR 0057)."
+                }
+              ],
+              "payload": {
+                "description": "CloudEvents envelope for a CountOverageReconciled domain event (ADR 0057).",
+                "allOf": [
+                  "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Fixed event type for CountOverageReconciled.",
+                        "const": "com.warehouse.wms.inventory-storage.bin.CountOverageReconciled",
+                        "x-parser-schema-id": "<anonymous-schema-274>"
+                      },
+                      "subject": {
+                        "type": "string",
+                        "description": "The bin id (also the Kafka key).",
+                        "x-parser-schema-id": "<anonymous-schema-275>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "description": "urn:warehouse:inventory-storage:events:CountOverageReconciled:v1",
+                        "pattern": "^urn:warehouse:inventory-storage:events:CountOverageReconciled:v1$",
+                        "x-parser-schema-id": "<anonymous-schema-276>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "overage_id",
+                          "bin_id",
+                          "sku",
+                          "quantity",
+                          "decision",
+                          "stock_unit_id"
+                        ],
+                        "properties": {
+                          "overage_id": {
+                            "type": "string",
+                            "description": "The count overage that was approved.",
+                            "x-parser-schema-id": "<anonymous-schema-278>"
+                          },
+                          "bin_id": {
+                            "type": "string",
+                            "description": "The bin the surplus was counted in and booked into.",
+                            "x-parser-schema-id": "<anonymous-schema-279>"
+                          },
+                          "sku": {
+                            "type": "string",
+                            "description": "The SKU booked (the counted one, or the one the approval supplied).",
+                            "x-parser-schema-id": "<anonymous-schema-280>"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "description": "The surplus booked, in eaches.",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-281>"
+                          },
+                          "decision": {
+                            "type": "string",
+                            "description": "The decision; always APPROVE here.",
+                            "enum": [
+                              "APPROVE"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-282>"
+                          },
+                          "stock_unit_id": {
+                            "type": "string",
+                            "description": "The stock unit the surplus became.",
+                            "x-parser-schema-id": "<anonymous-schema-283>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-277>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-273>"
+                  }
+                ],
+                "x-parser-schema-id": "CountOverageReconciledEvent"
+              },
+              "examples": [
+                {
+                  "name": "approved",
+                  "summary": "A surplus of 5 SKU-1 was approved and booked.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c",
+                    "source": "/warehouse/inventory-storage",
+                    "type": "com.warehouse.wms.inventory-storage.bin.CountOverageReconciled",
+                    "subject": "WH1-STOR-AMB-A01-01-01-A",
+                    "time": "2026-08-21T22:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inventory-storage:events:CountOverageReconciled:v1",
+                    "data": {
+                      "overage_id": "co-1",
+                      "bin_id": "WH1-STOR-AMB-A01-01-01-A",
+                      "sku": "SKU-1",
+                      "quantity": 5,
+                      "decision": "APPROVE",
+                      "stock_unit_id": "su-9a1e0f3c-2b4d-4c6e-8f00-112233445566"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "x-no-consumer-reason": "pending: cycle-count overage fact (ADR 0057); exception-management does not consume it yet and no consumer is declared in any fleet spec",
+              "name": "CountOverageRejected",
+              "title": "Count Overage Rejected",
+              "summary": "A cycle-count overage was rejected; nothing was booked.",
+              "description": "Raised when a human REJECTS the surplus a cycle count found (ADR 0057): the surplus was a miscount and no stock was booked, so no `BinStockLevelChanged` follows. `sku` is absent when the count named none. Kafka key and `subject` are the bin id.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "cycle-count",
+                  "description": "Raised by the count-overage use cases (ADR 0057)."
+                }
+              ],
+              "payload": {
+                "description": "CloudEvents envelope for a CountOverageRejected domain event (ADR 0057).",
+                "allOf": [
+                  "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Fixed event type for CountOverageRejected.",
+                        "const": "com.warehouse.wms.inventory-storage.bin.CountOverageRejected",
+                        "x-parser-schema-id": "<anonymous-schema-285>"
+                      },
+                      "subject": {
+                        "type": "string",
+                        "description": "The bin id (also the Kafka key).",
+                        "x-parser-schema-id": "<anonymous-schema-286>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "description": "urn:warehouse:inventory-storage:events:CountOverageRejected:v1",
+                        "pattern": "^urn:warehouse:inventory-storage:events:CountOverageRejected:v1$",
+                        "x-parser-schema-id": "<anonymous-schema-287>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "overage_id",
+                          "bin_id",
+                          "quantity",
+                          "decision"
+                        ],
+                        "properties": {
+                          "overage_id": {
+                            "type": "string",
+                            "description": "The count overage that was rejected.",
+                            "x-parser-schema-id": "<anonymous-schema-289>"
+                          },
+                          "bin_id": {
+                            "type": "string",
+                            "description": "The bin the surplus was counted in.",
+                            "x-parser-schema-id": "<anonymous-schema-290>"
+                          },
+                          "sku": {
+                            "type": "string",
+                            "description": "The SKU the count named; absent when it named none.",
+                            "x-parser-schema-id": "<anonymous-schema-291>"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "description": "The surplus that was not booked, in eaches.",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-292>"
+                          },
+                          "decision": {
+                            "type": "string",
+                            "description": "The decision; always REJECT here.",
+                            "enum": [
+                              "REJECT"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-293>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-288>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-284>"
+                  }
+                ],
+                "x-parser-schema-id": "CountOverageRejectedEvent"
+              },
+              "examples": [
+                {
+                  "name": "rejected",
+                  "summary": "A surplus of 5 was rejected.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c",
+                    "source": "/warehouse/inventory-storage",
+                    "type": "com.warehouse.wms.inventory-storage.bin.CountOverageRejected",
+                    "subject": "WH1-STOR-AMB-A01-01-01-A",
+                    "time": "2026-08-21T22:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inventory-storage:events:CountOverageRejected:v1",
+                    "data": {
+                      "overage_id": "co-1",
+                      "bin_id": "WH1-STOR-AMB-A01-01-01-A",
+                      "sku": "SKU-1",
+                      "quantity": 5,
+                      "decision": "REJECT"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "StagedHoldShortfall",
+              "title": "Staged Hold Shortfall",
+              "summary": "A receiving hold asked for more units than were still staged.",
+              "description": "Raised when an inbound-receiving `ReceiptLineHeld` names more Good units than are still staged (received, not yet stowed) for the SKU and owner (ADR 0058). The staged units moved into held stock (`StockHeld`, `held_unit_id`); the shortfall was already stowed (or never staged) and is NOT held, so a person decides what to do with it. `held_unit_id` is absent when nothing was moved. Raised in the same transaction as the consumed message. Kafka key and `subject` are the SKU.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "held-stock",
+                  "description": "Raised by the held-stock use cases (ADR 0052, ADR 0058)."
+                }
+              ],
+              "payload": {
+                "description": "CloudEvents envelope for a StagedHoldShortfall domain event (ADR 0058).",
+                "allOf": [
+                  "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Fixed event type for StagedHoldShortfall.",
+                        "const": "com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall",
+                        "x-parser-schema-id": "<anonymous-schema-295>"
+                      },
+                      "subject": {
+                        "type": "string",
+                        "description": "The SKU (also the Kafka key).",
+                        "x-parser-schema-id": "<anonymous-schema-296>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "description": "urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1",
+                        "pattern": "^urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1$",
+                        "x-parser-schema-id": "<anonymous-schema-297>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "sku",
+                          "reason",
+                          "receipt_id",
+                          "asn_number",
+                          "line_no",
+                          "requested_quantity",
+                          "moved_quantity",
+                          "shortfall_quantity",
+                          "at"
+                        ],
+                        "properties": {
+                          "sku": {
+                            "type": "string",
+                            "description": "The SKU of the held line.",
+                            "x-parser-schema-id": "<anonymous-schema-299>"
+                          },
+                          "owner_ref": {
+                            "type": "string",
+                            "description": "The owner of the stock; absent for fleet-owned stock.",
+                            "x-parser-schema-id": "<anonymous-schema-300>"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "The receiving hold reason.",
+                            "enum": [
+                              "QC_PENDING",
+                              "SUSPECT"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-301>"
+                          },
+                          "receipt_id": {
+                            "type": "string",
+                            "description": "The inbound receipt of the held line.",
+                            "x-parser-schema-id": "<anonymous-schema-302>"
+                          },
+                          "asn_number": {
+                            "type": "string",
+                            "description": "The ASN of the receipt.",
+                            "x-parser-schema-id": "<anonymous-schema-303>"
+                          },
+                          "line_no": {
+                            "type": "integer",
+                            "description": "The receipt line.",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-304>"
+                          },
+                          "requested_quantity": {
+                            "type": "integer",
+                            "description": "Eaches the hold named.",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-305>"
+                          },
+                          "moved_quantity": {
+                            "type": "integer",
+                            "description": "Eaches that were still staged and are now held.",
+                            "minimum": 0,
+                            "x-parser-schema-id": "<anonymous-schema-306>"
+                          },
+                          "shortfall_quantity": {
+                            "type": "integer",
+                            "description": "Eaches not held (already stowed or never staged).",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-307>"
+                          },
+                          "held_unit_id": {
+                            "type": "string",
+                            "description": "The held unit the moved eaches went to; absent when nothing moved.",
+                            "x-parser-schema-id": "<anonymous-schema-308>"
+                          },
+                          "at": {
+                            "type": "string",
+                            "description": "When the hold was booked (the service clock).",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-309>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-298>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-294>"
+                  }
+                ],
+                "x-parser-schema-id": "StagedHoldShortfallEvent"
+              },
+              "examples": [
+                {
+                  "name": "partly-stowed",
+                  "summary": "Two of five held units were still staged; three were already stowed.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c",
+                    "source": "/warehouse/inventory-storage",
+                    "type": "com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall",
+                    "subject": "SKU-1",
+                    "time": "2026-08-21T22:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1",
+                    "data": {
+                      "sku": "SKU-1",
+                      "owner_ref": "seller-a",
+                      "reason": "SUSPECT",
+                      "receipt_id": "R-1",
+                      "asn_number": "ASN-1",
+                      "line_no": 2,
+                      "requested_quantity": 5,
+                      "moved_quantity": 2,
+                      "shortfall_quantity": 3,
+                      "held_unit_id": "hu-1",
+                      "at": "2026-08-21T22:00:00Z"
+                    }
+                  }
+                }
+              ]
             }
           ]
         }
@@ -3031,13 +3442,13 @@
                         "type": "string",
                         "description": "Fixed event type for StockReceived.",
                         "const": "com.warehouse.wms.inventory-storage.stock.StockReceived",
-                        "x-parser-schema-id": "<anonymous-schema-274>"
+                        "x-parser-schema-id": "<anonymous-schema-311>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "urn:warehouse:inventory-storage:analytics:StockReceived:v1",
                         "pattern": "^urn:warehouse:inventory-storage:analytics:StockReceived:v1$",
-                        "x-parser-schema-id": "<anonymous-schema-275>"
+                        "x-parser-schema-id": "<anonymous-schema-312>"
                       },
                       "data": {
                         "type": "object",
@@ -3050,19 +3461,19 @@
                           "sku": {
                             "type": "string",
                             "description": "The stock keeping unit the goods were received against.",
-                            "x-parser-schema-id": "<anonymous-schema-277>"
+                            "x-parser-schema-id": "<anonymous-schema-314>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Quantity received and staged. Always positive; the domain rejects a non-positive receipt.\n",
-                            "x-parser-schema-id": "<anonymous-schema-278>"
+                            "x-parser-schema-id": "<anonymous-schema-315>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-276>"
+                        "x-parser-schema-id": "<anonymous-schema-313>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-273>"
+                    "x-parser-schema-id": "<anonymous-schema-310>"
                   }
                 ],
                 "x-parser-schema-id": "StockReceivedEvent"
@@ -3118,13 +3529,13 @@
                         "type": "string",
                         "description": "Fixed event type for StockPicked.",
                         "const": "com.warehouse.wms.inventory-storage.reservation.StockPicked",
-                        "x-parser-schema-id": "<anonymous-schema-280>"
+                        "x-parser-schema-id": "<anonymous-schema-317>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "urn:warehouse:inventory-storage:analytics:StockPicked:v1",
                         "pattern": "^urn:warehouse:inventory-storage:analytics:StockPicked:v1$",
-                        "x-parser-schema-id": "<anonymous-schema-281>"
+                        "x-parser-schema-id": "<anonymous-schema-318>"
                       },
                       "data": {
                         "type": "object",
@@ -3138,24 +3549,24 @@
                           "reservation_id": {
                             "type": "string",
                             "description": "Identifier of the reservation that was consumed by this pick. A reservation can be consumed only once.\n",
-                            "x-parser-schema-id": "<anonymous-schema-283>"
+                            "x-parser-schema-id": "<anonymous-schema-320>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "The stock keeping unit that was picked.",
-                            "x-parser-schema-id": "<anonymous-schema-284>"
+                            "x-parser-schema-id": "<anonymous-schema-321>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Quantity physically removed from its bin and permanently deducted from on-hand.\n",
-                            "x-parser-schema-id": "<anonymous-schema-285>"
+                            "x-parser-schema-id": "<anonymous-schema-322>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-282>"
+                        "x-parser-schema-id": "<anonymous-schema-319>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-279>"
+                    "x-parser-schema-id": "<anonymous-schema-316>"
                   }
                 ],
                 "x-parser-schema-id": "StockPickedEvent"
@@ -3209,13 +3620,13 @@
                         "type": "string",
                         "description": "Fixed event type for ReservationExpired.",
                         "const": "com.warehouse.wms.inventory-storage.reservation.ReservationExpired",
-                        "x-parser-schema-id": "<anonymous-schema-287>"
+                        "x-parser-schema-id": "<anonymous-schema-324>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "urn:warehouse:inventory-storage:analytics:ReservationExpired:v1",
                         "pattern": "^urn:warehouse:inventory-storage:analytics:ReservationExpired:v1$",
-                        "x-parser-schema-id": "<anonymous-schema-288>"
+                        "x-parser-schema-id": "<anonymous-schema-325>"
                       },
                       "data": {
                         "type": "object",
@@ -3228,18 +3639,18 @@
                           "reservation_id": {
                             "type": "string",
                             "description": "Identifier of the reservation whose timeout elapsed. Its quantity returns to usable inventory.\n",
-                            "x-parser-schema-id": "<anonymous-schema-290>"
+                            "x-parser-schema-id": "<anonymous-schema-327>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "The reservation's SKU, enriched by the publisher through ports.ReservationRepo. Empty if the reservation could not be found (best-effort enrichment).\n",
-                            "x-parser-schema-id": "<anonymous-schema-291>"
+                            "x-parser-schema-id": "<anonymous-schema-328>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-289>"
+                        "x-parser-schema-id": "<anonymous-schema-326>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-286>"
+                    "x-parser-schema-id": "<anonymous-schema-323>"
                   }
                 ],
                 "x-parser-schema-id": "ReservationExpiredEvent"
@@ -3293,13 +3704,13 @@
                         "type": "string",
                         "description": "Fixed event type for CycleCountCompleted.",
                         "const": "com.warehouse.wms.inventory-storage.bin.CycleCountCompleted",
-                        "x-parser-schema-id": "<anonymous-schema-293>"
+                        "x-parser-schema-id": "<anonymous-schema-330>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "urn:warehouse:inventory-storage:analytics:CycleCountCompleted:v1",
                         "pattern": "^urn:warehouse:inventory-storage:analytics:CycleCountCompleted:v1$",
-                        "x-parser-schema-id": "<anonymous-schema-294>"
+                        "x-parser-schema-id": "<anonymous-schema-331>"
                       },
                       "data": {
                         "type": "object",
@@ -3314,30 +3725,30 @@
                           "bin_id": {
                             "type": "string",
                             "description": "The bin whose contents were verified.",
-                            "x-parser-schema-id": "<anonymous-schema-296>"
+                            "x-parser-schema-id": "<anonymous-schema-333>"
                           },
                           "counted": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Quantity physically counted in the bin.",
-                            "x-parser-schema-id": "<anonymous-schema-297>"
+                            "x-parser-schema-id": "<anonymous-schema-334>"
                           },
                           "system": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Quantity the system believed was in the bin.",
-                            "x-parser-schema-id": "<anonymous-schema-298>"
+                            "x-parser-schema-id": "<anonymous-schema-335>"
                           },
                           "discrepancy": {
                             "type": "boolean",
                             "description": "Whether counted and system quantities differed. When true, a DiscrepancyDetected event accompanies this one.\n",
-                            "x-parser-schema-id": "<anonymous-schema-299>"
+                            "x-parser-schema-id": "<anonymous-schema-336>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-295>"
+                        "x-parser-schema-id": "<anonymous-schema-332>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-292>"
+                    "x-parser-schema-id": "<anonymous-schema-329>"
                   }
                 ],
                 "x-parser-schema-id": "CycleCountCompletedEvent"
@@ -3415,46 +3826,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-300>"
+                    "x-parser-schema-id": "<anonymous-schema-337>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-301>"
+                    "x-parser-schema-id": "<anonymous-schema-338>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/product-master"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-302>"
+                    "x-parser-schema-id": "<anonymous-schema-339>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.product-master.product.ProductClassified",
-                    "x-parser-schema-id": "<anonymous-schema-303>"
+                    "x-parser-schema-id": "<anonymous-schema-340>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The SKU (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-304>"
+                    "x-parser-schema-id": "<anonymous-schema-341>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-305>"
+                    "x-parser-schema-id": "<anonymous-schema-342>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-306>"
+                    "x-parser-schema-id": "<anonymous-schema-343>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:product-master:events:ProductClassified:v1",
-                    "x-parser-schema-id": "<anonymous-schema-307>"
+                    "x-parser-schema-id": "<anonymous-schema-344>"
                   },
                   "data": {
                     "type": "object",
@@ -3467,7 +3878,7 @@
                     "properties": {
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-309>"
+                        "x-parser-schema-id": "<anonymous-schema-346>"
                       },
                       "handling_tags": {
                         "type": "array",
@@ -3482,9 +3893,9 @@
                             "Oversized",
                             "HighValue"
                           ],
-                          "x-parser-schema-id": "<anonymous-schema-311>"
+                          "x-parser-schema-id": "<anonymous-schema-348>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-310>"
+                        "x-parser-schema-id": "<anonymous-schema-347>"
                       },
                       "temperature_class": {
                         "type": "string",
@@ -3494,14 +3905,14 @@
                           "Frozen"
                         ],
                         "description": "Present if and only if handling_tags includes TemperatureSensitive.",
-                        "x-parser-schema-id": "<anonymous-schema-312>"
+                        "x-parser-schema-id": "<anonymous-schema-349>"
                       },
                       "dot_hazard_class": {
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 9,
                         "description": "Present only for a Hazmat classification with one recorded.",
-                        "x-parser-schema-id": "<anonymous-schema-313>"
+                        "x-parser-schema-id": "<anonymous-schema-350>"
                       },
                       "classification_source": {
                         "type": "string",
@@ -3510,17 +3921,17 @@
                           "legacy-import"
                         ],
                         "description": "Stored verbatim as product_classifications.classification_source.",
-                        "x-parser-schema-id": "<anonymous-schema-314>"
+                        "x-parser-schema-id": "<anonymous-schema-351>"
                       },
                       "version": {
                         "type": "integer",
                         "format": "int64",
                         "minimum": 1,
                         "description": "product-master's Product.version; applied only when greater than the stored version.",
-                        "x-parser-schema-id": "<anonymous-schema-315>"
+                        "x-parser-schema-id": "<anonymous-schema-352>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-308>"
+                    "x-parser-schema-id": "<anonymous-schema-345>"
                   }
                 },
                 "x-parser-schema-id": "ProductMasterProductClassifiedEvent"
@@ -3584,46 +3995,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-316>"
+                    "x-parser-schema-id": "<anonymous-schema-353>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-317>"
+                    "x-parser-schema-id": "<anonymous-schema-354>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/product-master"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-318>"
+                    "x-parser-schema-id": "<anonymous-schema-355>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.product-master.product.ProductPackLevelDeclared",
-                    "x-parser-schema-id": "<anonymous-schema-319>"
+                    "x-parser-schema-id": "<anonymous-schema-356>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The SKU (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-320>"
+                    "x-parser-schema-id": "<anonymous-schema-357>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-321>"
+                    "x-parser-schema-id": "<anonymous-schema-358>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-322>"
+                    "x-parser-schema-id": "<anonymous-schema-359>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:product-master:events:ProductPackLevelDeclared:v1",
-                    "x-parser-schema-id": "<anonymous-schema-323>"
+                    "x-parser-schema-id": "<anonymous-schema-360>"
                   },
                   "data": {
                     "type": "object",
@@ -3639,7 +4050,7 @@
                     "properties": {
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-325>"
+                        "x-parser-schema-id": "<anonymous-schema-362>"
                       },
                       "level": {
                         "type": "string",
@@ -3649,43 +4060,43 @@
                           "CASE",
                           "PALLET"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-326>"
+                        "x-parser-schema-id": "<anonymous-schema-363>"
                       },
                       "gtin": {
                         "type": "string",
                         "description": "GTIN-14 of this level; the PackagingView's primary key.",
-                        "x-parser-schema-id": "<anonymous-schema-327>"
+                        "x-parser-schema-id": "<anonymous-schema-364>"
                       },
                       "child_gtin": {
                         "type": "string",
                         "description": "GTIN of the level below.",
-                        "x-parser-schema-id": "<anonymous-schema-328>"
+                        "x-parser-schema-id": "<anonymous-schema-365>"
                       },
                       "qty_of_child": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-329>"
+                        "x-parser-schema-id": "<anonymous-schema-366>"
                       },
                       "units_per_pack": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "Eaches in one unit of this level.",
-                        "x-parser-schema-id": "<anonymous-schema-330>"
+                        "x-parser-schema-id": "<anonymous-schema-367>"
                       },
                       "effective_from": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-331>"
+                        "x-parser-schema-id": "<anonymous-schema-368>"
                       },
                       "version": {
                         "type": "integer",
                         "format": "int64",
                         "minimum": 1,
                         "description": "The product version; an older one never overwrites a newer.",
-                        "x-parser-schema-id": "<anonymous-schema-332>"
+                        "x-parser-schema-id": "<anonymous-schema-369>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-324>"
+                    "x-parser-schema-id": "<anonymous-schema-361>"
                   }
                 },
                 "x-parser-schema-id": "ProductMasterProductPackLevelDeclaredEvent"
@@ -3750,46 +4161,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-333>"
+                    "x-parser-schema-id": "<anonymous-schema-370>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-334>"
+                    "x-parser-schema-id": "<anonymous-schema-371>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/product-master"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-335>"
+                    "x-parser-schema-id": "<anonymous-schema-372>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.product-master.product.ProductPackLevelRetired",
-                    "x-parser-schema-id": "<anonymous-schema-336>"
+                    "x-parser-schema-id": "<anonymous-schema-373>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The SKU (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-337>"
+                    "x-parser-schema-id": "<anonymous-schema-374>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-338>"
+                    "x-parser-schema-id": "<anonymous-schema-375>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-339>"
+                    "x-parser-schema-id": "<anonymous-schema-376>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:product-master:events:ProductPackLevelRetired:v1",
-                    "x-parser-schema-id": "<anonymous-schema-340>"
+                    "x-parser-schema-id": "<anonymous-schema-377>"
                   },
                   "data": {
                     "type": "object",
@@ -3803,7 +4214,7 @@
                     "properties": {
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-342>"
+                        "x-parser-schema-id": "<anonymous-schema-379>"
                       },
                       "level": {
                         "type": "string",
@@ -3813,29 +4224,29 @@
                           "CASE",
                           "PALLET"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-343>"
+                        "x-parser-schema-id": "<anonymous-schema-380>"
                       },
                       "gtin": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-344>"
+                        "x-parser-schema-id": "<anonymous-schema-381>"
                       },
                       "effective_to": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-345>"
+                        "x-parser-schema-id": "<anonymous-schema-382>"
                       },
                       "reason": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-346>"
+                        "x-parser-schema-id": "<anonymous-schema-383>"
                       },
                       "version": {
                         "type": "integer",
                         "format": "int64",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-347>"
+                        "x-parser-schema-id": "<anonymous-schema-384>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-341>"
+                    "x-parser-schema-id": "<anonymous-schema-378>"
                   }
                 },
                 "x-parser-schema-id": "ProductMasterProductPackLevelRetiredEvent"
@@ -3870,7 +4281,7 @@
       }
     },
     "warehouse.facility.events": {
-      "description": "facility-layout's integration topic. Consumed ONLY for the four types the\nfacility cache dispatches on (ADR 0024 / this repo's ADR 0047):\n`ZoneRegistered` (zone classification: temperature + hazmat, for stow\nlegality), `LocationSlotRegistered` (slot existence, zone and optional\nhandling unit), `LocationSlotDecommissioned` (evict the slot; the stow\ncheck then fails open for it) and `LocationSlotHandlingUnitDeclared`\n(set/change a bin's handling unit, ADR 0040). The consumer rebuilds an\nin-memory cache from the topic's FULL history on every start (offset\nreset to the first offset) under a dedicated PER-PROCESS consumer group\n`inventory-storage-facility-location-cache-<host>-<pid>-<nanos>`\n(deliberately not configurable and not shared: there is no\n`FACILITY_CONSUMER_GROUP`); last write wins per subject (same\npartition). A message that is not a valid CloudEvent, has an\nundecodable payload or lacks a required field is written to\n`warehouse.facility.events.dlq` and the consumer carries on.\n",
+      "description": "facility-layout's integration topic. Consumed ONLY for the six types the\nfacility cache dispatches on (ADR 0024 / this repo's ADR 0047, ADR 0060):\n`ZoneRegistered` (zone classification: temperature + hazmat, for stow\nlegality), `LocationSlotRegistered` (slot existence, zone and optional\nhandling unit), `LocationSlotDecommissioned` (evict the slot; the stow\ncheck then fails open for it), `LocationSlotHandlingUnitDeclared`\n(set/change a bin's handling unit, ADR 0040) and\n`LocationSlotTakenOutOfService` / `LocationSlotReturnedToService` (open\nand close a bin's out-of-service period, ordered by the producer's\n`since` and `returnedAt`; while open, every REST write of stock into the\nbin answers 409 location-out-of-service, ADR 0060). The consumer rebuilds an\nin-memory cache from the topic's FULL history on every start (offset\nreset to the first offset) under a dedicated PER-PROCESS consumer group\n`inventory-storage-facility-location-cache-<host>-<pid>-<nanos>`\n(deliberately not configurable and not shared: there is no\n`FACILITY_CONSUMER_GROUP`); last write wins per subject (same\npartition). A message that is not a valid CloudEvent, has an\nundecodable payload or lacks a required field is written to\n`warehouse.facility.events.dlq` and the consumer carries on.\n",
       "publish": {
         "operationId": "applyFacilityCache",
         "summary": "Apply facility-layout's published language to the facility cache.",
@@ -3908,46 +4319,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-348>"
+                    "x-parser-schema-id": "<anonymous-schema-385>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-349>"
+                    "x-parser-schema-id": "<anonymous-schema-386>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/facility-layout"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-350>"
+                    "x-parser-schema-id": "<anonymous-schema-387>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.facility-layout.zone.ZoneRegistered",
-                    "x-parser-schema-id": "<anonymous-schema-351>"
+                    "x-parser-schema-id": "<anonymous-schema-388>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The zoneId (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-352>"
+                    "x-parser-schema-id": "<anonymous-schema-389>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-353>"
+                    "x-parser-schema-id": "<anonymous-schema-390>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-354>"
+                    "x-parser-schema-id": "<anonymous-schema-391>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:facility-layout:events:ZoneRegistered:v1",
-                    "x-parser-schema-id": "<anonymous-schema-355>"
+                    "x-parser-schema-id": "<anonymous-schema-392>"
                   },
                   "data": {
                     "type": "object",
@@ -3959,18 +4370,18 @@
                     "properties": {
                       "zoneId": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-357>"
+                        "x-parser-schema-id": "<anonymous-schema-394>"
                       },
                       "temperatureClass": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-358>"
+                        "x-parser-schema-id": "<anonymous-schema-395>"
                       },
                       "hazmat": {
                         "type": "boolean",
-                        "x-parser-schema-id": "<anonymous-schema-359>"
+                        "x-parser-schema-id": "<anonymous-schema-396>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-356>"
+                    "x-parser-schema-id": "<anonymous-schema-393>"
                   }
                 },
                 "x-parser-schema-id": "FacilityLayoutZoneRegisteredEvent"
@@ -4007,46 +4418,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-360>"
+                    "x-parser-schema-id": "<anonymous-schema-397>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-361>"
+                    "x-parser-schema-id": "<anonymous-schema-398>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/facility-layout"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-362>"
+                    "x-parser-schema-id": "<anonymous-schema-399>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered",
-                    "x-parser-schema-id": "<anonymous-schema-363>"
+                    "x-parser-schema-id": "<anonymous-schema-400>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The locationCode (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-364>"
+                    "x-parser-schema-id": "<anonymous-schema-401>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-365>"
+                    "x-parser-schema-id": "<anonymous-schema-402>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-366>"
+                    "x-parser-schema-id": "<anonymous-schema-403>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:facility-layout:events:LocationSlotRegistered:v1",
-                    "x-parser-schema-id": "<anonymous-schema-367>"
+                    "x-parser-schema-id": "<anonymous-schema-404>"
                   },
                   "data": {
                     "type": "object",
@@ -4057,16 +4468,16 @@
                     "properties": {
                       "locationCode": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-369>"
+                        "x-parser-schema-id": "<anonymous-schema-406>"
                       },
                       "zoneId": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-370>"
+                        "x-parser-schema-id": "<anonymous-schema-407>"
                       },
                       "locationType": {
                         "type": "string",
                         "description": "The slot's LocationType (required by the producer). Read since ADR 0054: `AutomatedStorage` holds container stock only; an absent or unknown type keeps today's behaviour (fail open, ADR 0013).\n",
-                        "x-parser-schema-id": "<anonymous-schema-371>"
+                        "x-parser-schema-id": "<anonymous-schema-408>"
                       },
                       "handlingUnit": {
                         "type": "string",
@@ -4076,10 +4487,10 @@
                           "PALLET"
                         ],
                         "description": "Optional handling unit recorded at registration; omitted when none was.",
-                        "x-parser-schema-id": "<anonymous-schema-372>"
+                        "x-parser-schema-id": "<anonymous-schema-409>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-368>"
+                    "x-parser-schema-id": "<anonymous-schema-405>"
                   }
                 },
                 "x-parser-schema-id": "FacilityLayoutLocationSlotRegisteredEvent"
@@ -4116,46 +4527,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-373>"
+                    "x-parser-schema-id": "<anonymous-schema-410>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-374>"
+                    "x-parser-schema-id": "<anonymous-schema-411>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/facility-layout"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-375>"
+                    "x-parser-schema-id": "<anonymous-schema-412>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned",
-                    "x-parser-schema-id": "<anonymous-schema-376>"
+                    "x-parser-schema-id": "<anonymous-schema-413>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The locationCode (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-377>"
+                    "x-parser-schema-id": "<anonymous-schema-414>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-378>"
+                    "x-parser-schema-id": "<anonymous-schema-415>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-379>"
+                    "x-parser-schema-id": "<anonymous-schema-416>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:facility-layout:events:LocationSlotDecommissioned:v1",
-                    "x-parser-schema-id": "<anonymous-schema-380>"
+                    "x-parser-schema-id": "<anonymous-schema-417>"
                   },
                   "data": {
                     "type": "object",
@@ -4165,10 +4576,10 @@
                     "properties": {
                       "locationCode": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-382>"
+                        "x-parser-schema-id": "<anonymous-schema-419>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-381>"
+                    "x-parser-schema-id": "<anonymous-schema-418>"
                   }
                 },
                 "x-parser-schema-id": "FacilityLayoutLocationSlotDecommissionedEvent"
@@ -4205,46 +4616,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-383>"
+                    "x-parser-schema-id": "<anonymous-schema-420>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-384>"
+                    "x-parser-schema-id": "<anonymous-schema-421>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/facility-layout"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-385>"
+                    "x-parser-schema-id": "<anonymous-schema-422>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared",
-                    "x-parser-schema-id": "<anonymous-schema-386>"
+                    "x-parser-schema-id": "<anonymous-schema-423>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The locationCode (also the Kafka key).",
-                    "x-parser-schema-id": "<anonymous-schema-387>"
+                    "x-parser-schema-id": "<anonymous-schema-424>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-388>"
+                    "x-parser-schema-id": "<anonymous-schema-425>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-389>"
+                    "x-parser-schema-id": "<anonymous-schema-426>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:facility-layout:events:LocationSlotHandlingUnitDeclared:v1",
-                    "x-parser-schema-id": "<anonymous-schema-390>"
+                    "x-parser-schema-id": "<anonymous-schema-427>"
                   },
                   "data": {
                     "type": "object",
@@ -4255,7 +4666,7 @@
                     "properties": {
                       "locationCode": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-392>"
+                        "x-parser-schema-id": "<anonymous-schema-429>"
                       },
                       "handlingUnit": {
                         "type": "string",
@@ -4264,13 +4675,205 @@
                           "CASE",
                           "PALLET"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-393>"
+                        "x-parser-schema-id": "<anonymous-schema-430>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-391>"
+                    "x-parser-schema-id": "<anonymous-schema-428>"
                   }
                 },
                 "x-parser-schema-id": "FacilityLayoutLocationSlotHandlingUnitDeclaredEvent"
+              }
+            },
+            {
+              "name": "FacilityLayoutLocationSlotTakenOutOfService",
+              "title": "LocationSlotTakenOutOfService (from facility-layout, consumed)",
+              "summary": "A slot stopped taking work for a while (facility-layout ADR 0052).",
+              "description": "CONSUMED, not produced. Pinned by facility-layout's `apis/asyncapi.yaml`: type `com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService`, `source=/warehouse/facility-layout`, subject and Kafka key = the locationCode. Opens the bin's out-of-service period in the facility cache (ADR 0060). Only the fields the facility cache relies on are listed; the producer's own AsyncAPI is authoritative and unknown fields are ignored.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "facility-layout",
+                  "description": "Consumed from facility-layout."
+                }
+              ],
+              "payload": {
+                "type": "object",
+                "description": "CloudEvents 1.0 envelope of facility-layout's LocationSlotTakenOutOfService as consumed here (not composed from CloudEventBase, whose `source` is this service's own).\n",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "enum": [
+                      "1.0"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-431>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "CloudEvents id. A redelivery re-applies harmlessly (the state is ordered by `since`).",
+                    "x-parser-schema-id": "<anonymous-schema-432>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "/warehouse/facility-layout"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-433>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService",
+                    "x-parser-schema-id": "<anonymous-schema-434>"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "description": "The locationCode (also the Kafka key).",
+                    "x-parser-schema-id": "<anonymous-schema-435>"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-436>"
+                  },
+                  "datacontenttype": {
+                    "type": "string",
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-437>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:facility-layout:events:LocationSlotTakenOutOfService:v1",
+                    "x-parser-schema-id": "<anonymous-schema-438>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "locationCode",
+                      "since"
+                    ],
+                    "properties": {
+                      "locationCode": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-440>"
+                      },
+                      "since": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Start of the period; orders the facts of one location.",
+                        "x-parser-schema-id": "<anonymous-schema-441>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-439>"
+                  }
+                },
+                "x-parser-schema-id": "FacilityLayoutLocationSlotTakenOutOfServiceEvent"
+              }
+            },
+            {
+              "name": "FacilityLayoutLocationSlotReturnedToService",
+              "title": "LocationSlotReturnedToService (from facility-layout, consumed)",
+              "summary": "A slot that was out of service takes work again (facility-layout ADR 0052).",
+              "description": "CONSUMED, not produced. Pinned by facility-layout's `apis/asyncapi.yaml`: type `com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService`, `source=/warehouse/facility-layout`, subject and Kafka key = the locationCode. Closes the bin's out-of-service period unless it started after `returnedAt` (ADR 0060). Only the fields the facility cache relies on are listed; unknown fields are ignored.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "facility-layout",
+                  "description": "Consumed from facility-layout."
+                }
+              ],
+              "payload": {
+                "type": "object",
+                "description": "CloudEvents 1.0 envelope of facility-layout's LocationSlotReturnedToService as consumed here (not composed from CloudEventBase, whose `source` is this service's own).\n",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "enum": [
+                      "1.0"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-442>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "CloudEvents id. A redelivery re-applies harmlessly (the state is ordered by `returnedAt`).",
+                    "x-parser-schema-id": "<anonymous-schema-443>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "/warehouse/facility-layout"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-444>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService",
+                    "x-parser-schema-id": "<anonymous-schema-445>"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "description": "The locationCode (also the Kafka key).",
+                    "x-parser-schema-id": "<anonymous-schema-446>"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-447>"
+                  },
+                  "datacontenttype": {
+                    "type": "string",
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-448>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:facility-layout:events:LocationSlotReturnedToService:v1",
+                    "x-parser-schema-id": "<anonymous-schema-449>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "locationCode",
+                      "returnedAt"
+                    ],
+                    "properties": {
+                      "locationCode": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-451>"
+                      },
+                      "returnedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the location came back; a period that started after it stays open.",
+                        "x-parser-schema-id": "<anonymous-schema-452>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-450>"
+                  }
+                },
+                "x-parser-schema-id": "FacilityLayoutLocationSlotReturnedToServiceEvent"
               }
             }
           ]
@@ -4320,46 +4923,46 @@
                 "enum": [
                   "1.0"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-394>"
+                "x-parser-schema-id": "<anonymous-schema-453>"
               },
               "id": {
                 "type": "string",
                 "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                "x-parser-schema-id": "<anonymous-schema-395>"
+                "x-parser-schema-id": "<anonymous-schema-454>"
               },
               "source": {
                 "type": "string",
                 "enum": [
                   "/warehouse/slotting-optimization"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-396>"
+                "x-parser-schema-id": "<anonymous-schema-455>"
               },
               "type": {
                 "type": "string",
                 "const": "com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved",
-                "x-parser-schema-id": "<anonymous-schema-397>"
+                "x-parser-schema-id": "<anonymous-schema-456>"
               },
               "subject": {
                 "type": "string",
                 "description": "The plan id (also the Kafka key).",
-                "x-parser-schema-id": "<anonymous-schema-398>"
+                "x-parser-schema-id": "<anonymous-schema-457>"
               },
               "time": {
                 "type": "string",
                 "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-399>"
+                "x-parser-schema-id": "<anonymous-schema-458>"
               },
               "datacontenttype": {
                 "type": "string",
                 "enum": [
                   "application/json"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-400>"
+                "x-parser-schema-id": "<anonymous-schema-459>"
               },
               "dataschema": {
                 "type": "string",
                 "description": "urn:warehouse:slotting-optimization:events:SlotPlanApproved:v1",
-                "x-parser-schema-id": "<anonymous-schema-401>"
+                "x-parser-schema-id": "<anonymous-schema-460>"
               },
               "data": {
                 "type": "object",
@@ -4372,16 +4975,16 @@
                 "properties": {
                   "plan_id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-403>"
+                    "x-parser-schema-id": "<anonymous-schema-462>"
                   },
                   "site_id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-404>"
+                    "x-parser-schema-id": "<anonymous-schema-463>"
                   },
                   "approved_at": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-405>"
+                    "x-parser-schema-id": "<anonymous-schema-464>"
                   },
                   "assignments": {
                     "type": "array",
@@ -4395,20 +4998,20 @@
                       "properties": {
                         "sku": {
                           "type": "string",
-                          "x-parser-schema-id": "<anonymous-schema-408>"
+                          "x-parser-schema-id": "<anonymous-schema-467>"
                         },
                         "slot": {
                           "type": "string",
                           "description": "The facility-layout location code of the forward pick face.",
-                          "x-parser-schema-id": "<anonymous-schema-409>"
+                          "x-parser-schema-id": "<anonymous-schema-468>"
                         }
                       },
-                      "x-parser-schema-id": "<anonymous-schema-407>"
+                      "x-parser-schema-id": "<anonymous-schema-466>"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-406>"
+                    "x-parser-schema-id": "<anonymous-schema-465>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-402>"
+                "x-parser-schema-id": "<anonymous-schema-461>"
               }
             },
             "x-parser-schema-id": "SlottingSlotPlanApprovedEvent"
@@ -4459,46 +5062,46 @@
                 "enum": [
                   "1.0"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-410>"
+                "x-parser-schema-id": "<anonymous-schema-469>"
               },
               "id": {
                 "type": "string",
                 "description": "CloudEvents id; the dedupe key (claimed in processed_events under consumer `task-completed-confirm-pick`, `task-completed-relocate` for RELOCATE tasks, or `task-completed-replenish` for REPLENISH tasks).",
-                "x-parser-schema-id": "<anonymous-schema-411>"
+                "x-parser-schema-id": "<anonymous-schema-470>"
               },
               "source": {
                 "type": "string",
                 "enum": [
                   "/warehouse/fulfillment-execution"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-412>"
+                "x-parser-schema-id": "<anonymous-schema-471>"
               },
               "type": {
                 "type": "string",
                 "const": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                "x-parser-schema-id": "<anonymous-schema-413>"
+                "x-parser-schema-id": "<anonymous-schema-472>"
               },
               "subject": {
                 "type": "string",
                 "description": "The task id (also the Kafka key).",
-                "x-parser-schema-id": "<anonymous-schema-414>"
+                "x-parser-schema-id": "<anonymous-schema-473>"
               },
               "time": {
                 "type": "string",
                 "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-415>"
+                "x-parser-schema-id": "<anonymous-schema-474>"
               },
               "datacontenttype": {
                 "type": "string",
                 "enum": [
                   "application/json"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-416>"
+                "x-parser-schema-id": "<anonymous-schema-475>"
               },
               "dataschema": {
                 "type": "string",
                 "description": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-                "x-parser-schema-id": "<anonymous-schema-417>"
+                "x-parser-schema-id": "<anonymous-schema-476>"
               },
               "data": {
                 "type": "object",
@@ -4508,7 +5111,7 @@
                 "properties": {
                   "task_id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-419>"
+                    "x-parser-schema-id": "<anonymous-schema-478>"
                   },
                   "task_type": {
                     "type": "string",
@@ -4523,55 +5126,55 @@
                       "REPLENISH"
                     ],
                     "description": "PICK, RELOCATE and REPLENISH are acted on; omitted by the producer when the task could not be found.",
-                    "x-parser-schema-id": "<anonymous-schema-420>"
+                    "x-parser-schema-id": "<anonymous-schema-479>"
                   },
                   "order_ref": {
                     "type": "string",
                     "description": "The completed task's order reference = the OrderId order-management reserved against (this service's reservation `demand_ref`). Every PICK task of an order (one per order line) carries the same value. Additive and optional (ADR 0035): omitted when empty, in which case nothing is counted or confirmed.\n",
-                    "x-parser-schema-id": "<anonymous-schema-421>"
+                    "x-parser-schema-id": "<anonymous-schema-480>"
                   },
                   "line_no": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 2147483647,
                     "description": "The order line this task was for (the `line_no` the reservation of that line was made with). Additive and optional (ADR 0036): omitted when unknown. When present, exactly the ACTIVE reservation(s) of (`order_ref`, `line_no`) are confirmed and nothing is counted; when absent the ADR 0035 last-pick counting applies. A value outside 1..2147483647 (the 32-bit line_no column) or a non-integer is a malformed payload (dead-lettered).\n",
-                    "x-parser-schema-id": "<anonymous-schema-422>"
+                    "x-parser-schema-id": "<anonymous-schema-481>"
                   },
                   "sku": {
                     "type": "string",
                     "description": "RELOCATE and REPLENISH only (additive, ADR 0039, ADR 0041): the SKU moved. Required on a RELOCATE or REPLENISH completion (missing or invalid = dead-lettered); absent on every other task type.\n",
-                    "x-parser-schema-id": "<anonymous-schema-423>"
+                    "x-parser-schema-id": "<anonymous-schema-482>"
                   },
                   "from_bin": {
                     "type": "string",
                     "description": "RELOCATE and REPLENISH only (additive): the source bin's location code; its site is the move's site.\n",
-                    "x-parser-schema-id": "<anonymous-schema-424>"
+                    "x-parser-schema-id": "<anonymous-schema-483>"
                   },
                   "to_bin": {
                     "type": "string",
                     "description": "RELOCATE and REPLENISH only (additive): the destination bin's location code; must be a different bin of the same site.\n",
-                    "x-parser-schema-id": "<anonymous-schema-425>"
+                    "x-parser-schema-id": "<anonymous-schema-484>"
                   },
                   "quantity": {
                     "type": "integer",
                     "minimum": 1,
                     "description": "RELOCATE and REPLENISH only (additive): the units moved. Missing, zero or negative on a RELOCATE or REPLENISH completion = dead-lettered.\n",
-                    "x-parser-schema-id": "<anonymous-schema-426>"
+                    "x-parser-schema-id": "<anonymous-schema-485>"
                   },
                   "relocation_ref": {
                     "type": "string",
                     "maxLength": 200,
                     "description": "RELOCATE only (additive, ADR 0039, optional): the slot-plan move the task executes; stored as the relocation's source_ref (the task id is used when absent).\n",
-                    "x-parser-schema-id": "<anonymous-schema-427>"
+                    "x-parser-schema-id": "<anonymous-schema-486>"
                   },
                   "request_ref": {
                     "type": "string",
                     "maxLength": 200,
                     "description": "REPLENISH only (additive, ADR 0041, REQUIRED): the pick-face replenishment request id; stored as the relocation's source_ref (reason REPLENISHMENT) and echoed in StockRelocated. Missing or blank = dead-lettered; there is no task-id fallback.\n",
-                    "x-parser-schema-id": "<anonymous-schema-428>"
+                    "x-parser-schema-id": "<anonymous-schema-487>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-418>"
+                "x-parser-schema-id": "<anonymous-schema-477>"
               }
             },
             "x-parser-schema-id": "FulfillmentTaskCompletedEvent"
@@ -4683,7 +5286,7 @@
       }
     },
     "warehouse.inbound-receiving.events": {
-      "description": "inbound-receiving's integration topic, its Published Language for ASNs, dock appointments and receipts (inbound-receiving ADR 0003; the `InboundReceivingTopic` constant in `internal/adapters/inbound/kafka/inbound_receipt_consumer.go`). CONSUMED by this service (ADR 0037), not published: key = ASN number, `source=/warehouse/inbound-receiving`, `subject` = the receipt id. Only `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived` is acted on, and `ReceiptCartonReceived` creates or links Containers (ADR 0045, 0046; it never books a quantity); `ASNRegistered`, `ASNCancelled`, `DockAppointment*`, `ReceiptOpened` and `ReceiptClosed` share the topic and are committed past untouched. The consumer always runs, under the stable group id `INBOUND_RECEIPT_CONSUMER_GROUP` (mandatory, as are `DATABASE_URL` and `KAFKA_BROKERS`).\n",
+      "description": "inbound-receiving's integration topic, its Published Language for ASNs, dock appointments and receipts (inbound-receiving ADR 0003; the `InboundReceivingTopic` constant in `internal/adapters/inbound/kafka/inbound_receipt_consumer.go`). CONSUMED by this service (ADR 0037), not published: key = ASN number, `source=/warehouse/inbound-receiving`, `subject` = the receipt id. Only `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived` is acted on, and `ReceiptCartonReceived` creates or links Containers (ADR 0045, 0046; it never books a quantity), and `ReceiptLineHeld` books held Good units as held stock (ADR 0058); `ASNRegistered`, `ASNCancelled`, `DockAppointment*`, `ReceiptOpened` and `ReceiptClosed` share the topic and are committed past untouched. The consumer always runs, under the stable group id `INBOUND_RECEIPT_CONSUMER_GROUP` (mandatory, as are `DATABASE_URL` and `KAFKA_BROKERS`).\n",
       "publish": {
         "operationId": "bookInboundReceiptLine",
         "summary": "Book a received Good line as a staged receipt.",
@@ -4727,46 +5330,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-429>"
+                    "x-parser-schema-id": "<anonymous-schema-488>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events under consumer `inbound-receipt-line`).",
-                    "x-parser-schema-id": "<anonymous-schema-430>"
+                    "x-parser-schema-id": "<anonymous-schema-489>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/inbound-receiving"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-431>"
+                    "x-parser-schema-id": "<anonymous-schema-490>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived",
-                    "x-parser-schema-id": "<anonymous-schema-432>"
+                    "x-parser-schema-id": "<anonymous-schema-491>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The receipt id (the Kafka key is the ASN number).",
-                    "x-parser-schema-id": "<anonymous-schema-433>"
+                    "x-parser-schema-id": "<anonymous-schema-492>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-434>"
+                    "x-parser-schema-id": "<anonymous-schema-493>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-435>"
+                    "x-parser-schema-id": "<anonymous-schema-494>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:inbound-receiving:events:ReceiptLineReceived:v1",
-                    "x-parser-schema-id": "<anonymous-schema-436>"
+                    "x-parser-schema-id": "<anonymous-schema-495>"
                   },
                   "data": {
                     "type": "object",
@@ -4782,27 +5385,27 @@
                     "properties": {
                       "receipt_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-438>"
+                        "x-parser-schema-id": "<anonymous-schema-497>"
                       },
                       "asn_number": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-439>"
+                        "x-parser-schema-id": "<anonymous-schema-498>"
                       },
                       "line_no": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-440>"
+                        "x-parser-schema-id": "<anonymous-schema-499>"
                       },
                       "sku": {
                         "type": "string",
                         "description": "Must be non-empty; an empty SKU is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-441>"
+                        "x-parser-schema-id": "<anonymous-schema-500>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "Units received on this occurrence. A value <= 0 is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-442>"
+                        "x-parser-schema-id": "<anonymous-schema-501>"
                       },
                       "condition": {
                         "type": "string",
@@ -4811,37 +5414,37 @@
                           "Damaged"
                         ],
                         "description": "Good is staged as stock (ADR 0037); Damaged is held out of usable stock until a disposition (ADR 0052); any other value is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-443>"
+                        "x-parser-schema-id": "<anonymous-schema-502>"
                       },
                       "received_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-444>"
+                        "x-parser-schema-id": "<anonymous-schema-503>"
                       },
                       "owner_ref": {
                         "type": "string",
                         "maxLength": 64,
                         "description": "Optional (ADR 0046). The owner of the received stock; absent means fleet-owned. A malformed value is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-445>"
+                        "x-parser-schema-id": "<anonymous-schema-504>"
                       },
                       "pack_gtin": {
                         "type": "string",
                         "description": "Optional. GTIN-14 of the case pack level when the line was received in sealed cases.",
-                        "x-parser-schema-id": "<anonymous-schema-446>"
+                        "x-parser-schema-id": "<anonymous-schema-505>"
                       },
                       "cases": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "Optional. Number of sealed cases in the line.",
-                        "x-parser-schema-id": "<anonymous-schema-447>"
+                        "x-parser-schema-id": "<anonymous-schema-506>"
                       },
                       "sscc": {
                         "type": "string",
                         "description": "Optional. SSCC of the pallet or carton the line was received on.",
-                        "x-parser-schema-id": "<anonymous-schema-448>"
+                        "x-parser-schema-id": "<anonymous-schema-507>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-437>"
+                    "x-parser-schema-id": "<anonymous-schema-496>"
                   }
                 },
                 "x-parser-schema-id": "InboundReceivingReceiptLineReceivedEvent"
@@ -4926,46 +5529,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-449>"
+                    "x-parser-schema-id": "<anonymous-schema-508>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-450>"
+                    "x-parser-schema-id": "<anonymous-schema-509>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/inbound-receiving"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-451>"
+                    "x-parser-schema-id": "<anonymous-schema-510>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived",
-                    "x-parser-schema-id": "<anonymous-schema-452>"
+                    "x-parser-schema-id": "<anonymous-schema-511>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The receipt id.",
-                    "x-parser-schema-id": "<anonymous-schema-453>"
+                    "x-parser-schema-id": "<anonymous-schema-512>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-454>"
+                    "x-parser-schema-id": "<anonymous-schema-513>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-455>"
+                    "x-parser-schema-id": "<anonymous-schema-514>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:inbound-receiving:events:ReceiptCartonReceived:v1",
-                    "x-parser-schema-id": "<anonymous-schema-456>"
+                    "x-parser-schema-id": "<anonymous-schema-515>"
                   },
                   "data": {
                     "type": "object",
@@ -4979,37 +5582,37 @@
                     "properties": {
                       "receipt_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-458>"
+                        "x-parser-schema-id": "<anonymous-schema-517>"
                       },
                       "asn_number": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-459>"
+                        "x-parser-schema-id": "<anonymous-schema-518>"
                       },
                       "sscc": {
                         "type": "string",
                         "description": "SSCC-18 of the carton.",
-                        "x-parser-schema-id": "<anonymous-schema-460>"
+                        "x-parser-schema-id": "<anonymous-schema-519>"
                       },
                       "parent_sscc": {
                         "type": "string",
                         "description": "SSCC of the pallet it arrived on, when palletised.",
-                        "x-parser-schema-id": "<anonymous-schema-461>"
+                        "x-parser-schema-id": "<anonymous-schema-520>"
                       },
                       "sealed": {
                         "type": "boolean",
                         "description": "Only a sealed carton gets a Container.",
-                        "x-parser-schema-id": "<anonymous-schema-462>"
+                        "x-parser-schema-id": "<anonymous-schema-521>"
                       },
                       "lpn": {
                         "type": "string",
                         "description": "The license plate - the SSCC, or an internal `LPN-<site>-<id>` for an unlabelled carton. Absent falls back to `sscc`.",
-                        "x-parser-schema-id": "<anonymous-schema-463>"
+                        "x-parser-schema-id": "<anonymous-schema-522>"
                       },
                       "owner_ref": {
                         "type": "string",
                         "maxLength": 64,
                         "description": "Owner of the stock; absent means fleet-owned.",
-                        "x-parser-schema-id": "<anonymous-schema-464>"
+                        "x-parser-schema-id": "<anonymous-schema-523>"
                       },
                       "contents": {
                         "type": "array",
@@ -5027,31 +5630,31 @@
                             "line_no": {
                               "type": "integer",
                               "minimum": 1,
-                              "x-parser-schema-id": "<anonymous-schema-467>"
+                              "x-parser-schema-id": "<anonymous-schema-526>"
                             },
                             "sku": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-468>"
+                              "x-parser-schema-id": "<anonymous-schema-527>"
                             },
                             "gtin": {
                               "type": "string",
                               "description": "GTIN-14 of the case; must be known to the PackagingView and belong to `sku`.",
-                              "x-parser-schema-id": "<anonymous-schema-469>"
+                              "x-parser-schema-id": "<anonymous-schema-528>"
                             },
                             "qty": {
                               "type": "integer",
                               "minimum": 1,
                               "description": "Eaches in the carton; must equal the case's units per pack.",
-                              "x-parser-schema-id": "<anonymous-schema-470>"
+                              "x-parser-schema-id": "<anonymous-schema-529>"
                             },
                             "lot": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-471>"
+                              "x-parser-schema-id": "<anonymous-schema-530>"
                             },
                             "expiry": {
                               "type": "string",
                               "description": "YYYY-MM-DD.",
-                              "x-parser-schema-id": "<anonymous-schema-472>"
+                              "x-parser-schema-id": "<anonymous-schema-531>"
                             },
                             "condition": {
                               "type": "string",
@@ -5060,20 +5663,20 @@
                                 "Damaged"
                               ],
                               "description": "Only Good gets a Container.",
-                              "x-parser-schema-id": "<anonymous-schema-473>"
+                              "x-parser-schema-id": "<anonymous-schema-532>"
                             }
                           },
-                          "x-parser-schema-id": "<anonymous-schema-466>"
+                          "x-parser-schema-id": "<anonymous-schema-525>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-465>"
+                        "x-parser-schema-id": "<anonymous-schema-524>"
                       },
                       "received_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-474>"
+                        "x-parser-schema-id": "<anonymous-schema-533>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-457>"
+                    "x-parser-schema-id": "<anonymous-schema-516>"
                   }
                 },
                 "x-parser-schema-id": "InboundReceivingReceiptCartonReceivedEvent"
@@ -5111,6 +5714,166 @@
                         }
                       ],
                       "received_at": "2026-10-24T11:50:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "InboundReceivingReceiptLineHeld",
+              "title": "Receipt Line Held (from inbound-receiving, consumed)",
+              "summary": "Good units of a line already handed over are declared held; they become held stock.",
+              "description": "CONSUMED, not produced (ADR 0058; inbound-receiving ADR 0029): type `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld`, `source=/warehouse/inbound-receiving`, key = ASN number, `subject` = the receipt id. `data` is `{receipt_id, asn_number, line_no, sku, quantity, reason, owner_ref?, held_at}`; unknown fields are ignored. The CloudEvents `id` is claimed in `processed_events` (consumer `inbound-receipt-hold`) in the SAME transaction as HoldStock, which saves a HeldUnit with the hold's `reason` (QC_PENDING or SUSPECT) and raises `StockHeld` through the outbox. Each hold is its own fact; `held_qty` on the receiving advice is never read. A redelivered `id` is a no-op; an undecodable payload, an empty id, receipt id, line number or `sku`, a non-positive `quantity`, another `reason` or an invalid `owner_ref` is logged (WARN) and committed past.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "inbound-receiving",
+                  "description": "Consumed from inbound-receiving."
+                }
+              ],
+              "payload": {
+                "type": "object",
+                "description": "CloudEvents 1.0 envelope of ReceiptLineHeld as consumed here (not composed from CloudEventBase, whose `source` is this service's own).\n",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "enum": [
+                      "1.0"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-534>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
+                    "x-parser-schema-id": "<anonymous-schema-535>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "/warehouse/inbound-receiving"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-536>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld",
+                    "x-parser-schema-id": "<anonymous-schema-537>"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "description": "The receipt id.",
+                    "x-parser-schema-id": "<anonymous-schema-538>"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-539>"
+                  },
+                  "datacontenttype": {
+                    "type": "string",
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-540>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:inbound-receiving:events:ReceiptLineHeld:v1",
+                    "x-parser-schema-id": "<anonymous-schema-541>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "description": "Unknown fields are ignored (forward compatible).",
+                    "required": [
+                      "receipt_id",
+                      "asn_number",
+                      "line_no",
+                      "sku",
+                      "quantity",
+                      "reason",
+                      "held_at"
+                    ],
+                    "properties": {
+                      "receipt_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-543>"
+                      },
+                      "asn_number": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-544>"
+                      },
+                      "line_no": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "x-parser-schema-id": "<anonymous-schema-545>"
+                      },
+                      "sku": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-546>"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The Good units held by this hold.",
+                        "x-parser-schema-id": "<anonymous-schema-547>"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "QC_PENDING",
+                          "SUSPECT"
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-548>"
+                      },
+                      "owner_ref": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Owner of the stock; absent means fleet-owned.",
+                        "x-parser-schema-id": "<anonymous-schema-549>"
+                      },
+                      "held_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Not read; StockHeld is stamped by this service's clock.",
+                        "x-parser-schema-id": "<anonymous-schema-550>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-542>"
+                  }
+                },
+                "x-parser-schema-id": "InboundReceivingReceiptLineHeldEvent"
+              },
+              "examples": [
+                {
+                  "name": "qcPending",
+                  "summary": "5 good units of SKU-1 held pending a quality check.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                    "source": "/warehouse/inbound-receiving",
+                    "type": "com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld",
+                    "subject": "rcpt-223e4567-e89b-12d3-a456-426614174000",
+                    "time": "2026-10-09T08:20:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inbound-receiving:events:ReceiptLineHeld:v1",
+                    "data": {
+                      "receipt_id": "rcpt-223e4567-e89b-12d3-a456-426614174000",
+                      "asn_number": "ASN-1001",
+                      "line_no": 1,
+                      "sku": "SKU-1",
+                      "quantity": 5,
+                      "reason": "QC_PENDING",
+                      "held_at": "2026-10-09T08:20:00Z"
                     }
                   }
                 }
@@ -5163,46 +5926,46 @@
                 "enum": [
                   "1.0"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-475>"
+                "x-parser-schema-id": "<anonymous-schema-551>"
               },
               "id": {
                 "type": "string",
                 "description": "CloudEvents id; the dedupe key (claimed in processed_events under consumer `return-line-staged`).",
-                "x-parser-schema-id": "<anonymous-schema-476>"
+                "x-parser-schema-id": "<anonymous-schema-552>"
               },
               "source": {
                 "type": "string",
                 "enum": [
                   "/warehouse/returns-processing"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-477>"
+                "x-parser-schema-id": "<anonymous-schema-553>"
               },
               "type": {
                 "type": "string",
                 "const": "com.warehouse.wms.returns-processing.disposition.ReturnLineStaged",
-                "x-parser-schema-id": "<anonymous-schema-478>"
+                "x-parser-schema-id": "<anonymous-schema-554>"
               },
               "subject": {
                 "type": "string",
                 "description": "The disposition id (also the Kafka key).",
-                "x-parser-schema-id": "<anonymous-schema-479>"
+                "x-parser-schema-id": "<anonymous-schema-555>"
               },
               "time": {
                 "type": "string",
                 "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-480>"
+                "x-parser-schema-id": "<anonymous-schema-556>"
               },
               "datacontenttype": {
                 "type": "string",
                 "enum": [
                   "application/json"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-481>"
+                "x-parser-schema-id": "<anonymous-schema-557>"
               },
               "dataschema": {
                 "type": "string",
                 "description": "urn:warehouse:returns-processing:events:ReturnLineStaged:v1",
-                "x-parser-schema-id": "<anonymous-schema-482>"
+                "x-parser-schema-id": "<anonymous-schema-558>"
               },
               "data": {
                 "type": "object",
@@ -5221,53 +5984,53 @@
                 "properties": {
                   "receipt_id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-484>"
+                    "x-parser-schema-id": "<anonymous-schema-560>"
                   },
                   "line_no": {
                     "type": "integer",
                     "minimum": 1,
-                    "x-parser-schema-id": "<anonymous-schema-485>"
+                    "x-parser-schema-id": "<anonymous-schema-561>"
                   },
                   "sku": {
                     "type": "string",
                     "description": "Must be non-empty; an empty SKU is logged and committed past.",
-                    "x-parser-schema-id": "<anonymous-schema-486>"
+                    "x-parser-schema-id": "<anonymous-schema-562>"
                   },
                   "quantity": {
                     "type": "integer",
                     "minimum": 1,
                     "description": "Restockable units handed over. A value <= 0 is logged and committed past.",
-                    "x-parser-schema-id": "<anonymous-schema-487>"
+                    "x-parser-schema-id": "<anonymous-schema-563>"
                   },
                   "condition": {
                     "type": "string",
                     "const": "Good",
                     "description": "A staged return line is always Good (only a RESTOCK disposition stages one); any other value is logged and committed past.\n",
-                    "x-parser-schema-id": "<anonymous-schema-488>"
+                    "x-parser-schema-id": "<anonymous-schema-564>"
                   },
                   "received_at": {
                     "type": "string",
                     "format": "date-time",
                     "description": "When the line arrived on the return receipt; logged, not stored.",
-                    "x-parser-schema-id": "<anonymous-schema-489>"
+                    "x-parser-schema-id": "<anonymous-schema-565>"
                   },
                   "rma_id": {
                     "type": "string",
                     "description": "The RMA the line was authorized against; logged, not stored.",
-                    "x-parser-schema-id": "<anonymous-schema-490>"
+                    "x-parser-schema-id": "<anonymous-schema-566>"
                   },
                   "disposition_id": {
                     "type": "string",
                     "description": "The RESTOCK disposition this staging belongs to (the producer's idempotency key). Must be non-empty; an empty value is logged and committed past. Logged, not stored.\n",
-                    "x-parser-schema-id": "<anonymous-schema-491>"
+                    "x-parser-schema-id": "<anonymous-schema-567>"
                   },
                   "site_id": {
                     "type": "string",
                     "description": "The site the goods were received back at; logged, not stored.",
-                    "x-parser-schema-id": "<anonymous-schema-492>"
+                    "x-parser-schema-id": "<anonymous-schema-568>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-483>"
+                "x-parser-schema-id": "<anonymous-schema-559>"
               }
             },
             "x-parser-schema-id": "ReturnsProcessingReturnLineStagedEvent"
@@ -5347,46 +6110,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-493>"
+                    "x-parser-schema-id": "<anonymous-schema-569>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-494>"
+                    "x-parser-schema-id": "<anonymous-schema-570>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/network-inventory-planning"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-495>"
+                    "x-parser-schema-id": "<anonymous-schema-571>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.network-inventory-planning.transfer.TransferAllocationRequested",
-                    "x-parser-schema-id": "<anonymous-schema-496>"
+                    "x-parser-schema-id": "<anonymous-schema-572>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The transfer line id (also the Kafka key and the reply-correlation key).",
-                    "x-parser-schema-id": "<anonymous-schema-497>"
+                    "x-parser-schema-id": "<anonymous-schema-573>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-498>"
+                    "x-parser-schema-id": "<anonymous-schema-574>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-499>"
+                    "x-parser-schema-id": "<anonymous-schema-575>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:network-inventory-planning:events:TransferAllocationRequested:v1",
-                    "x-parser-schema-id": "<anonymous-schema-500>"
+                    "x-parser-schema-id": "<anonymous-schema-576>"
                   },
                   "data": {
                     "type": "object",
@@ -5401,28 +6164,28 @@
                     "properties": {
                       "transfer_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-502>"
+                        "x-parser-schema-id": "<anonymous-schema-578>"
                       },
                       "transfer_line_id": {
                         "type": "string",
                         "description": "<transfer_id>:1 in v1's single-line saga; also the allocation-ledger and reply-correlation key.",
-                        "x-parser-schema-id": "<anonymous-schema-503>"
+                        "x-parser-schema-id": "<anonymous-schema-579>"
                       },
                       "origin_site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-504>"
+                        "x-parser-schema-id": "<anonymous-schema-580>"
                       },
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-505>"
+                        "x-parser-schema-id": "<anonymous-schema-581>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-506>"
+                        "x-parser-schema-id": "<anonymous-schema-582>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-501>"
+                    "x-parser-schema-id": "<anonymous-schema-577>"
                   }
                 },
                 "x-parser-schema-id": "NetworkInventoryPlanningTransferAllocationRequestedEvent"
@@ -5482,46 +6245,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-507>"
+                    "x-parser-schema-id": "<anonymous-schema-583>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-508>"
+                    "x-parser-schema-id": "<anonymous-schema-584>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/network-inventory-planning"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-509>"
+                    "x-parser-schema-id": "<anonymous-schema-585>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.network-inventory-planning.transfer.TransferAllocationReleaseRequested",
-                    "x-parser-schema-id": "<anonymous-schema-510>"
+                    "x-parser-schema-id": "<anonymous-schema-586>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The transfer line id (also the Kafka key and the reply-correlation key).",
-                    "x-parser-schema-id": "<anonymous-schema-511>"
+                    "x-parser-schema-id": "<anonymous-schema-587>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-512>"
+                    "x-parser-schema-id": "<anonymous-schema-588>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-513>"
+                    "x-parser-schema-id": "<anonymous-schema-589>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:network-inventory-planning:events:TransferAllocationReleaseRequested:v1",
-                    "x-parser-schema-id": "<anonymous-schema-514>"
+                    "x-parser-schema-id": "<anonymous-schema-590>"
                   },
                   "data": {
                     "type": "object",
@@ -5538,38 +6301,38 @@
                     "properties": {
                       "transfer_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-516>"
+                        "x-parser-schema-id": "<anonymous-schema-592>"
                       },
                       "transfer_line_id": {
                         "type": "string",
                         "description": "<transfer_id>:1 in v1's single-line saga; also the allocation-ledger, release-ledger and reply-correlation key.",
-                        "x-parser-schema-id": "<anonymous-schema-517>"
+                        "x-parser-schema-id": "<anonymous-schema-593>"
                       },
                       "reservation_id": {
                         "type": "string",
                         "description": "The reservation TransferStockAllocated named; validated against the allocation ledger.",
-                        "x-parser-schema-id": "<anonymous-schema-518>"
+                        "x-parser-schema-id": "<anonymous-schema-594>"
                       },
                       "origin_site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-519>"
+                        "x-parser-schema-id": "<anonymous-schema-595>"
                       },
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-520>"
+                        "x-parser-schema-id": "<anonymous-schema-596>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-521>"
+                        "x-parser-schema-id": "<anonymous-schema-597>"
                       },
                       "reason": {
                         "type": "string",
                         "description": "Why the transfer is being cancelled after allocation; carried through onto the released fact.",
-                        "x-parser-schema-id": "<anonymous-schema-522>"
+                        "x-parser-schema-id": "<anonymous-schema-598>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-515>"
+                    "x-parser-schema-id": "<anonymous-schema-591>"
                   }
                 },
                 "x-parser-schema-id": "NetworkInventoryPlanningTransferAllocationReleaseRequestedEvent"
@@ -5636,13 +6399,13 @@
                   "type": "string",
                   "description": "Fixed event type for LocationRecorded.",
                   "const": "com.warehouse.wms.inventory-storage.stock.LocationRecorded",
-                  "x-parser-schema-id": "<anonymous-schema-524>"
+                  "x-parser-schema-id": "<anonymous-schema-600>"
                 },
                 "dataschema": {
                   "type": "string",
                   "description": "Reserved for if LocationRecorded is ever published; it is in-process only today.",
                   "pattern": "^urn:warehouse:inventory-storage:events:LocationRecorded:v1$",
-                  "x-parser-schema-id": "<anonymous-schema-525>"
+                  "x-parser-schema-id": "<anonymous-schema-601>"
                 },
                 "data": {
                   "type": "object",
@@ -5655,18 +6418,18 @@
                     "stock_unit_id": {
                       "type": "string",
                       "description": "Identifier of the StockUnit whose location is now known.",
-                      "x-parser-schema-id": "<anonymous-schema-527>"
+                      "x-parser-schema-id": "<anonymous-schema-603>"
                     },
                     "bin_id": {
                       "type": "string",
                       "description": "The bin that authoritatively holds that StockUnit.",
-                      "x-parser-schema-id": "<anonymous-schema-528>"
+                      "x-parser-schema-id": "<anonymous-schema-604>"
                     }
                   },
-                  "x-parser-schema-id": "<anonymous-schema-526>"
+                  "x-parser-schema-id": "<anonymous-schema-602>"
                 }
               },
-              "x-parser-schema-id": "<anonymous-schema-523>"
+              "x-parser-schema-id": "<anonymous-schema-599>"
             }
           ],
           "x-parser-schema-id": "LocationRecordedEvent"
@@ -5696,6 +6459,8 @@
       "FacilityLayoutLocationSlotRegistered": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[1]",
       "FacilityLayoutLocationSlotDecommissioned": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[2]",
       "FacilityLayoutLocationSlotHandlingUnitDeclared": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[3]",
+      "FacilityLayoutLocationSlotTakenOutOfService": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[4]",
+      "FacilityLayoutLocationSlotReturnedToService": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[5]",
       "SlottingSlotPlanApproved": "$ref:$.channels.warehouse.slotting-optimization.events.publish.message",
       "ProductMasterProductClassified": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0]",
       "ContainerRegistered": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[12]",
@@ -5708,6 +6473,10 @@
       "StockHeld": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[19]",
       "StockReleased": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[20]",
       "StockDispositioned": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[21]",
+      "CountOverageReconciled": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[22]",
+      "CountOverageRejected": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[23]",
+      "StagedHoldShortfall": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[24]",
+      "InboundReceivingReceiptLineHeld": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[2]",
       "InboundReceivingReceiptCartonReceived": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[1]",
       "ProductMasterProductPackLevelDeclared": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[1]",
       "ProductMasterProductPackLevelRetired": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[2]",
@@ -5741,6 +6510,8 @@
       "FacilityLayoutLocationSlotRegisteredEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[1].payload",
       "FacilityLayoutLocationSlotDecommissionedEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[2].payload",
       "FacilityLayoutLocationSlotHandlingUnitDeclaredEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[3].payload",
+      "FacilityLayoutLocationSlotTakenOutOfServiceEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[4].payload",
+      "FacilityLayoutLocationSlotReturnedToServiceEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[5].payload",
       "ProductMasterProductClassifiedEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0].payload",
       "FulfillmentTaskCompletedEvent": "$ref:$.channels.warehouse.fulfillment.events.publish.message.payload",
       "InboundReceivingReceiptLineReceivedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[0].payload",
@@ -5754,6 +6525,10 @@
       "StockHeldEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[19].payload",
       "StockReleasedEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[20].payload",
       "StockDispositionedEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[21].payload",
+      "CountOverageReconciledEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[22].payload",
+      "CountOverageRejectedEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[23].payload",
+      "StagedHoldShortfallEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[24].payload",
+      "InboundReceivingReceiptLineHeldEvent": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[2].payload",
       "InboundReceivingReceiptCartonReceivedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[1].payload",
       "ProductMasterProductPackLevelDeclaredEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[1].payload",
       "ProductMasterProductPackLevelRetiredEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[2].payload",

@@ -3831,10 +3831,142 @@
           ]
         }
       }
+    },
+    "warehouse.material-flow-control.events": {
+      "description": "material-flow-control's integration topic, CONSUMED by this service (owned by that bounded context; listed here read-only for orientation, mirroring its own apis/asyncapi.yaml). Key = `<subsystem_kind>/<subsystem_id>` for the capacity snapshot. This service consumes only SubsystemCapacityChanged (ADR-0052) and commits past every other type on the topic.",
+      "publish": {
+        "operationId": "consumeAutomationCapacityEvents",
+        "summary": "Keep the automation capacity read model current.",
+        "description": "A dedicated consumer reads this topic under the stable consumer group `AUTOMATION_CAPACITY_CONSUMER_GROUP`, only when `AUTOMATION_CAPACITY_MODE` is `observe` or `enforce` (default off: no consumer and no read of the topic). It claims the CloudEvents `id` and stores the snapshot in ONE transaction. A message that is not a valid CloudEvent is WARN-logged and skipped; a payload that can never be applied is dead-lettered at once to `warehouse.material-flow-control.events.dlq`, any other failure is retried and then dead-lettered.",
+        "message": {
+          "oneOf": [
+            {
+              "name": "SubsystemCapacityChanged",
+              "title": "Subsystem capacity changed (consumed)",
+              "summary": "The aggregated capacity of the AMR fleet, an AS/RS or a station changed.",
+              "description": "`type` = `com.warehouse.wes.material-flow-control.subsystemcapacity.SubsystemCapacityChanged`. material-flow-control's own contract is authoritative; restated here are the fields this consumer reads.",
+              "contentType": "application/cloudevents+json",
+              "payload": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "const": "1.0",
+                    "x-parser-schema-id": "<anonymous-schema-334>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "x-parser-schema-id": "<anonymous-schema-335>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "x-parser-schema-id": "<anonymous-schema-336>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wes.material-flow-control.subsystemcapacity.SubsystemCapacityChanged",
+                    "x-parser-schema-id": "<anonymous-schema-337>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "subsystem_kind",
+                      "subsystem_id",
+                      "status",
+                      "units_total",
+                      "units_available",
+                      "open_work",
+                      "capacity_per_hour",
+                      "buffer_limit",
+                      "occupied",
+                      "queue_depth",
+                      "measured_at"
+                    ],
+                    "properties": {
+                      "subsystem_kind": {
+                        "type": "string",
+                        "enum": [
+                          "AMR_FLEET",
+                          "ASRS",
+                          "STATION"
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-339>"
+                      },
+                      "subsystem_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-340>"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "AVAILABLE",
+                          "DEGRADED",
+                          "UNAVAILABLE"
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-341>"
+                      },
+                      "units_total": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "x-parser-schema-id": "<anonymous-schema-342>"
+                      },
+                      "units_available": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "x-parser-schema-id": "<anonymous-schema-343>"
+                      },
+                      "open_work": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "x-parser-schema-id": "<anonymous-schema-344>"
+                      },
+                      "capacity_per_hour": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "x-parser-schema-id": "<anonymous-schema-345>"
+                      },
+                      "buffer_limit": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "x-parser-schema-id": "<anonymous-schema-346>"
+                      },
+                      "occupied": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "x-parser-schema-id": "<anonymous-schema-347>"
+                      },
+                      "queue_depth": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "x-parser-schema-id": "<anonymous-schema-348>"
+                      },
+                      "measured_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-parser-schema-id": "<anonymous-schema-349>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-338>"
+                  }
+                },
+                "x-parser-schema-id": "SubsystemCapacityChangedEvent"
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "components": {
     "messages": {
+      "SubsystemCapacityChanged": "$ref:$.channels.warehouse.material-flow-control.events.publish.message.oneOf[0]",
       "WorkUnitCreated": "$ref:$.channels.warehouse.work-planning.events.subscribe.message.oneOf[0]",
       "WorkDemandReleased": "$ref:$.channels.warehouse.network-inventory-planning.events.publish.message",
       "SlotPlanApproved": "$ref:$.channels.warehouse.slotting-optimization.events.publish.message",
@@ -3870,6 +4002,7 @@
       "ProductPackLevelMeasured": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[3]"
     },
     "schemas": {
+      "SubsystemCapacityChangedEvent": "$ref:$.channels.warehouse.material-flow-control.events.publish.message.oneOf[0].payload",
       "CloudEventBase": "$ref:$.channels.warehouse.work-planning.events.subscribe.message.oneOf[0].payload.allOf[0]",
       "WorkUnitCreatedEvent": "$ref:$.channels.warehouse.work-planning.events.subscribe.message.oneOf[0].payload",
       "WorkDemandReleasedEvent": "$ref:$.channels.warehouse.network-inventory-planning.events.publish.message.payload",

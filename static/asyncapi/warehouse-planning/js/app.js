@@ -12,7 +12,7 @@
     "license": {
       "name": "UNLICENSED"
     },
-    "description": "Event catalog for the **warehouse-planning** bounded context (WES\nsubdomain): *can this warehouse process the demand assigned to it?*\n\n**Published (Phase 4).** The `CapacityPlan` aggregate raises four events,\npublished to `warehouse.warehouse-planning.events` through a\n**transactional outbox**: the plan and its already-encoded events are\nwritten in ONE database transaction, and a relay drains them to Kafka\n(at-least-once; the CloudEvents `id` is persisted with the outbox row, so\na retry republishes the same `id` -- consumers dedupe on it). Per plan:\n`CapacityPlanCreated` on creation; on publication\n`CapacityPlanPublished`, plus `CapacityShortageDetected` and\n`BottleneckDetected` only when the plan has a shortage. Publishing a plan\nsupersedes the plan published before it for the same site, location,\npath and window (ADR 0024 decision 3): `CapacityPlanSuperseded` of that\nOLDER plan is queued first, in the same transaction.\nThe `ProcessCapacity` aggregate publishes on the same topic and the same\noutbox: `ProcessCapacityRegistered` when its first (native) constraint\nbrings it into being, `ProcessCapacityChanged` when a registration\nmoves the effective rate (the minimum rate value, the binding\nconstraint, or both); a registration the effective rate does not notice\nraises nothing. ProcessCapacity events are integration-stream only: the\nanalytics fanout carries plan facts only (ADR 0005).\n\n**Published (ADR 0023).** The workload forecast and the shift labour plan\nmoved here from wes-work-planning. `WorkloadForecastReceived` (entity\n`workloadforecast`, key `site_id/path_id`) is raised by every receipt that\nchanged a forecast; `LabourPlanCommitted` (entity `labourplan`, key\n`site_id/shift_id/path_id`) by every commit that changed a labour plan,\ncarrying every field of the plan (workforce-management keeps a copy and\napplies a message only when its `version` is greater than the stored\none); `LabourPlanDriftDetected` (same entity and key) when the heads\nworkforce-management committed differ from the plan's and the drift is\nnew. A PUT that changes nothing raises nothing. All three are written to\nBOTH topics through the same outbox, with the same payload on each.\n\n**Consumed (Phase 3).** `ShiftPlanCommitted` (workforce-management) and\n`LocationSlotRegistered`/`LocationSlotDecommissioned` (facility-layout) keep\nlocal ProcessCapacity read models current; this context never makes a\nlive cross-context call.\n\n**Consumed (ADR 0004).** `OrderAllocated` and\n`OrderPartiallyAllocated` (order-management, topic\n`warehouse.order-management.events`) keep a local expected-demand read\nmodel current under the REQUIRED consumer group `DEMAND_CONSUMER_GROUP`.\nEach order is counted once, at its latest promise cutoff, and attributed to\nthe event's own optional `site_id` (order-management ADR 0050), or to the\nconfigured fallback site (`DEMAND_SITE_ID`) when the event carries none\n(ADR 0021). `OrderRepromised` and every other type are ignored.\n\n**Consumed (ADR 0017, source switched by ADR 0020).** dock-scheduling's\n`DockAppointmentBooked`, `DockAppointmentRescheduled`,\n`DockAppointmentCancelled` and `DockAppointmentNoShow` (topic\n`warehouse.dock-scheduling.events`, group `DOCK_APPOINTMENT_CONSUMER_GROUP`)\nkeep a local inbound-demand read model current: a capacity plan carries the\nINBOUND dock appointments of its window and the labour the operator-declared\ninbound standard attributes to them. Each appointment is attributed to the\n`site_id` of its events; the producer's aggregate `version` orders them (a\nCancelled that arrives before its Booked wins). inbound-receiving's\nappointment events are NO LONGER consumed, and a deployment that still sets\n`INBOUND_DEMAND_CONSUMER_GROUP` is refused at boot. `TaskCompleted`\n(fulfillment-execution, topic `warehouse.fulfillment.events`, group\n`OBSERVED_CAPACITY_CONSUMER_GROUP`) keeps a local observed-capacity read\nmodel current that feeds an ADVISORY planned-versus-observed variance; it\nnever changes a planned capacity and is attributed to the configured site\n(`DEMAND_SITE_ID`). Both consumers dead-letter unusable payloads to\n`<topic>.dlq`.\n\n**Consumed (ADR 0022).** labor-performance's `LaborStandardDefined` and\n`LaborStandardRevised` (topic `warehouse.labor-performance.events`, its\nINTEGRATION topic per its ADR 0038; group `LABOR_STANDARD_CONSUMER_GROUP`)\nkeep a local copy of the engineered labour standards, one record per\n`standard_id`. A capacity plan prices each step of its path with the\nstandard of its task type in force for the plan's site at the window start\n(`labour_requirement`, REST and MCP only: no event this service publishes\ncarries it). Every other type on that topic is ignored, the producer's\nanalytics topic is never read, and an unusable payload is dead-lettered to\n`warehouse.labor-performance.events.dlq`.\n\n**Consumed (ADR 0025).** process-path-management's `ProcessFlowDefined`,\n`ProcessFlowRevised` and `ProcessFlowRetired` (topic\n`warehouse.process-path-management.events`, its INTEGRATION topic; group\n`PROCESS_FLOW_CONSUMER_GROUP`) keep a local copy of the process flows, one\nrow per `flow_id`. Every message is the FULL state of the flow and carries\nits `version`; it is applied only when its version is greater than the\nstored one, so a redelivery, the producer's startup republish and a\nreordered message are harmless. The path capacity resolves a `path_id` from\nan ACTIVE flow first (its steps are the stages' `process_type` values in\norder) and falls back to the locally declared path; the REST and MCP reads\nof a path carry a read-only `source` (`flow` or `local`). Every other type\non that topic is ignored, the producer's analytics topic is never read, and\nan unusable payload (an unknown `process_type`, no stages, a bad status or\nversion) is dead-lettered to `warehouse.process-path-management.events.dlq`.\n\n**Analytics stream (ADR 0005).** The same four events are ALSO written to\n`warehouse.warehouse-planning.analytics` in the SAME outbox transaction\n(two outbox rows per event, one per topic), as CloudEvents 1.0 with the\nSAME `type` and the SAME `id` per occurrence but\n`dataschema=urn:warehouse:warehouse-planning:analytics:<EventName>:v1`.\nThe three ADR 0023 events get the same analytics copy, with the\nintegration payload unchanged; the projector does not project them yet\n(it acknowledges and ignores them).\nThe integration messages are byte-identical to what they were before the\nstream existed. The analytics payloads are the integration payloads plus\nadditive, analytics-only fields: today `binding_constraint` on\n`CapacityPlanPublished` (the constraint type -- LABOR, STATION, ... --\nbinding the bottleneck step; `\"\"` for a plan created before it was\nrecorded). Only this service's own `planning-projector` consumes it (fixed\nconsumer group, at-least-once, offsets committed after the projection\ncommitted), into a SEPARATE analytical database that\n`planning-reports` serves read-only. Poison messages go to\n`warehouse.warehouse-planning.analytics.dlq`.\n\n**Envelope (mandatory).** Every message is a CloudEvents 1.0 event in\n*structured content mode* (Kafka value = JSON event format) with the Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0014); consumers may extract them, and must not require\nthem. All of\n`specversion` (`1.0`), `id`, `source` (`/warehouse/warehouse-planning`),\n`type`, `subject`, `time`, `datacontenttype` (`application/json`) and\n`dataschema` are required; the payload sits under `data`. No flat\nenvelope, no toggle.\n\n**Type naming.** `com.warehouse.wes.warehouse-planning.<entity>.<EventName>`\nwhere `<entity>` is the aggregate that raised the event, lowercase, no\nseparators -- `capacityplan`, `processcapacity`, `workloadforecast` or\n`labourplan`. **dataschema** =\n`urn:warehouse:warehouse-planning:events:<EventName>:v1`. **subject** and\nthe Kafka message key = the aggregate's id: the capacity plan id,\n`<processType>/<location>/<windowStart>/<windowEnd>` for a\nProcessCapacity, `<site_id>/<path_id>` for a WorkloadForecast, or\n`<site_id>/<shift_id>/<path_id>` for a LabourPlan (one aggregate's events\nstay ordered on one partition).\nA breaking payload change gets a new `.v2` type and dataschema, never a\nmutation.\n"
+    "description": "Event catalog for the **warehouse-planning** bounded context (WES\nsubdomain): *can this warehouse process the demand assigned to it?*\n\n**Published (Phase 4).** The `CapacityPlan` aggregate raises four events,\npublished to `warehouse.warehouse-planning.events` through a\n**transactional outbox**: the plan and its already-encoded events are\nwritten in ONE database transaction, and a relay drains them to Kafka\n(at-least-once; the CloudEvents `id` is persisted with the outbox row, so\na retry republishes the same `id` -- consumers dedupe on it). Per plan:\n`CapacityPlanCreated` on creation; on publication\n`CapacityPlanPublished`, plus `CapacityShortageDetected` and\n`BottleneckDetected` only when the plan has a shortage. Publishing a plan\nsupersedes the plan published before it for the same site, location,\npath and window (ADR 0024 decision 3): `CapacityPlanSuperseded` of that\nOLDER plan is queued first, in the same transaction.\nThe `ProcessCapacity` aggregate publishes on the same topic and the same\noutbox: `ProcessCapacityRegistered` when its first (native) constraint\nbrings it into being, `ProcessCapacityChanged` when a registration\nmoves the effective rate (the minimum rate value, the binding\nconstraint, or both); a registration the effective rate does not notice\nraises nothing. ProcessCapacity events are integration-stream only: the\nanalytics fanout carries plan facts only (ADR 0005).\n\n**Published (ADR 0023).** The workload forecast and the shift labour plan\nmoved here from wes-work-planning. `WorkloadForecastReceived` (entity\n`workloadforecast`, key `site_id/path_id`) is raised by every receipt that\nchanged a forecast; `LabourPlanCommitted` (entity `labourplan`, key\n`site_id/shift_id/path_id`) by every commit that changed a labour plan,\ncarrying every field of the plan (workforce-management keeps a copy and\napplies a message only when its `version` is greater than the stored\none); `LabourPlanDriftDetected` (same entity and key) when the heads\nworkforce-management committed differ from the plan's and the drift is\nnew. A PUT that changes nothing raises nothing. All three are written to\nBOTH topics through the same outbox, with the same payload on each.\n\n**Consumed (Phase 3).** `ShiftPlanCommitted` (workforce-management) and\n`LocationSlotRegistered`/`LocationSlotDecommissioned` (facility-layout) keep\nlocal ProcessCapacity read models current; this context never makes a\nlive cross-context call.\n\n**Consumed (ADR 0004).** `OrderAllocated` and\n`OrderPartiallyAllocated` (order-management, topic\n`warehouse.order-management.events`) keep a local expected-demand read\nmodel current under the REQUIRED consumer group `DEMAND_CONSUMER_GROUP`.\nEach order is counted once, at its latest promise cutoff, and attributed to\nthe event's own optional `site_id` (order-management ADR 0050), or to the\nconfigured fallback site (`DEMAND_SITE_ID`) when the event carries none\n(ADR 0021). `OrderRepromised` and every other type are ignored.\n\n**Consumed (ADR 0017, source switched by ADR 0020).** dock-scheduling's\n`DockAppointmentBooked`, `DockAppointmentRescheduled`,\n`DockAppointmentCancelled` and `DockAppointmentNoShow` (topic\n`warehouse.dock-scheduling.events`, group `DOCK_APPOINTMENT_CONSUMER_GROUP`)\nkeep a local inbound-demand read model current: a capacity plan carries the\nINBOUND dock appointments of its window and the labour the operator-declared\ninbound standard attributes to them. Each appointment is attributed to the\n`site_id` of its events; the producer's aggregate `version` orders them (a\nCancelled that arrives before its Booked wins). inbound-receiving's\nappointment events are NO LONGER consumed, and a deployment that still sets\n`INBOUND_DEMAND_CONSUMER_GROUP` is refused at boot. `TaskCompleted`\n(fulfillment-execution, topic `warehouse.fulfillment.events`, group\n`OBSERVED_CAPACITY_CONSUMER_GROUP`) keeps a local observed-capacity read\nmodel current that feeds an ADVISORY planned-versus-observed variance; it\nnever changes a planned capacity and is attributed to the event's optional\n`site_id`, or to the configured fallback site (`DEMAND_SITE_ID`) when the\nevent carries none (ADR 0028). Both consumers dead-letter unusable payloads to\n`<topic>.dlq`.\n\n**Consumed (ADR 0022).** labor-performance's `LaborStandardDefined` and\n`LaborStandardRevised` (topic `warehouse.labor-performance.events`, its\nINTEGRATION topic per its ADR 0038; group `LABOR_STANDARD_CONSUMER_GROUP`)\nkeep a local copy of the engineered labour standards, one record per\n`standard_id`. A capacity plan prices each step of its path with the\nstandard of its task type in force for the plan's site at the window start\n(`labour_requirement`, REST and MCP only: no event this service publishes\ncarries it). Every other type on that topic is ignored, the producer's\nanalytics topic is never read, and an unusable payload is dead-lettered to\n`warehouse.labor-performance.events.dlq`.\n\n**Consumed (ADR 0025).** process-path-management's `ProcessFlowDefined`,\n`ProcessFlowRevised` and `ProcessFlowRetired` (topic\n`warehouse.process-path-management.events`, its INTEGRATION topic; group\n`PROCESS_FLOW_CONSUMER_GROUP`) keep a local copy of the process flows, one\nrow per `flow_id`. Every message is the FULL state of the flow and carries\nits `version`; it is applied only when its version is greater than the\nstored one, so a redelivery, the producer's startup republish and a\nreordered message are harmless. The path capacity resolves a `path_id` from\nan ACTIVE flow first (its steps are the stages' `process_type` values in\norder) and falls back to the locally declared path; the REST and MCP reads\nof a path carry a read-only `source` (`flow` or `local`). Every other type\non that topic is ignored, the producer's analytics topic is never read, and\nan unusable payload (an unknown `process_type`, no stages, a bad status or\nversion) is dead-lettered to `warehouse.process-path-management.events.dlq`.\n\n**Analytics stream (ADR 0005).** The same four events are ALSO written to\n`warehouse.warehouse-planning.analytics` in the SAME outbox transaction\n(two outbox rows per event, one per topic), as CloudEvents 1.0 with the\nSAME `type` and the SAME `id` per occurrence but\n`dataschema=urn:warehouse:warehouse-planning:analytics:<EventName>:v1`.\nThe three ADR 0023 events get the same analytics copy, with the\nintegration payload unchanged; the projector does not project them yet\n(it acknowledges and ignores them).\nThe integration messages are byte-identical to what they were before the\nstream existed. The analytics payloads are the integration payloads plus\nadditive, analytics-only fields: today `binding_constraint` on\n`CapacityPlanPublished` (the constraint type -- LABOR, STATION, ... --\nbinding the bottleneck step; `\"\"` for a plan created before it was\nrecorded). Only this service's own `planning-projector` consumes it (fixed\nconsumer group, at-least-once, offsets committed after the projection\ncommitted), into a SEPARATE analytical database that\n`planning-reports` serves read-only. Poison messages go to\n`warehouse.warehouse-planning.analytics.dlq`.\n\n**Envelope (mandatory).** Every message is a CloudEvents 1.0 event in\n*structured content mode* (Kafka value = JSON event format) with the Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0014); consumers may extract them, and must not require\nthem. All of\n`specversion` (`1.0`), `id`, `source` (`/warehouse/warehouse-planning`),\n`type`, `subject`, `time`, `datacontenttype` (`application/json`) and\n`dataschema` are required; the payload sits under `data`. No flat\nenvelope, no toggle.\n\n**Type naming.** `com.warehouse.wes.warehouse-planning.<entity>.<EventName>`\nwhere `<entity>` is the aggregate that raised the event, lowercase, no\nseparators -- `capacityplan`, `processcapacity`, `workloadforecast` or\n`labourplan`. **dataschema** =\n`urn:warehouse:warehouse-planning:events:<EventName>:v1`. **subject** and\nthe Kafka message key = the aggregate's id: the capacity plan id,\n`<processType>/<location>/<windowStart>/<windowEnd>` for a\nProcessCapacity, `<site_id>/<path_id>` for a WorkloadForecast, or\n`<site_id>/<shift_id>/<path_id>` for a LabourPlan (one aggregate's events\nstay ordered on one partition).\nA breaking payload change gets a new `.v2` type and dataschema, never a\nmutation.\n"
   },
   "servers": {
     "production": {
@@ -3063,7 +3063,7 @@
       "publish": {
         "operationId": "consumeTaskCompletedEvents",
         "summary": "Consume fulfillment-execution's TaskCompleted.",
-        "description": "Consumed by this service into a LOCAL observed-capacity read model\n(`observed_capacity`, one row per location + process type + minute; additive).\nIt feeds the ADVISORY planned-versus-observed variance\n(`GET /capacity-plans/{id}/variance`, `get_capacity_plan_variance`); it never\nchanges a planned capacity and never republishes a plan. The idempotency claim on\nthe CloudEvents `id` and the upsert commit in ONE transaction, so a redelivered\nevent adds nothing. See\ndocs/adr/0017-inbound-labour-demand-and-observed-capacity-feedback.md.\n",
+        "description": "Consumed by this service into a LOCAL observed-capacity read model\n(`observed_capacity`, one row per location + process type + minute; additive).\nThe location is the event's optional `data.site_id` (surrounding space trimmed), or the\nconfigured fallback site `DEMAND_SITE_ID` when it is absent or blank (ADR 0028, which\nsupersedes ADR 0017 decision 3 for completions; rows written before it stay under the\nfallback site and are not rewritten).\nIt feeds the ADVISORY planned-versus-observed variance\n(`GET /capacity-plans/{id}/variance`, `get_capacity_plan_variance`); it never\nchanges a planned capacity and never republishes a plan. The idempotency claim on\nthe CloudEvents `id` and the upsert commit in ONE transaction, so a redelivered\nevent adds nothing. See\ndocs/adr/0017-inbound-labour-demand-and-observed-capacity-feedback.md.\n",
         "tags": [
           {
             "name": "consumed"
@@ -3111,18 +3111,24 @@
                         "description": "Must equal the CloudEvents `subject`; a mismatch or a blank value is dead-lettered.",
                         "x-parser-schema-id": "<anonymous-schema-230>"
                       },
+                      "site_id": {
+                        "type": "string",
+                        "description": "Optional. The site the task's work was done at (fulfillment-execution's ADR 0070; omitted when the producer knows no site). The completion is attributed to it (surrounding space trimmed); when it is absent, null or blank the configured fallback `DEMAND_SITE_ID` is used (ADR 0028). A capacity plan sees the completion only when its `location` equals this code.",
+                        "example": "WH1",
+                        "x-parser-schema-id": "<anonymous-schema-231>"
+                      },
                       "task_type": {
                         "type": "string",
                         "description": "The process step (PICK, PACK, ...); upper-cased to form the read model's process_type.",
                         "example": "PICK",
-                        "x-parser-schema-id": "<anonymous-schema-231>"
+                        "x-parser-schema-id": "<anonymous-schema-232>"
                       },
                       "duration_seconds": {
                         "type": "integer",
                         "format": "int64",
                         "minimum": 0,
                         "description": "Optional; completions without it count as tasks but do not contribute to the mean duration.",
-                        "x-parser-schema-id": "<anonymous-schema-232>"
+                        "x-parser-schema-id": "<anonymous-schema-233>"
                       }
                     },
                     "x-parser-schema-id": "TaskCompletedData"
@@ -3193,7 +3199,7 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.labor-performance.standard.LaborStandardDefined",
-                        "x-parser-schema-id": "<anonymous-schema-234>"
+                        "x-parser-schema-id": "<anonymous-schema-235>"
                       },
                       "data": {
                         "type": "object",
@@ -3208,27 +3214,27 @@
                           "standard_id": {
                             "type": "string",
                             "description": "labor-performance's standard id; one row per id in the local copy, the same id again changes nothing.",
-                            "x-parser-schema-id": "<anonymous-schema-235>"
+                            "x-parser-schema-id": "<anonymous-schema-236>"
                           },
                           "task_type": {
                             "type": "string",
                             "description": "The task type the standard measures (PICK, PACK, SLAM on the producer); it names the plan step of the same process type.",
                             "example": "PACK",
-                            "x-parser-schema-id": "<anonymous-schema-236>"
+                            "x-parser-schema-id": "<anonymous-schema-237>"
                           },
                           "expected_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
                             "description": "Engineered seconds per task; 0 or negative is dead-lettered.",
-                            "x-parser-schema-id": "<anonymous-schema-237>"
+                            "x-parser-schema-id": "<anonymous-schema-238>"
                           },
                           "travel_component_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 0,
                             "description": "Optional part of expected_seconds attributed to travel; stored, not used to price a plan.",
-                            "x-parser-schema-id": "<anonymous-schema-238>"
+                            "x-parser-schema-id": "<anonymous-schema-239>"
                           },
                           "handling_unit": {
                             "type": "string",
@@ -3238,25 +3244,25 @@
                               "PALLET"
                             ],
                             "description": "Optional; absent = a task-type-only standard, the only kind that prices a plan step.",
-                            "x-parser-schema-id": "<anonymous-schema-239>"
+                            "x-parser-schema-id": "<anonymous-schema-240>"
                           },
                           "site_code": {
                             "type": "string",
                             "description": "Optional (labor-performance ADR 0038); a facility-layout site code. Absent = every site.",
                             "example": "SIM1",
-                            "x-parser-schema-id": "<anonymous-schema-240>"
+                            "x-parser-schema-id": "<anonymous-schema-241>"
                           },
                           "effective_from": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the standard came into force (RFC 3339).",
-                            "x-parser-schema-id": "<anonymous-schema-241>"
+                            "x-parser-schema-id": "<anonymous-schema-242>"
                           }
                         },
                         "x-parser-schema-id": "LaborStandardData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-233>"
+                    "x-parser-schema-id": "<anonymous-schema-234>"
                   }
                 ],
                 "x-parser-schema-id": "LaborStandardDefinedEvent"
@@ -3308,11 +3314,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.labor-performance.standard.LaborStandardRevised",
-                        "x-parser-schema-id": "<anonymous-schema-243>"
+                        "x-parser-schema-id": "<anonymous-schema-244>"
                       },
                       "data": "$ref:$.channels.warehouse.labor-performance.events.publish.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-242>"
+                    "x-parser-schema-id": "<anonymous-schema-243>"
                   }
                 ],
                 "x-parser-schema-id": "LaborStandardRevisedEvent"
@@ -3382,7 +3388,7 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processflow.ProcessFlowDefined",
-                        "x-parser-schema-id": "<anonymous-schema-245>"
+                        "x-parser-schema-id": "<anonymous-schema-246>"
                       },
                       "data": {
                         "type": "object",
@@ -3399,12 +3405,12 @@
                             "type": "string",
                             "description": "The flow's identity, also the `path_id` plans and path-capacity reads use.",
                             "example": "single-unit",
-                            "x-parser-schema-id": "<anonymous-schema-246>"
+                            "x-parser-schema-id": "<anonymous-schema-247>"
                           },
                           "name": {
                             "type": "string",
                             "example": "Single unit",
-                            "x-parser-schema-id": "<anonymous-schema-247>"
+                            "x-parser-schema-id": "<anonymous-schema-248>"
                           },
                           "stages": {
                             "type": "array",
@@ -3420,7 +3426,7 @@
                                 "path_id": {
                                   "type": "string",
                                   "example": "PICK",
-                                  "x-parser-schema-id": "<anonymous-schema-250>"
+                                  "x-parser-schema-id": "<anonymous-schema-251>"
                                 },
                                 "process_type": {
                                   "type": "string",
@@ -3435,12 +3441,12 @@
                                     "REPLENISH"
                                   ],
                                   "description": "A value outside the closed set is dead-lettered and never applied.",
-                                  "x-parser-schema-id": "<anonymous-schema-251>"
+                                  "x-parser-schema-id": "<anonymous-schema-252>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-249>"
+                              "x-parser-schema-id": "<anonymous-schema-250>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-248>"
+                            "x-parser-schema-id": "<anonymous-schema-249>"
                           },
                           "status": {
                             "type": "string",
@@ -3448,19 +3454,19 @@
                               "ACTIVE",
                               "RETIRED"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-252>"
+                            "x-parser-schema-id": "<anonymous-schema-253>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-253>"
+                            "x-parser-schema-id": "<anonymous-schema-254>"
                           }
                         },
                         "x-parser-schema-id": "ProcessFlowData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-244>"
+                    "x-parser-schema-id": "<anonymous-schema-245>"
                   }
                 ],
                 "x-parser-schema-id": "ProcessFlowDefinedEvent"
@@ -3521,11 +3527,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processflow.ProcessFlowRevised",
-                        "x-parser-schema-id": "<anonymous-schema-255>"
+                        "x-parser-schema-id": "<anonymous-schema-256>"
                       },
                       "data": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-254>"
+                    "x-parser-schema-id": "<anonymous-schema-255>"
                   }
                 ],
                 "x-parser-schema-id": "ProcessFlowRevisedEvent"
@@ -3590,11 +3596,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processflow.ProcessFlowRetired",
-                        "x-parser-schema-id": "<anonymous-schema-257>"
+                        "x-parser-schema-id": "<anonymous-schema-258>"
                       },
                       "data": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-256>"
+                    "x-parser-schema-id": "<anonymous-schema-257>"
                   }
                 ],
                 "x-parser-schema-id": "ProcessFlowRetiredEvent"

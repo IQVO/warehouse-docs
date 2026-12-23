@@ -461,7 +461,7 @@ contexts:
           - {rule: "un_number is UN followed by exactly four digits, and needs a hazmat_class", error: ErrInvalidUNNumber}
           - {rule: "a yard spot is judged against the trailer's classification: a hazmat trailer only on a HAZMAT spot, a temperature-controlled one only on a REEFER_PLUG spot where the site has such spots; docks are exempt", error: ErrPlacementRuleViolated}
         commands: [RecordArrival, StartMoving, ArriveAt, ReturnToOrigin, StartDoorWork, CompleteDoorWork, RecordSeal, BreakSeal, PlaceHold, ReleaseHold, RecordLoadState, ClassifyTrailer, SecureTrailer, ReleaseTrailerSecuring, Depart]
-        events: [TrailerParked, TrailerDocked, DoorWorkStarted, DoorWorkCompleted, TrailerUndocked, TrailerDeparted, SealExceptionRaised, TrailerHeld, TrailerHoldReleased, TrailerDwellExceeded, TrailerSecured, TrailerSecuringReleased]
+        events: [TrailerParked, TrailerDocked, DoorWorkStarted, DoorWorkCompleted, TrailerUndocked, TrailerDeparted, SealExceptionRaised, TrailerHeld, TrailerHoldReleased, TrailerDwellExceeded, TrailerSecured, TrailerSecuringReleased, TrailerDisplacementUnresolved]
         throughput_estimate: high (every move and door step)
         size_estimate: trailers on site (hundreds per site) plus history
       - name: YardMove
@@ -577,6 +577,7 @@ contexts:
       - {name: SealCheckAtGate, rule: "at CheckInVisit (ADR 0002 A9), a seal number carried by an arriving trailer that differs from the appointment's expected_seal_number raises SealExceptionRaised (FLAG); REJECT policy also records the visit REJECTED with VisitRejected(SEAL_MISMATCH) and a SealExceptionRaised with a null trailer_id; a missing seal raises nothing. The comparison happens only at check-in: a later RecordSeal does not compare with the expected seal"}
       - {name: DwellSweep, rule: "POST /dwell-sweeps raises TrailerDwellExceeded once per trailer, when its dwell reaches the threshold of its kind (dwell >= threshold: a dwell equal to the threshold alerts); the trailer then keeps dwell_alerted_at and is not alerted again"}
       - {name: LeaseExpirySweep, rule: "POST /move-lease-sweeps returns expired CLAIMED moves to REQUESTED (a lease is expired when expires_at <= now, so at exactly lease_seconds after the claim) and raises YardMoveLeaseExpired (analytics only); the trailer goes back where StartMoving found it, or stays IN_MOVE with the move REQUESTED when that origin has since been taken"}
+      - {name: DisplacedTrailerRelocation, rule: "ADR 0022: a trailer at a door that closes or a spot or door that retires gets a hostler YardMove to the first free compatible spot (existing YardMoveRequested, no new reason); when no move can be requested (door work IN_PROGRESS, still secured, no free compatible spot, or the domain refuses) the trailer raises TrailerDisplacementUnresolved once per stay and keeps displaced_at / displaced_from. POST /door-closure-sweeps (SweepDoorClosures) takes closures that start ahead, decommissioned places a trailer still stands at, and revisits flagged trailers; a second run counts nothing"}
       - {name: VisitingDriverMove, rule: "the first move of a trailer from the gate is created CLAIMED with performer VISITING_DRIVER (no lease); the dock operator or gate clerk completes it when the trailer is at the door or spot. Departures leave from a spot or, for a live visit, from the door; there is no move to the gate"}
       - {name: SecuringInterlock, rule: "where the site policy sets require_securing_before_door_work, StartDoorWork on a trailer that is not secured is refused (trailer-not-secured) before DoorWorkStarted exists; a secured trailer is never moved off its door or checked out (trailer-still-secured), ClearDoorAfterWork stands down while it is secured and runs again on ReleaseTrailerSecuring, and AutoCompleteUnload is not blocked"}
       - {name: PlacementRules, rule: "DirectOnCheckIn, ClearDoorAfterWork, RequestMove and CompleteMove judge a yard spot against the trailer's classification and the spot kind consumed from LocationSlotRegistered (PARKING, HOLDING, REEFER_PLUG, HAZMAT, STAGING_LANE, or none): a hazmat trailer goes to HAZMAT spots only (spots with no kind when the site has none and allow_hazmat_on_unclassified_spots is true), a temperature-controlled one to REEFER_PLUG spots where the site has any; a trailer that declares nothing is judged by no rule"}
@@ -589,7 +590,7 @@ contexts:
       - {from: yard supervisor, type: cmd, channel: REST, routes: ["POST /moves", "POST /moves/{moveId}/cancellations", "POST /trailers/{trailerId}/holds", "POST /trailers/{trailerId}/hold-releases", "POST /trailers/{trailerId}/seals", "POST /trailers/{trailerId}/classifications", "PUT /sites/{siteId}/yard-policy", "POST /yard-checks", "POST /yard-checks/{yardCheckId}/observations", "POST /yard-checks/{yardCheckId}/closures"], message: "RequestMove, CancelMove, PlaceHold, ReleaseHold, RecordSeal, ClassifyTrailer, DeclareYardPolicy, OpenYardCheck, RecordObservation, CloseYardCheck", relationship: UI}
       - {from: gate clerk or dock operator, type: cmd, channel: REST, routes: ["POST /trailers/{trailerId}/inspections", "PUT /inspections/{inspectionId}/items/{itemCode}", "POST /inspections/{inspectionId}/completions", "PUT /inspection-templates/{templateId}/versions/{version}"], message: "StartInspection, RecordItemResult, CompleteInspection, PublishTemplateVersion", relationship: UI}
       - {from: any context, type: qry, channel: REST, routes: ["GET /visits", "GET /visits/{visitId}", "GET /trailers", "GET /trailers/{trailerId}", "GET /moves", "GET /sites/{siteId}/yard-board", "GET /sites/{siteId}/yard-policy", "GET /trailers/{trailerId}/inspections", "GET /inspections/{inspectionId}", "GET /inspection-templates", "GET /inspection-templates/{templateId}", "GET /inspection-templates/{templateId}/versions/{version}"], message: "ListVisits, GetVisit, ListTrailers, GetTrailer, ListMoves, GetYardBoard, GetYardPolicy", relationship: OHS}
-      - {from: scheduler (cron), type: cmd, channel: REST, routes: ["POST /dwell-sweeps", "POST /move-lease-sweeps"], message: "DwellSweep, ExpireLease", relationship: UI}
+      - {from: scheduler (cron), type: cmd, channel: REST, routes: ["POST /dwell-sweeps", "POST /move-lease-sweeps", "POST /door-closure-sweeps"], message: "DwellSweep, ExpireLease, SweepDoorClosures", relationship: UI}
       - {from: yard supervisor, type: qry, channel: REST (cmd/yard-reports), routes: ["GET /reports/yard-dwell", "GET /reports/door-utilisation", "GET /reports/hostler-productivity", "GET /reports/turn-time", "GET /reports/detention-exposure", "GET /reports/exceptions", "GET /reports/freshness"], message: "GetYardDwellReport, GetDoorUtilisationReport, GetHostlerProductivityReport, GetTurnTimeReport, GetDetentionExposureReport, GetExceptionsReport, GetReportsFreshness", relationship: UI}
       - {from: dock-scheduling, type: evt, channel: Kafka warehouse.dock-scheduling.events, message: "DockAppointmentBooked, DockAppointmentRescheduled, DockAppointmentCancelled, DockAppointmentNoShow, DoorClosureScheduled, DoorClosureLifted", relationship: Customer/Supplier}
       - {from: facility-layout, type: evt, channel: Kafka warehouse.facility.events, message: "LocationSlotRegistered, LocationSlotDecommissioned, ZoneRegistered", relationship: Conformist}
@@ -632,6 +633,7 @@ contexts:
       - PUT /sites/{siteId}/yard-policy
       - POST /dwell-sweeps
       - POST /move-lease-sweeps
+      - POST /door-closure-sweeps
       - GET /reports/yard-dwell
       - GET /reports/door-utilisation
       - GET /reports/hostler-productivity
@@ -683,6 +685,10 @@ contexts:
       - event: TrailerSecuringReleased
         entity: trailer
         data: [trailer_id, site_id, door_code, released_at, version]
+        consumers: []
+      - event: TrailerDisplacementUnresolved
+        entity: trailer
+        data: [trailer_id, site_id, visit_id, location_kind, location_code, reason, door_work, detail, flagged_at, version]
         consumers: []
       - event: InspectionCompleted
         entity: inspection
@@ -746,7 +752,7 @@ contexts:
       develop_merged: "2026-11-08 (ADR 0010 and the KPI standard 2026-11-09)"
       deployed: "k3s since 2026-11-10 at v0.1.2 in a reduced footprint, re-pinned to v0.1.4 (tag commit 44d605e, 2026-11-18, warehouse-infra terraform/targets/k3s.images.yaml; checked 2026-12-02: yard-management-relay 1/1, yard-management 0/1 Pending on the NotReady agent node k3s-agent2): api and relay switched on; mcp, projector, reports and sweeps registered in warehouse-infra but off; a2a built on develop 2026-12-02 (first commit 8705871), not released (cmd/a2a is not in v0.1.4) and not deployed (the chart component is off by default and helm-values/yard-management.yaml has no a2a block)"
       spec_copies: yard/apis/yard-management/{openapi.yaml, asyncapi.yaml}
-      asyncapi: "3.0.0; friendly channel keys, topic in address; 13 integration types, 23 analytics types (all 23 on the analytics twin); TrailerSecured, TrailerSecuringReleased and InspectionCompleted have no consumer yet"
+      asyncapi: "3.0.0; friendly channel keys, topic in address; 14 integration types, 24 analytics types (all 24 on the analytics twin); TrailerDisplacementUnresolved, TrailerSecured, TrailerSecuringReleased and InspectionCompleted have no consumer yet"
       binaries: [api, mcp, a2a, relay, yard-projector, yard-reports]
       tables: [yard_visits, trailers, yard_moves, yard_checks, yard_policies, zones, locations, appointments, door_closures, asns, receipts, processed_events, outbox, idempotency_keys]
       analytics_tables: [analytics.processed_events, analytics.trailer_facts, analytics.door_dockings, analytics.door_work, analytics.hostler_moves, analytics.visit_facts, analytics.gate_exceptions, analytics.trailer_holds, analytics.yard_check_results]
