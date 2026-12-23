@@ -1197,6 +1197,167 @@
               }
             },
             {
+              "name": "LocationSlotTakenOutOfService",
+              "contentType": "application/cloudevents+json",
+              "title": "Location slot taken out of service",
+              "tags": [
+                {
+                  "name": "locationslot"
+                }
+              ],
+              "summary": "A coded slot (a storage location, a dock door) stopped taking work for a while.",
+              "description": "Raised by `TakeLocationOutOfService` (ADR-0052), i.e. `POST /locations/{locationCode}/out-of-service-periods`. Temporary and reversible: the slot `status` moves `Active` -> `UnderMaintenance` (the value the REST read model already publishes), the slot keeps its code, and `LocationSlotReturnedToService` ends the period. It is NOT a retirement: `LocationSlotDecommissioned` stays the one-way fact (ADR-0005), and the status enum gains no value. Decommissioning an out-of-service slot clears the period without a `LocationSlotReturnedToService`. CloudEvents `subject` and Kafka key: `locationCode` (same partition as that location's other events). **Consumed live** by inventory-storage's facility cache, which refuses new stock into the bin while the period is open.\n",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService",
+                        "x-parser-schema-id": "<anonymous-schema-120>"
+                      },
+                      "dataschema": {
+                        "const": "urn:warehouse:facility-layout:events:LocationSlotTakenOutOfService:v1",
+                        "x-parser-schema-id": "<anonymous-schema-121>"
+                      },
+                      "data": {
+                        "allOf": [
+                          "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data.allOf[0]",
+                          {
+                            "type": "object",
+                            "required": [
+                              "locationCode",
+                              "reason",
+                              "since"
+                            ],
+                            "properties": {
+                              "locationCode": {
+                                "type": "string",
+                                "example": "WH1-STOR-AMB-A07-03-02-B",
+                                "x-parser-schema-id": "<anonymous-schema-124>"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "REPAIR",
+                                  "CLEANING",
+                                  "DAMAGE",
+                                  "INSPECTION",
+                                  "OTHER"
+                                ],
+                                "example": "DAMAGE",
+                                "x-parser-schema-id": "<anonymous-schema-125>"
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the period started (equals `occurredAt`).",
+                                "example": "2026-12-13T10:00:00Z",
+                                "x-parser-schema-id": "<anonymous-schema-126>"
+                              },
+                              "expectedBackAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the slot is expected back, strictly after `since`. Omitted when no estimate was given; it is an estimate, nothing returns the slot automatically.\n",
+                                "example": "2026-12-15T10:00:00Z",
+                                "x-parser-schema-id": "<anonymous-schema-127>"
+                              }
+                            },
+                            "x-parser-schema-id": "<anonymous-schema-123>"
+                          }
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-122>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-119>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-118>"
+              }
+            },
+            {
+              "name": "LocationSlotReturnedToService",
+              "contentType": "application/cloudevents+json",
+              "title": "Location slot returned to service",
+              "tags": [
+                {
+                  "name": "locationslot"
+                }
+              ],
+              "summary": "A slot that was out of service takes work again.",
+              "description": "Raised by `ReturnLocationToService` (ADR-0052), i.e. `POST /locations/{locationCode}/returns-to-service`: the slot `status` moves `UnderMaintenance` -> `Active`. Carries the reason and start of the period it ends. Kafka key: `locationCode`. **Consumed live** by inventory-storage's facility cache, which takes new stock into the bin again.\n",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService",
+                        "x-parser-schema-id": "<anonymous-schema-130>"
+                      },
+                      "dataschema": {
+                        "const": "urn:warehouse:facility-layout:events:LocationSlotReturnedToService:v1",
+                        "x-parser-schema-id": "<anonymous-schema-131>"
+                      },
+                      "data": {
+                        "allOf": [
+                          "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data.allOf[0]",
+                          {
+                            "type": "object",
+                            "required": [
+                              "locationCode",
+                              "reason",
+                              "returnedAt"
+                            ],
+                            "properties": {
+                              "locationCode": {
+                                "type": "string",
+                                "example": "WH1-STOR-AMB-A07-03-02-B",
+                                "x-parser-schema-id": "<anonymous-schema-134>"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "REPAIR",
+                                  "CLEANING",
+                                  "DAMAGE",
+                                  "INSPECTION",
+                                  "OTHER"
+                                ],
+                                "description": "The reason of the period that ended; `OTHER` for a slot stored `UnderMaintenance` before periods were recorded.\n",
+                                "example": "DAMAGE",
+                                "x-parser-schema-id": "<anonymous-schema-135>"
+                              },
+                              "outOfServiceSince": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the period started. Omitted when unknown (a slot stored `UnderMaintenance` before periods were recorded).\n",
+                                "example": "2026-12-13T10:00:00Z",
+                                "x-parser-schema-id": "<anonymous-schema-136>"
+                              },
+                              "returnedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the slot came back (equals `occurredAt`).",
+                                "example": "2026-12-14T08:30:00Z",
+                                "x-parser-schema-id": "<anonymous-schema-137>"
+                              }
+                            },
+                            "x-parser-schema-id": "<anonymous-schema-133>"
+                          }
+                        ],
+                        "x-parser-schema-id": "<anonymous-schema-132>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-129>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-128>"
+              }
+            },
+            {
               "x-no-consumer-reason": "Published Language fact; consumed on demand",
               "name": "FacilityLayoutImported",
               "contentType": "application/cloudevents+json",
@@ -1216,11 +1377,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported",
-                        "x-parser-schema-id": "<anonymous-schema-120>"
+                        "x-parser-schema-id": "<anonymous-schema-140>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:FacilityLayoutImported:v1",
-                        "x-parser-schema-id": "<anonymous-schema-121>"
+                        "x-parser-schema-id": "<anonymous-schema-141>"
                       },
                       "data": {
                         "allOf": [
@@ -1235,27 +1396,27 @@
                             "properties": {
                               "rowsSubmitted": {
                                 "type": "integer",
-                                "x-parser-schema-id": "<anonymous-schema-124>"
+                                "x-parser-schema-id": "<anonymous-schema-144>"
                               },
                               "slotsImported": {
                                 "type": "integer",
-                                "x-parser-schema-id": "<anonymous-schema-125>"
+                                "x-parser-schema-id": "<anonymous-schema-145>"
                               },
                               "rowsRejected": {
                                 "type": "integer",
-                                "x-parser-schema-id": "<anonymous-schema-126>"
+                                "x-parser-schema-id": "<anonymous-schema-146>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-123>"
+                            "x-parser-schema-id": "<anonymous-schema-143>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-122>"
+                        "x-parser-schema-id": "<anonymous-schema-142>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-119>"
+                    "x-parser-schema-id": "<anonymous-schema-139>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-118>"
+                "x-parser-schema-id": "<anonymous-schema-138>"
               }
             },
             {
@@ -1277,11 +1438,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared",
-                        "x-parser-schema-id": "<anonymous-schema-129>"
+                        "x-parser-schema-id": "<anonymous-schema-149>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:LocationSlotHandlingUnitDeclared:v1",
-                        "x-parser-schema-id": "<anonymous-schema-130>"
+                        "x-parser-schema-id": "<anonymous-schema-150>"
                       },
                       "data": {
                         "allOf": [
@@ -1298,7 +1459,7 @@
                                 "type": "string",
                                 "description": "The full coded location, e.g. `WH1-STOR-AMB-A07-03-02-B`.\n",
                                 "example": "WH1-STOR-AMB-A07-03-02-B",
-                                "x-parser-schema-id": "<anonymous-schema-133>"
+                                "x-parser-schema-id": "<anonymous-schema-153>"
                               },
                               "handlingUnit": {
                                 "type": "string",
@@ -1308,26 +1469,26 @@
                                   "PALLET"
                                 ],
                                 "example": "CASE",
-                                "x-parser-schema-id": "<anonymous-schema-134>"
+                                "x-parser-schema-id": "<anonymous-schema-154>"
                               },
                               "declaredAt": {
                                 "type": "string",
                                 "format": "date-time",
                                 "description": "When the unit was declared (equals `occurredAt`).",
                                 "example": "2026-10-24T12:00:00Z",
-                                "x-parser-schema-id": "<anonymous-schema-135>"
+                                "x-parser-schema-id": "<anonymous-schema-155>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-132>"
+                            "x-parser-schema-id": "<anonymous-schema-152>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-131>"
+                        "x-parser-schema-id": "<anonymous-schema-151>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-128>"
+                    "x-parser-schema-id": "<anonymous-schema-148>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-127>"
+                "x-parser-schema-id": "<anonymous-schema-147>"
               }
             },
             {
@@ -1378,11 +1539,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated",
-                        "x-parser-schema-id": "<anonymous-schema-138>"
+                        "x-parser-schema-id": "<anonymous-schema-158>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:LocationGeometryUpdated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-139>"
+                        "x-parser-schema-id": "<anonymous-schema-159>"
                       },
                       "data": {
                         "allOf": [
@@ -1402,51 +1563,51 @@
                               "locationCode": {
                                 "type": "string",
                                 "description": "The full coded location, e.g. `WH1-STOR-AMB-A07-03-02-B`.\n",
-                                "x-parser-schema-id": "<anonymous-schema-142>"
+                                "x-parser-schema-id": "<anonymous-schema-162>"
                               },
                               "xM": {
                                 "type": "number",
                                 "description": "Position in the site's local coordinate frame, in metres.",
-                                "x-parser-schema-id": "<anonymous-schema-143>"
+                                "x-parser-schema-id": "<anonymous-schema-163>"
                               },
                               "yM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-144>"
+                                "x-parser-schema-id": "<anonymous-schema-164>"
                               },
                               "zM": {
                                 "type": "number",
                                 "description": "Height above floor level, in metres. Never negative.",
-                                "x-parser-schema-id": "<anonymous-schema-145>"
+                                "x-parser-schema-id": "<anonymous-schema-165>"
                               },
                               "widthM": {
                                 "type": "number",
                                 "description": "Footprint extent, in metres. Always strictly positive.",
-                                "x-parser-schema-id": "<anonymous-schema-146>"
+                                "x-parser-schema-id": "<anonymous-schema-166>"
                               },
                               "depthM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-147>"
+                                "x-parser-schema-id": "<anonymous-schema-167>"
                               },
                               "heightM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-148>"
+                                "x-parser-schema-id": "<anonymous-schema-168>"
                               },
                               "pickSequence": {
                                 "type": "integer",
                                 "description": "Optional explicit pick-path override for this slot. Absent when no override was given.\n",
-                                "x-parser-schema-id": "<anonymous-schema-149>"
+                                "x-parser-schema-id": "<anonymous-schema-169>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-141>"
+                            "x-parser-schema-id": "<anonymous-schema-161>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-140>"
+                        "x-parser-schema-id": "<anonymous-schema-160>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-137>"
+                    "x-parser-schema-id": "<anonymous-schema-157>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-136>"
+                "x-parser-schema-id": "<anonymous-schema-156>"
               }
             },
             {
@@ -1469,11 +1630,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.aisle.AisleGeometryUpdated",
-                        "x-parser-schema-id": "<anonymous-schema-152>"
+                        "x-parser-schema-id": "<anonymous-schema-172>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:AisleGeometryUpdated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-153>"
+                        "x-parser-schema-id": "<anonymous-schema-173>"
                       },
                       "data": {
                         "allOf": [
@@ -1494,48 +1655,48 @@
                               "aisleId": {
                                 "type": "string",
                                 "example": "WH1-STOR-AMB-A07",
-                                "x-parser-schema-id": "<anonymous-schema-156>"
+                                "x-parser-schema-id": "<anonymous-schema-176>"
                               },
                               "startXM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-157>"
+                                "x-parser-schema-id": "<anonymous-schema-177>"
                               },
                               "startYM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-158>"
+                                "x-parser-schema-id": "<anonymous-schema-178>"
                               },
                               "startZM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-159>"
+                                "x-parser-schema-id": "<anonymous-schema-179>"
                               },
                               "endXM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-160>"
+                                "x-parser-schema-id": "<anonymous-schema-180>"
                               },
                               "endYM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-161>"
+                                "x-parser-schema-id": "<anonymous-schema-181>"
                               },
                               "endZM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-162>"
+                                "x-parser-schema-id": "<anonymous-schema-182>"
                               },
                               "lengthM": {
                                 "type": "number",
                                 "description": "The centreline's straight-line length, in metres.",
-                                "x-parser-schema-id": "<anonymous-schema-163>"
+                                "x-parser-schema-id": "<anonymous-schema-183>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-155>"
+                            "x-parser-schema-id": "<anonymous-schema-175>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-154>"
+                        "x-parser-schema-id": "<anonymous-schema-174>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-151>"
+                    "x-parser-schema-id": "<anonymous-schema-171>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-150>"
+                "x-parser-schema-id": "<anonymous-schema-170>"
               }
             },
             {
@@ -1558,11 +1719,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.structure.FixedStructureRegistered",
-                        "x-parser-schema-id": "<anonymous-schema-166>"
+                        "x-parser-schema-id": "<anonymous-schema-186>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:FixedStructureRegistered:v1",
-                        "x-parser-schema-id": "<anonymous-schema-167>"
+                        "x-parser-schema-id": "<anonymous-schema-187>"
                       },
                       "data": {
                         "allOf": [
@@ -1585,59 +1746,59 @@
                               "structureId": {
                                 "type": "string",
                                 "example": "STR-1",
-                                "x-parser-schema-id": "<anonymous-schema-170>"
+                                "x-parser-schema-id": "<anonymous-schema-190>"
                               },
                               "siteCode": {
                                 "type": "string",
                                 "example": "WH1",
-                                "x-parser-schema-id": "<anonymous-schema-171>"
+                                "x-parser-schema-id": "<anonymous-schema-191>"
                               },
                               "kind": {
                                 "type": "string",
                                 "description": "Wall, Column, Office, Conveyor, or Other.",
-                                "x-parser-schema-id": "<anonymous-schema-172>"
+                                "x-parser-schema-id": "<anonymous-schema-192>"
                               },
                               "xM": {
                                 "type": "number",
                                 "description": "Footprint origin, in the site's local coordinate frame, in metres.",
-                                "x-parser-schema-id": "<anonymous-schema-173>"
+                                "x-parser-schema-id": "<anonymous-schema-193>"
                               },
                               "yM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-174>"
+                                "x-parser-schema-id": "<anonymous-schema-194>"
                               },
                               "zM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-175>"
+                                "x-parser-schema-id": "<anonymous-schema-195>"
                               },
                               "widthM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-176>"
+                                "x-parser-schema-id": "<anonymous-schema-196>"
                               },
                               "depthM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-177>"
+                                "x-parser-schema-id": "<anonymous-schema-197>"
                               },
                               "heightM": {
                                 "type": "number",
-                                "x-parser-schema-id": "<anonymous-schema-178>"
+                                "x-parser-schema-id": "<anonymous-schema-198>"
                               },
                               "label": {
                                 "type": "string",
                                 "example": "North wall",
-                                "x-parser-schema-id": "<anonymous-schema-179>"
+                                "x-parser-schema-id": "<anonymous-schema-199>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-169>"
+                            "x-parser-schema-id": "<anonymous-schema-189>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-168>"
+                        "x-parser-schema-id": "<anonymous-schema-188>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-165>"
+                    "x-parser-schema-id": "<anonymous-schema-185>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-164>"
+                "x-parser-schema-id": "<anonymous-schema-184>"
               }
             },
             {
@@ -1660,11 +1821,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.crossaisle.CrossAisleRegistered",
-                        "x-parser-schema-id": "<anonymous-schema-182>"
+                        "x-parser-schema-id": "<anonymous-schema-202>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:CrossAisleRegistered:v1",
-                        "x-parser-schema-id": "<anonymous-schema-183>"
+                        "x-parser-schema-id": "<anonymous-schema-203>"
                       },
                       "data": {
                         "allOf": [
@@ -1681,34 +1842,34 @@
                               "zoneId": {
                                 "type": "string",
                                 "example": "WH1-STOR-AMB",
-                                "x-parser-schema-id": "<anonymous-schema-186>"
+                                "x-parser-schema-id": "<anonymous-schema-206>"
                               },
                               "fromAisle": {
                                 "type": "string",
                                 "example": "A07",
-                                "x-parser-schema-id": "<anonymous-schema-187>"
+                                "x-parser-schema-id": "<anonymous-schema-207>"
                               },
                               "toAisle": {
                                 "type": "string",
                                 "example": "A08",
-                                "x-parser-schema-id": "<anonymous-schema-188>"
+                                "x-parser-schema-id": "<anonymous-schema-208>"
                               },
                               "atBay": {
                                 "type": "string",
                                 "example": "02",
-                                "x-parser-schema-id": "<anonymous-schema-189>"
+                                "x-parser-schema-id": "<anonymous-schema-209>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-185>"
+                            "x-parser-schema-id": "<anonymous-schema-205>"
                           }
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-184>"
+                        "x-parser-schema-id": "<anonymous-schema-204>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-181>"
+                    "x-parser-schema-id": "<anonymous-schema-201>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-180>"
+                "x-parser-schema-id": "<anonymous-schema-200>"
               }
             }
           ]
@@ -1738,7 +1899,9 @@
             "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[12]",
             "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[13]",
             "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[14]",
-            "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[15]"
+            "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[15]",
+            "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[16]",
+            "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[17]"
           ]
         }
       }
@@ -1762,13 +1925,15 @@
       "locationTypeRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[6]",
       "placementRuleDefined": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[7]",
       "locationSlotRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[8]",
-      "locationSlotHandlingUnitDeclared": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[11]",
+      "locationSlotHandlingUnitDeclared": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[13]",
       "locationSlotDecommissioned": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[9]",
-      "facilityLayoutImported": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[10]",
-      "locationGeometryUpdated": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[12]",
-      "aisleGeometryUpdated": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[13]",
-      "fixedStructureRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[14]",
-      "crossAisleRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[15]"
+      "locationSlotTakenOutOfService": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[10]",
+      "locationSlotReturnedToService": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[11]",
+      "facilityLayoutImported": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[12]",
+      "locationGeometryUpdated": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[14]",
+      "aisleGeometryUpdated": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[15]",
+      "fixedStructureRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[16]",
+      "crossAisleRegistered": "$ref:$.channels.warehouse.facility.events.subscribe.message.oneOf[17]"
     }
   },
   "x-parser-spec-parsed": true,

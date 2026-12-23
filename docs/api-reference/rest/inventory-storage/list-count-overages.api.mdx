@@ -1,0 +1,70 @@
+---
+id: list-count-overages
+title: "List the surplus cycle counts found"
+description: "The overages cycle counts recorded (ADR 0057): more physically present in a bin than the records say. An overage is a claim awaiting a decision, never usable stock. Oldest first (ties by id), filtered by `state` (absent: every state) and `binId`. Keyset-paginated (REST guideline section 3): `{items, nextCursor}`, `limit` (1-500, default 100) and the opaque `cursor`. Any other query parameter is 400 `unknown-query-parameter`. Side-effect-free."
+sidebar_label: "List the surplus cycle counts found"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: api-reference/rest/inventory-storage/inventory-storage-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"List the surplus cycle counts found"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/count-overages"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+The overages cycle counts recorded (ADR 0057): more physically present in a bin than the records say. An overage is a claim awaiting a decision, never usable stock. Oldest first (ties by id), filtered by `state` (absent: every state) and `binId`. Keyset-paginated (REST guideline section 3): `{items, nextCursor}`, `limit` (1-500, default 100) and the opaque `cursor`. Any other query parameter is 400 `unknown-query-parameter`. Side-effect-free.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  parameters={[{"name":"state","in":"query","required":false,"description":"Only overages in this state; the work queue is `OPEN`.","schema":{"type":"string","enum":["OPEN","APPROVED","REJECTED"]}},{"name":"binId","in":"query","required":false,"description":"Only the overages found in this bin.","schema":{"type":"string","example":"WH1-STOR-AMB-A01-01-01-A"}},{"name":"limit","in":"query","required":false,"description":"Page size of a collection GET (REST guideline 3.2): an integer from 1 to 500, default 100. Anything else is 400 `invalid-limit`.\n","schema":{"type":"integer","minimum":1,"maximum":500,"default":100}},{"name":"cursor","in":"query","required":false,"description":"Opaque page token: the previous page's `nextCursor`, passed back unchanged together with the same filters. Absent on the first page. A value this API did not issue is 400 `invalid-cursor`.\n","schema":{"type":"string"}}]}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  title={"Body"}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  responses={{"200":{"description":"One page of count overages (possibly none), oldest first.","content":{"application/json":{"schema":{"type":"object","required":["items"],"description":"One keyset page of count overages (REST guideline section 3.3), oldest first.\n","properties":{"items":{"type":"array","items":{"type":"object","required":["id","countId","binId","quantity","state","detectedAt"],"description":"A surplus a cycle count found in a bin (ADR 0057): more physically present than the records say. It is a claim awaiting a decision, not stock: no usable-quantity read sees it until it is APPROVED.","properties":{"id":{"type":"string","example":"co-7d2f4a90-3b1c-4e58-9a06-1f8c5d3e2b47"},"countId":{"type":"string","description":"The cycle count that found it; the overages of one count share it.","example":"cc-5b1e0c7a-93d2-4f0e-a1f4-6c2d8e9b0a13"},"binId":{"type":"string","example":"WH1-STOR-AMB-A01-01-01-A"},"sku":{"type":"string","description":"The SKU the count's breakdown named. Absent while the count named none; an approval supplies it and the overage keeps it.","example":"SKU-9"},"ownerRef":{"type":"string","description":"Owner of the counted stock; absent for fleet-owned stock."},"quantity":{"type":"integer","minimum":1,"description":"The surplus, in eaches."},"state":{"type":"string","enum":["OPEN","APPROVED","REJECTED"],"description":"OPEN until a decision settles it."},"detectedAt":{"type":"string","format":"date-time"},"decidedAt":{"type":"string","format":"date-time"},"note":{"type":"string","description":"The note of the decision."},"stockUnitId":{"type":"string","description":"The stock unit an approval booked; absent unless APPROVED."}},"title":"CountOverage"}},"nextCursor":{"type":"string","description":"Opaque cursor of the next page, to be passed back unchanged as `cursor`. Absent on the last page.\n"}},"title":"CountOveragePage"},"example":{"items":[{"id":"co-7d2f4a90-3b1c-4e58-9a06-1f8c5d3e2b47","countId":"cc-5b1e0c7a-93d2-4f0e-a1f4-6c2d8e9b0a13","binId":"WH1-STOR-AMB-A01-01-01-A","ownerRef":"seller-a","quantity":5,"state":"OPEN","detectedAt":"2026-12-12T09:00:00Z"}]}}}},"400":{"description":"`state` is not OPEN, APPROVED or REJECTED (invalid-overage-state), `binId` is empty or invalid, `limit` or `cursor` is invalid (invalid-limit, invalid-cursor), or an undeclared query parameter was sent (unknown-query-parameter).","content":{"application/problem+json":{"schema":{"type":"object","description":"RFC 7807 (Problem Details for HTTP APIs) error shape, used for every non-2xx response across this service. `type` is `https://errors.inventory-storage.warehouse-systems.dev/<slug>`; every slug is documented as a response example on the operation(s) that can return it, and the mapping from typed domain error to (status, slug, title) lives in one lookup table (`problemCatalog` in internal/adapters/inbound/http/errors.go, ADR 0005).\n","required":["type","title","status","detail"],"properties":{"type":{"type":"string","format":"uri","description":"A URI identifying the error category (does not need to resolve). Unique per distinct error category in this service.\n","example":"https://errors.inventory-storage.warehouse-systems.dev/reservation-not-found"},"title":{"type":"string","description":"Fixed, human-readable summary of the error category.","example":"Reservation not found"},"status":{"type":"integer","format":"int32","description":"Duplicates the HTTP status code as an integer (RFC 7807 requirement).","example":404},"detail":{"type":"string","description":"The specific error message for this occurrence.","example":"reservation not found"},"instance":{"type":"string","description":"The request path that produced this error.","example":"/reservations/does-not-exist"}},"title":"Problem"},"example":{"type":"https://errors.inventory-storage.warehouse-systems.dev/invalid-overage-state","title":"state must be OPEN, APPROVED or REJECTED","status":400,"detail":"invalid count overage state: \"CLOSED\" (want OPEN, APPROVED or REJECTED)","instance":"/count-overages"}}}},"500":{"description":"An unexpected internal error occurred.","content":{"application/problem+json":{"schema":{"type":"object","description":"RFC 7807 (Problem Details for HTTP APIs) error shape, used for every non-2xx response across this service. `type` is `https://errors.inventory-storage.warehouse-systems.dev/<slug>`; every slug is documented as a response example on the operation(s) that can return it, and the mapping from typed domain error to (status, slug, title) lives in one lookup table (`problemCatalog` in internal/adapters/inbound/http/errors.go, ADR 0005).\n","required":["type","title","status","detail"],"properties":{"type":{"type":"string","format":"uri","description":"A URI identifying the error category (does not need to resolve). Unique per distinct error category in this service.\n","example":"https://errors.inventory-storage.warehouse-systems.dev/reservation-not-found"},"title":{"type":"string","description":"Fixed, human-readable summary of the error category.","example":"Reservation not found"},"status":{"type":"integer","format":"int32","description":"Duplicates the HTTP status code as an integer (RFC 7807 requirement).","example":404},"detail":{"type":"string","description":"The specific error message for this occurrence.","example":"reservation not found"},"instance":{"type":"string","description":"The request path that produced this error.","example":"/reservations/does-not-exist"}},"title":"Problem"},"example":{"type":"https://errors.inventory-storage.warehouse-systems.dev/internal-error","title":"An unexpected internal error occurred","status":500,"detail":"unexpected adapter failure","instance":"/stowages"}}}}}}
+>
+  
+</StatusCodes>
+
+
+      

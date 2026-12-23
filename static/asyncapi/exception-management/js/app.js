@@ -12,7 +12,7 @@
     "license": {
       "name": "UNLICENSED"
     },
-    "description": "Event catalog for the **exception-management** bounded context (WES\nsubdomain): the Problem Solve lifecycle (ADR 0001, ADR 0002). Every case\nis opened by a fact another context published; this service owns the\ntriage, assignment, SLA and resolution of that case, never the producer's\nown state.\n\n**Published.** The `ExceptionCase` aggregate raises six events and the\n`ExceptionPolicy` aggregate one, all published to\n`warehouse.exception-management.events` through a **transactional\noutbox**: the aggregate row and its already-encoded events are written in\nONE database transaction and a relay drains them to Kafka (at-least-once;\nthe CloudEvents `id` is stored with the outbox row, so a retry republishes\nthe same `id`). Kafka key = case id (source type for the policy event), so\none case's history stays ordered on one partition.\n\n**Consumed (ADR 0003, 0006, 0010, 0011, 0012).** Exception facts from ten\nsibling contexts: fulfillment-execution (`TaskCPTMissed`, `PackageDiverted`,\n`WeightDiscrepancyDetected`), wes-work-planning\n(`BacklogThresholdBreached`), network-fulfillment\n(`AcknowledgementDeadlineAtRisk`, `OrphanedHoldCancelled`),\norder-management (`OrderRepromised`, correlation for auto-resolve only),\nreturns-processing (`UnexpectedReturnReceived`), inbound-receiving\n(`CartonDiscrepancyRaised`, routed by `kind`, ADR 0006),\ninventory-storage (`DiscrepancyDetected`, `ItemUnlocated`, and — under a\nsecond consumer group, ADR 0012 — `StockHeld`, `StockReleased`,\n`StockDispositioned`: one case per held unit, auto-resolved when the\nhold ends),\nyard-management (`VisitRejected`, `SealExceptionRaised`,\n`TrailerDwellExceeded`, `YardCheckClosed` — one case per\ndiscrepancy, ADR 0010), dock-scheduling\n(`DockAppointmentNoShow`, ADR 0010) and outbound-shipping\n(`PackageMissedLoad`, ADR 0011). Each consumed message opens or\ntouches exactly one open case per dedup key (source type, source subject,\nsite); the source payload is frozen on the case, never re-fetched. The\nconsumed messages below are the producers' own contracts, restated here\nand never imported.\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\n`specversion`, `id`, `source` (`/warehouse/exception-management`), `type`,\n`subject` (the case id; the source type for the policy event), `time`,\n`datacontenttype` (`application/json`) and `dataschema`\n(`urn:warehouse:exception-management:events:<EventName>:v1`) are all\nrequired. Kafka key = the subject. Type =\n`com.warehouse.wes.exception-management.<entity>.<EventName>`. A breaking\npayload change is a new `.v2` type, never a mutation.\n"
+    "description": "Event catalog for the **exception-management** bounded context (WES\nsubdomain): the Problem Solve lifecycle (ADR 0001, ADR 0002). Every case\nis opened by a fact another context published; this service owns the\ntriage, assignment, SLA and resolution of that case, never the producer's\nown state.\n\n**Published.** The `ExceptionCase` aggregate raises six events and the\n`ExceptionPolicy` aggregate one, all published to\n`warehouse.exception-management.events` through a **transactional\noutbox**: the aggregate row and its already-encoded events are written in\nONE database transaction and a relay drains them to Kafka (at-least-once;\nthe CloudEvents `id` is stored with the outbox row, so a retry republishes\nthe same `id`). Kafka key = case id (source type for the policy event), so\none case's history stays ordered on one partition.\n\n**Consumed (ADR 0003, 0006, 0010, 0011, 0012).** Exception facts from ten\nsibling contexts: fulfillment-execution (`TaskCPTMissed`, `PackageDiverted`,\n`WeightDiscrepancyDetected`), wes-work-planning\n(`BacklogThresholdBreached`), network-fulfillment\n(`AcknowledgementDeadlineAtRisk`, `OrphanedHoldCancelled`),\norder-management (`OrderRepromised`, correlation for auto-resolve only),\nreturns-processing (`UnexpectedReturnReceived`), inbound-receiving\n(`CartonDiscrepancyRaised`, routed by `kind`, ADR 0006),\ninventory-storage (`DiscrepancyDetected`, `ItemUnlocated`, and — under a\nsecond consumer group, ADR 0012 — `StockHeld`, `StockReleased`,\n`StockDispositioned`: one case per held unit, auto-resolved when the\nhold ends),\nyard-management (`VisitRejected`, `SealExceptionRaised`,\n`TrailerDwellExceeded`, `YardCheckClosed` — one case per\ndiscrepancy, ADR 0010), dock-scheduling\n(`DockAppointmentNoShow`, ADR 0010) and outbound-shipping\n(`PackageMissedLoad`, ADR 0011). Each consumed message opens or\ntouches exactly one open case per dedup key (source type, source subject,\nsite); the source payload is frozen on the case, never re-fetched,\nexcept StagedHoldShortfall, whose open case records the latest\nshortfall's payload (ADR 0018). The\nconsumed messages below are the producers' own contracts, restated here\nand never imported.\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\n`specversion`, `id`, `source` (`/warehouse/exception-management`), `type`,\n`subject` (the case id; the source type for the policy event), `time`,\n`datacontenttype` (`application/json`) and `dataschema`\n(`urn:warehouse:exception-management:events:<EventName>:v1`) are all\nrequired. Kafka key = the subject. Type =\n`com.warehouse.wes.exception-management.<entity>.<EventName>`. A breaking\npayload change is a new `.v2` type, never a mutation.\n"
   },
   "servers": {
     "production": {
@@ -68,7 +68,7 @@
               "name": "ExceptionOpened",
               "title": "Exception opened",
               "summary": "A source fact created a case (first occurrence of the dedup key).",
-              "description": "`type` = `com.warehouse.wes.exception-management.exceptioncase.ExceptionOpened`;\nsubject and key = the case id. `sla_due_at` is `opened_at` plus the\npolicy's `sla_minutes` for the source type. `source_payload` is the\nfrozen copy of the producer's `data` exactly as consumed: it never\nchanges after open and is never re-fetched. `site_id` is null when the\nsource event carries no site.\n",
+              "description": "`type` = `com.warehouse.wes.exception-management.exceptioncase.ExceptionOpened`;\nsubject and key = the case id. `sla_due_at` is `opened_at` plus the\npolicy's `sla_minutes` for the source type. `source_payload` is the\nfrozen copy of the producer's `data` exactly as consumed: the event\nnever changes, and the case's copy never changes after open, except\nStagedHoldShortfall, whose open case records the latest shortfall's\npayload (ADR 0018; no event carries that refresh). `site_id` is null when the\nsource event carries no site. `actor` (optional, default `system`) is\nthe operator id when a person opened the case by hand (ADR 0017;\n`source_type` is then the manual type and `source_payload.manual` is\ntrue).\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -203,8 +203,14 @@
                           },
                           "source_payload": {
                             "type": "object",
-                            "description": "Frozen copy of the source fact's data; never changes after open.",
+                            "description": "Frozen copy of the source fact's data; never changes after open. For a manual open (ADR 0017) it is `{manual: true, opened_by, note, details?}`.",
                             "x-parser-schema-id": "<anonymous-schema-20>"
+                          },
+                          "actor": {
+                            "type": "string",
+                            "default": "system",
+                            "description": "Who opened the case: `system` for a consumed fact (the default when absent), the operator id for a manual open (POST /exceptions, ADR 0017). Additive and optional; the `source_type` of a manual case is the manual type.",
+                            "x-parser-schema-id": "<anonymous-schema-21>"
                           }
                         },
                         "x-parser-schema-id": "<anonymous-schema-10>"
@@ -243,7 +249,8 @@
                         "order_ref": "wu-8a1f",
                         "task_type": "PICK",
                         "cpt": "2026-09-30T14:55:00Z"
-                      }
+                      },
+                      "actor": "system"
                     }
                   }
                 }
@@ -279,7 +286,7 @@
                         "properties": {
                           "case_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-23>"
+                            "x-parser-schema-id": "<anonymous-schema-24>"
                           },
                           "severity": {
                             "type": "string",
@@ -289,27 +296,27 @@
                               "HIGH",
                               "CRITICAL"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-24>"
+                            "x-parser-schema-id": "<anonymous-schema-25>"
                           },
                           "queue": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-25>"
+                            "x-parser-schema-id": "<anonymous-schema-26>"
                           },
                           "actor": {
                             "type": "string",
                             "description": "The operator id or `system`.",
-                            "x-parser-schema-id": "<anonymous-schema-26>"
+                            "x-parser-schema-id": "<anonymous-schema-27>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-27>"
+                            "x-parser-schema-id": "<anonymous-schema-28>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-22>"
+                        "x-parser-schema-id": "<anonymous-schema-23>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-21>"
+                    "x-parser-schema-id": "<anonymous-schema-22>"
                   }
                 ],
                 "x-parser-schema-id": "ExceptionTriagedEvent"
@@ -367,28 +374,28 @@
                         "properties": {
                           "case_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-30>"
+                            "x-parser-schema-id": "<anonymous-schema-31>"
                           },
                           "assignee": {
                             "type": "string",
                             "description": "The operator id now owning the case.",
-                            "x-parser-schema-id": "<anonymous-schema-31>"
+                            "x-parser-schema-id": "<anonymous-schema-32>"
                           },
                           "actor": {
                             "type": "string",
                             "description": "The operator id or `system` that performed the assignment.",
-                            "x-parser-schema-id": "<anonymous-schema-32>"
+                            "x-parser-schema-id": "<anonymous-schema-33>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-33>"
+                            "x-parser-schema-id": "<anonymous-schema-34>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-29>"
+                        "x-parser-schema-id": "<anonymous-schema-30>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-28>"
+                    "x-parser-schema-id": "<anonymous-schema-29>"
                   }
                 ],
                 "x-parser-schema-id": "ExceptionAssignedEvent"
@@ -420,8 +427,8 @@
               "x-no-consumer-reason": "case lifecycle fact; console and ops-agent read cases via REST; no event consumer in v1",
               "name": "ExceptionEscalated",
               "title": "Exception escalated",
-              "summary": "The SLA clock breached; the ESCALATED flag was set (work continues).",
-              "description": "`type` = `com.warehouse.wes.exception-management.exceptioncase.ExceptionEscalated`;\nsubject and key = the case id. Raised once by the bounded SLA sweeper\nwhen `now` passes `sla_due_at` while the case is not resolved. The\nflag never blocks a transition and is not a state (ADR 0002).\n",
+              "summary": "The SLA clock breached, or the source reported its anomaly overdue; the ESCALATED flag was set (work continues).",
+              "description": "`type` = `com.warehouse.wes.exception-management.exceptioncase.ExceptionEscalated`;\nsubject and key = the case id. Raised at most once per case: by the\nbounded SLA sweeper when `now` passes `sla_due_at` while the case is\nnot resolved, or by an `AcknowledgementDeadlineAtRisk` with `phase:\nOVERDUE` (ADR 0019; then `sla_due_at` may still lie in the future).\nThe flag never blocks a transition and is not a state (ADR 0002).\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -444,23 +451,23 @@
                         "properties": {
                           "case_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-36>"
+                            "x-parser-schema-id": "<anonymous-schema-37>"
                           },
                           "sla_due_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-37>"
+                            "x-parser-schema-id": "<anonymous-schema-38>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-38>"
+                            "x-parser-schema-id": "<anonymous-schema-39>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-35>"
+                        "x-parser-schema-id": "<anonymous-schema-36>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-34>"
+                    "x-parser-schema-id": "<anonymous-schema-35>"
                   }
                 ],
                 "x-parser-schema-id": "ExceptionEscalatedEvent"
@@ -518,41 +525,41 @@
                         "properties": {
                           "case_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-41>"
+                            "x-parser-schema-id": "<anonymous-schema-42>"
                           },
                           "resolution_code": {
                             "type": "string",
                             "description": "What was done about the case (a code",
                             "not prose).": null,
-                            "x-parser-schema-id": "<anonymous-schema-42>"
+                            "x-parser-schema-id": "<anonymous-schema-43>"
                           },
                           "root_cause": {
                             "type": "string",
                             "description": "Why it happened (a code",
                             "not prose).": null,
-                            "x-parser-schema-id": "<anonymous-schema-43>"
+                            "x-parser-schema-id": "<anonymous-schema-44>"
                           },
                           "note": {
                             "type": "string",
                             "nullable": true,
                             "description": "Free-form remark; null when none.",
-                            "x-parser-schema-id": "<anonymous-schema-44>"
+                            "x-parser-schema-id": "<anonymous-schema-45>"
                           },
                           "actor": {
                             "type": "string",
                             "description": "The operator id that resolved the case.",
-                            "x-parser-schema-id": "<anonymous-schema-45>"
+                            "x-parser-schema-id": "<anonymous-schema-46>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-46>"
+                            "x-parser-schema-id": "<anonymous-schema-47>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-40>"
+                        "x-parser-schema-id": "<anonymous-schema-41>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-39>"
+                    "x-parser-schema-id": "<anonymous-schema-40>"
                   }
                 ],
                 "x-parser-schema-id": "ExceptionResolvedEvent"
@@ -612,39 +619,39 @@
                         "properties": {
                           "case_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-49>"
+                            "x-parser-schema-id": "<anonymous-schema-50>"
                           },
                           "rule_id": {
                             "type": "string",
                             "description": "The policy's auto-resolve rule that fired.",
-                            "x-parser-schema-id": "<anonymous-schema-50>"
+                            "x-parser-schema-id": "<anonymous-schema-51>"
                           },
                           "correlated_type": {
                             "type": "string",
                             "description": "The full CloudEvents type of the correlated fact.",
-                            "x-parser-schema-id": "<anonymous-schema-51>"
+                            "x-parser-schema-id": "<anonymous-schema-52>"
                           },
                           "correlated_event_id": {
                             "type": "string",
                             "description": "The CloudEvents id of the correlated fact.",
-                            "x-parser-schema-id": "<anonymous-schema-52>"
+                            "x-parser-schema-id": "<anonymous-schema-53>"
                           },
                           "note": {
                             "type": "string",
                             "nullable": true,
                             "description": "The closing fact's outcome when it carries one (ADR 0012); null when it does not.",
-                            "x-parser-schema-id": "<anonymous-schema-53>"
+                            "x-parser-schema-id": "<anonymous-schema-54>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-54>"
+                            "x-parser-schema-id": "<anonymous-schema-55>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-48>"
+                        "x-parser-schema-id": "<anonymous-schema-49>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-47>"
+                    "x-parser-schema-id": "<anonymous-schema-48>"
                   }
                 ],
                 "x-parser-schema-id": "ExceptionAutoResolvedEvent"
@@ -728,13 +735,13 @@
                           "source_type": {
                             "type": "string",
                             "description": "The full CloudEvents type of the governed source fact.",
-                            "x-parser-schema-id": "<anonymous-schema-57>"
+                            "x-parser-schema-id": "<anonymous-schema-58>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Append-only: 1 for the first declaration, +1 per accepted change.",
-                            "x-parser-schema-id": "<anonymous-schema-58>"
+                            "x-parser-schema-id": "<anonymous-schema-59>"
                           },
                           "severity": {
                             "type": "string",
@@ -744,17 +751,17 @@
                               "HIGH",
                               "CRITICAL"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-59>"
+                            "x-parser-schema-id": "<anonymous-schema-60>"
                           },
                           "queue": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-60>"
+                            "x-parser-schema-id": "<anonymous-schema-61>"
                           },
                           "sla_minutes": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The SLA budget of cases opened under this policy.",
-                            "x-parser-schema-id": "<anonymous-schema-61>"
+                            "x-parser-schema-id": "<anonymous-schema-62>"
                           },
                           "auto_resolve": {
                             "type": "object",
@@ -770,25 +777,25 @@
                                   "on_type": {
                                     "type": "string",
                                     "description": "The full CloudEvents type of the correlated fact that closes the case (e.g. OrderRepromised).",
-                                    "x-parser-schema-id": "<anonymous-schema-63>"
+                                    "x-parser-schema-id": "<anonymous-schema-64>"
                                   },
                                   "within_minutes": {
                                     "type": "integer",
                                     "minimum": 1,
                                     "description": "The correlated fact counts only within this many minutes of the case's last occurrence.",
-                                    "x-parser-schema-id": "<anonymous-schema-64>"
+                                    "x-parser-schema-id": "<anonymous-schema-65>"
                                   }
                                 },
                                 "x-parser-schema-id": "AutoResolveRule"
                               }
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-62>"
+                            "x-parser-schema-id": "<anonymous-schema-63>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-56>"
+                        "x-parser-schema-id": "<anonymous-schema-57>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-55>"
+                    "x-parser-schema-id": "<anonymous-schema-56>"
                   }
                 ],
                 "x-parser-schema-id": "ExceptionPolicyDeclaredEvent"
@@ -878,7 +885,8 @@
                         "order_ref": "wu-8a1f",
                         "task_type": "PICK",
                         "cpt": "2026-09-30T14:55:00Z"
-                      }
+                      },
+                      "actor": "system"
                     }
                   }
                 }
@@ -1147,12 +1155,12 @@
                           "task_id": {
                             "type": "string",
                             "description": "The task still open past its CPT.",
-                            "x-parser-schema-id": "<anonymous-schema-67>"
+                            "x-parser-schema-id": "<anonymous-schema-68>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "The work unit id `{order_id}-line-{line_no}`.",
-                            "x-parser-schema-id": "<anonymous-schema-68>"
+                            "x-parser-schema-id": "<anonymous-schema-69>"
                           },
                           "task_type": {
                             "type": "string",
@@ -1165,19 +1173,19 @@
                               "ARRIVAL"
                             ],
                             "description": "Omitted when unknown.",
-                            "x-parser-schema-id": "<anonymous-schema-69>"
+                            "x-parser-schema-id": "<anonymous-schema-70>"
                           },
                           "cpt": {
                             "type": "string",
                             "format": "date-time",
                             "description": "The missed CPT deadline.",
-                            "x-parser-schema-id": "<anonymous-schema-70>"
+                            "x-parser-schema-id": "<anonymous-schema-71>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-66>"
+                        "x-parser-schema-id": "<anonymous-schema-67>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-65>"
+                    "x-parser-schema-id": "<anonymous-schema-66>"
                   }
                 ],
                 "x-parser-schema-id": "TaskCPTMissedEvent"
@@ -1230,13 +1238,13 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-73>"
+                            "x-parser-schema-id": "<anonymous-schema-74>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-72>"
+                        "x-parser-schema-id": "<anonymous-schema-73>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-71>"
+                    "x-parser-schema-id": "<anonymous-schema-72>"
                   }
                 ],
                 "x-parser-schema-id": "PackageDivertedEvent"
@@ -1288,23 +1296,23 @@
                         "properties": {
                           "package_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-76>"
+                            "x-parser-schema-id": "<anonymous-schema-77>"
                           },
                           "expected_g": {
                             "type": "integer",
                             "format": "int64",
-                            "x-parser-schema-id": "<anonymous-schema-77>"
+                            "x-parser-schema-id": "<anonymous-schema-78>"
                           },
                           "actual_g": {
                             "type": "integer",
                             "format": "int64",
-                            "x-parser-schema-id": "<anonymous-schema-78>"
+                            "x-parser-schema-id": "<anonymous-schema-79>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-75>"
+                        "x-parser-schema-id": "<anonymous-schema-76>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-74>"
+                    "x-parser-schema-id": "<anonymous-schema-75>"
                   }
                 ],
                 "x-parser-schema-id": "WeightDiscrepancyDetectedEvent"
@@ -1372,13 +1380,13 @@
                       "path_id": {
                         "type": "string",
                         "description": "The process path whose backlog crossed its alarm threshold.",
-                        "x-parser-schema-id": "<anonymous-schema-81>"
+                        "x-parser-schema-id": "<anonymous-schema-82>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-80>"
+                    "x-parser-schema-id": "<anonymous-schema-81>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-79>"
+                "x-parser-schema-id": "<anonymous-schema-80>"
               }
             ],
             "x-parser-schema-id": "BacklogThresholdBreachedEvent"
@@ -1410,7 +1418,7 @@
       "publish": {
         "operationId": "consumeNetworkFulfillmentEvents",
         "summary": "Consume network-order acknowledgement risk and orphaned holds.",
-        "description": "Both events re-fire on every sweep pass for as long as the condition\nholds: a repeat touches the open case (occurrence + 1, `lastSeenAt`),\nnever opens a second one. The CloudEvents `id` claim and the effect\ncommit in one transaction.\n",
+        "description": "Both events re-fire on every sweep pass for as long as the condition\nholds: a repeat touches the open case (occurrence + 1, `lastSeenAt`),\nnever opens a second one. An `AcknowledgementDeadlineAtRisk` with\n`phase: OVERDUE` also escalates the case at once (ADR 0019); when the\nlatest case was resolved before `acknowledgeBy`, it opens a new,\nescalated case instead. The CloudEvents `id` claim and the effect\ncommit in one transaction.\n",
         "tags": [
           {
             "name": "consumed"
@@ -1422,7 +1430,7 @@
               "name": "AcknowledgementDeadlineAtRisk",
               "title": "AcknowledgementDeadlineAtRisk (consumed, network-fulfillment)",
               "summary": "A network order's acknowledgement window closed with no answer.",
-              "description": "`type` = `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk`,\nsource `/warehouse/network-fulfillment`, dataschema\n`urn:warehouse:network-fulfillment:events:AcknowledgementDeadlineAtRisk:v1`.\nSubject and Kafka key = the network order reference (`networkRef`). A\nreported fact that re-fires on every sweep pass while the order is\nstill NEW past `acknowledgeBy`: repeats touch the open case, never\nopen a second one.\n",
+              "description": "`type` = `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk`,\nsource `/warehouse/network-fulfillment`, dataschema\n`urn:warehouse:network-fulfillment:events:AcknowledgementDeadlineAtRisk:v1`.\nSubject and Kafka key = the network order reference (`networkRef`). A\nreported fact that re-fires on every sweep pass while the order is\nstill NEW near or past `acknowledgeBy`: repeats touch the open case,\nnever open a second one. `phase` (ADR 0019): `APPROACHING`, an absent\nphase and any unknown value only open or touch. `OVERDUE` also sets\nthe ESCALATED flag (one `ExceptionEscalated` per case, before the SLA\nbreach if need be); the flag is never cleared, so a later\n`APPROACHING` does not de-escalate. An `OVERDUE` fact for a key whose\nlatest case was RESOLVED strictly before `acknowledgeBy` opens a new,\nescalated case (a resolved case never reopens); resolved at or after\n`acknowledgeBy`, the case is only touched. An `OVERDUE` fact whose\n`acknowledgeBy` is not an RFC 3339 instant is dead-lettered.\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -1446,27 +1454,32 @@
                         "properties": {
                           "networkRef": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-84>"
+                            "x-parser-schema-id": "<anonymous-schema-85>"
                           },
                           "siteId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-85>"
+                            "x-parser-schema-id": "<anonymous-schema-86>"
                           },
                           "acknowledgeBy": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-86>"
+                            "x-parser-schema-id": "<anonymous-schema-87>"
+                          },
+                          "phase": {
+                            "type": "string",
+                            "description": "APPROACHING or OVERDUE (ADR 0019). Absent on events published before the producer added it; absent or unknown = touch only.",
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-87>"
+                            "x-parser-schema-id": "<anonymous-schema-89>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-83>"
+                        "x-parser-schema-id": "<anonymous-schema-84>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-82>"
+                    "x-parser-schema-id": "<anonymous-schema-83>"
                   }
                 ],
                 "x-parser-schema-id": "AcknowledgementDeadlineAtRiskEvent"
@@ -1524,20 +1537,20 @@
                         "properties": {
                           "networkRef": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-90>"
+                            "x-parser-schema-id": "<anonymous-schema-92>"
                           },
                           "siteId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-91>"
+                            "x-parser-schema-id": "<anonymous-schema-93>"
                           },
                           "localOrderId": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-92>"
+                            "x-parser-schema-id": "<anonymous-schema-94>"
                           },
                           "acknowledgeBy": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-93>"
+                            "x-parser-schema-id": "<anonymous-schema-95>"
                           },
                           "answer": {
                             "type": "string",
@@ -1545,18 +1558,18 @@
                               "CANCELLED",
                               "NOT_FOUND"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-94>"
+                            "x-parser-schema-id": "<anonymous-schema-96>"
                           },
                           "at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-95>"
+                            "x-parser-schema-id": "<anonymous-schema-97>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-89>"
+                        "x-parser-schema-id": "<anonymous-schema-91>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-88>"
+                    "x-parser-schema-id": "<anonymous-schema-90>"
                   }
                 ],
                 "x-parser-schema-id": "OrphanedHoldCancelledEvent"
@@ -1629,25 +1642,25 @@
                     "properties": {
                       "order_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-98>"
+                        "x-parser-schema-id": "<anonymous-schema-100>"
                       },
                       "cpt_id_old": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-99>"
+                        "x-parser-schema-id": "<anonymous-schema-101>"
                       },
                       "cpt_id_new": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-100>"
+                        "x-parser-schema-id": "<anonymous-schema-102>"
                       },
                       "reason": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-101>"
+                        "x-parser-schema-id": "<anonymous-schema-103>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-97>"
+                    "x-parser-schema-id": "<anonymous-schema-99>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-96>"
+                "x-parser-schema-id": "<anonymous-schema-98>"
               }
             ],
             "x-parser-schema-id": "OrderRepromisedEvent"
@@ -1718,36 +1731,36 @@
                     "properties": {
                       "receipt_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-104>"
+                        "x-parser-schema-id": "<anonymous-schema-106>"
                       },
                       "line_no": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-105>"
+                        "x-parser-schema-id": "<anonymous-schema-107>"
                       },
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-106>"
+                        "x-parser-schema-id": "<anonymous-schema-108>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-107>"
+                        "x-parser-schema-id": "<anonymous-schema-109>"
                       },
                       "site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-108>"
+                        "x-parser-schema-id": "<anonymous-schema-110>"
                       },
                       "received_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-109>"
+                        "x-parser-schema-id": "<anonymous-schema-111>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-103>"
+                    "x-parser-schema-id": "<anonymous-schema-105>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-102>"
+                "x-parser-schema-id": "<anonymous-schema-104>"
               }
             ],
             "x-parser-schema-id": "UnexpectedReturnReceivedEvent"
@@ -1817,36 +1830,36 @@
                     "properties": {
                       "receipt_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-112>"
+                        "x-parser-schema-id": "<anonymous-schema-114>"
                       },
                       "sscc": {
                         "type": "string",
                         "description": "The carton's SSCC-18; absent when the discrepancy is not about one carton.",
-                        "x-parser-schema-id": "<anonymous-schema-113>"
+                        "x-parser-schema-id": "<anonymous-schema-115>"
                       },
                       "kind": {
                         "type": "string",
                         "description": "Open string; unknown kinds route to problem-solve.",
-                        "x-parser-schema-id": "<anonymous-schema-114>"
+                        "x-parser-schema-id": "<anonymous-schema-116>"
                       },
                       "expected": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-115>"
+                        "x-parser-schema-id": "<anonymous-schema-117>"
                       },
                       "actual": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-116>"
+                        "x-parser-schema-id": "<anonymous-schema-118>"
                       },
                       "at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-117>"
+                        "x-parser-schema-id": "<anonymous-schema-119>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-111>"
+                    "x-parser-schema-id": "<anonymous-schema-113>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-110>"
+                "x-parser-schema-id": "<anonymous-schema-112>"
               }
             ],
             "x-parser-schema-id": "CartonDiscrepancyRaisedEvent"
@@ -1919,41 +1932,41 @@
                         "properties": {
                           "visit_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-120>"
+                            "x-parser-schema-id": "<anonymous-schema-122>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-121>"
+                            "x-parser-schema-id": "<anonymous-schema-123>"
                           },
                           "carrier_scac": {
                             "type": [
                               "string",
                               "null"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-122>"
+                            "x-parser-schema-id": "<anonymous-schema-124>"
                           },
                           "appointment_id": {
                             "type": [
                               "string",
                               "null"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-123>"
+                            "x-parser-schema-id": "<anonymous-schema-125>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "APPOINTMENT_REQUIRED, UNKNOWN_APPOINTMENT, SEAL_MISMATCH, TRAILER_ALREADY_ON_SITE or SITE_REQUEST; kept in the frozen payload, not routed on.",
-                            "x-parser-schema-id": "<anonymous-schema-124>"
+                            "x-parser-schema-id": "<anonymous-schema-126>"
                           },
                           "rejected_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-125>"
+                            "x-parser-schema-id": "<anonymous-schema-127>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-119>"
+                        "x-parser-schema-id": "<anonymous-schema-121>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-118>"
+                    "x-parser-schema-id": "<anonymous-schema-120>"
                   }
                 ],
                 "x-parser-schema-id": "VisitRejectedEvent"
@@ -2010,43 +2023,43 @@
                         "properties": {
                           "trailer_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-128>"
+                            "x-parser-schema-id": "<anonymous-schema-130>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-129>"
+                            "x-parser-schema-id": "<anonymous-schema-131>"
                           },
                           "appointment_id": {
                             "type": [
                               "string",
                               "null"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-130>"
+                            "x-parser-schema-id": "<anonymous-schema-132>"
                           },
                           "expected_seal_number": {
                             "type": [
                               "string",
                               "null"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-131>"
+                            "x-parser-schema-id": "<anonymous-schema-133>"
                           },
                           "found_seal_number": {
                             "type": [
                               "string",
                               "null"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-132>"
+                            "x-parser-schema-id": "<anonymous-schema-134>"
                           },
                           "raised_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-133>"
+                            "x-parser-schema-id": "<anonymous-schema-135>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-127>"
+                        "x-parser-schema-id": "<anonymous-schema-129>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-126>"
+                    "x-parser-schema-id": "<anonymous-schema-128>"
                   }
                 ],
                 "x-parser-schema-id": "SealExceptionRaisedEvent"
@@ -2104,39 +2117,39 @@
                         "properties": {
                           "trailer_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-136>"
+                            "x-parser-schema-id": "<anonymous-schema-138>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-137>"
+                            "x-parser-schema-id": "<anonymous-schema-139>"
                           },
                           "kind": {
                             "type": "string",
                             "description": "The trailer kind whose threshold was crossed (DRY_VAN, REEFER, FLATBED, CONTAINER).",
-                            "x-parser-schema-id": "<anonymous-schema-138>"
+                            "x-parser-schema-id": "<anonymous-schema-140>"
                           },
                           "dwell_minutes": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-139>"
+                            "x-parser-schema-id": "<anonymous-schema-141>"
                           },
                           "threshold_minutes": {
                             "type": "integer",
                             "minimum": 0,
-                            "x-parser-schema-id": "<anonymous-schema-140>"
+                            "x-parser-schema-id": "<anonymous-schema-142>"
                           },
                           "location_code": {
                             "type": [
                               "string",
                               "null"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-141>"
+                            "x-parser-schema-id": "<anonymous-schema-143>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-135>"
+                        "x-parser-schema-id": "<anonymous-schema-137>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-134>"
+                    "x-parser-schema-id": "<anonymous-schema-136>"
                   }
                 ],
                 "x-parser-schema-id": "TrailerDwellExceededEvent"
@@ -2194,16 +2207,16 @@
                         "properties": {
                           "yard_check_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-144>"
+                            "x-parser-schema-id": "<anonymous-schema-146>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-145>"
+                            "x-parser-schema-id": "<anonymous-schema-147>"
                           },
                           "closed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-146>"
+                            "x-parser-schema-id": "<anonymous-schema-148>"
                           },
                           "discrepancies": {
                             "type": "array",
@@ -2218,36 +2231,36 @@
                                 "kind": {
                                   "type": "string",
                                   "description": "MISSING, UNEXPECTED or WRONG_LOCATION today; any non-blank string is accepted.",
-                                  "x-parser-schema-id": "<anonymous-schema-149>"
+                                  "x-parser-schema-id": "<anonymous-schema-151>"
                                 },
                                 "location_code": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-150>"
+                                  "x-parser-schema-id": "<anonymous-schema-152>"
                                 },
                                 "trailer_id": {
                                   "type": [
                                     "string",
                                     "null"
                                   ],
-                                  "x-parser-schema-id": "<anonymous-schema-151>"
+                                  "x-parser-schema-id": "<anonymous-schema-153>"
                                 },
                                 "unit_number": {
                                   "type": [
                                     "string",
                                     "null"
                                   ],
-                                  "x-parser-schema-id": "<anonymous-schema-152>"
+                                  "x-parser-schema-id": "<anonymous-schema-154>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-148>"
+                              "x-parser-schema-id": "<anonymous-schema-150>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-147>"
+                            "x-parser-schema-id": "<anonymous-schema-149>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-143>"
+                        "x-parser-schema-id": "<anonymous-schema-145>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-142>"
+                    "x-parser-schema-id": "<anonymous-schema-144>"
                   }
                 ],
                 "x-parser-schema-id": "YardCheckClosedEvent"
@@ -2329,15 +2342,15 @@
                     "properties": {
                       "appointment_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-155>"
+                        "x-parser-schema-id": "<anonymous-schema-157>"
                       },
                       "site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-156>"
+                        "x-parser-schema-id": "<anonymous-schema-158>"
                       },
                       "door_code": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-157>"
+                        "x-parser-schema-id": "<anonymous-schema-159>"
                       },
                       "direction": {
                         "type": "string",
@@ -2345,30 +2358,30 @@
                           "INBOUND",
                           "OUTBOUND"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-158>"
+                        "x-parser-schema-id": "<anonymous-schema-160>"
                       },
                       "carrier_scac": {
                         "type": [
                           "string",
                           "null"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-159>"
+                        "x-parser-schema-id": "<anonymous-schema-161>"
                       },
                       "window_end": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-160>"
+                        "x-parser-schema-id": "<anonymous-schema-162>"
                       },
                       "version": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-161>"
+                        "x-parser-schema-id": "<anonymous-schema-163>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-154>"
+                    "x-parser-schema-id": "<anonymous-schema-156>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-153>"
+                "x-parser-schema-id": "<anonymous-schema-155>"
               }
             ],
             "x-parser-schema-id": "DockAppointmentNoShowEvent"
@@ -2443,17 +2456,17 @@
                           "container_id": {
                             "type": "string",
                             "description": "The held container; the dedup subject.",
-                            "x-parser-schema-id": "<anonymous-schema-164>"
+                            "x-parser-schema-id": "<anonymous-schema-166>"
                           },
                           "transport_order_id": {
                             "type": "string",
                             "description": "The transport whose leg found the problem; may name an internal clarification move.",
-                            "x-parser-schema-id": "<anonymous-schema-165>"
+                            "x-parser-schema-id": "<anonymous-schema-167>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "Absent for an internal clarification move.",
-                            "x-parser-schema-id": "<anonymous-schema-166>"
+                            "x-parser-schema-id": "<anonymous-schema-168>"
                           },
                           "reason": {
                             "type": "string",
@@ -2465,30 +2478,30 @@
                               "STORAGE_MAP_MISMATCH",
                               "CONTAINER_ON_FAILED_ROBOT"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-167>"
+                            "x-parser-schema-id": "<anonymous-schema-169>"
                           },
                           "scanned_container_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-168>"
+                            "x-parser-schema-id": "<anonymous-schema-170>"
                           },
                           "detected_at_location": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-169>"
+                            "x-parser-schema-id": "<anonymous-schema-171>"
                           },
                           "clarification_point": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-170>"
+                            "x-parser-schema-id": "<anonymous-schema-172>"
                           },
                           "sent_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-171>"
+                            "x-parser-schema-id": "<anonymous-schema-173>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-163>"
+                        "x-parser-schema-id": "<anonymous-schema-165>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-162>"
+                    "x-parser-schema-id": "<anonymous-schema-164>"
                   }
                 ],
                 "x-parser-schema-id": "ContainerSentToClarificationEvent"
@@ -2551,15 +2564,15 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "The failed order; the dedup subject.",
-                            "x-parser-schema-id": "<anonymous-schema-174>"
+                            "x-parser-schema-id": "<anonymous-schema-176>"
                           },
                           "transport_request_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-175>"
+                            "x-parser-schema-id": "<anonymous-schema-177>"
                           },
                           "container_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-176>"
+                            "x-parser-schema-id": "<anonymous-schema-178>"
                           },
                           "purpose": {
                             "type": "string",
@@ -2570,7 +2583,7 @@
                               "OUTBOUND",
                               "RETURN"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-177>"
+                            "x-parser-schema-id": "<anonymous-schema-179>"
                           },
                           "reason": {
                             "type": "string",
@@ -2580,26 +2593,26 @@
                               "CANCELLED",
                               "TIMEOUT"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-178>"
+                            "x-parser-schema-id": "<anonymous-schema-180>"
                           },
                           "subsystem_reason": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-179>"
+                            "x-parser-schema-id": "<anonymous-schema-181>"
                           },
                           "container_location": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-180>"
+                            "x-parser-schema-id": "<anonymous-schema-182>"
                           },
                           "failed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-181>"
+                            "x-parser-schema-id": "<anonymous-schema-183>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-173>"
+                        "x-parser-schema-id": "<anonymous-schema-175>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-172>"
+                    "x-parser-schema-id": "<anonymous-schema-174>"
                   }
                 ],
                 "x-parser-schema-id": "TransportFailedEvent"
@@ -2636,11 +2649,11 @@
       }
     },
     "warehouse.inventory.events": {
-      "description": "inventory-storage's integration topic. This service reads it under TWO\nstable consumer groups. `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` consumes\n`DiscrepancyDetected` and `ItemUnlocated` (both arrive here only after\nthe producer's promotion PR; the contracts below are pinned\nconsumer-first). `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (ADR 0012)\nconsumes the held-stock facts `StockHeld`, `StockReleased` and\n`StockDispositioned`: every held unit gets exactly one open case,\nauto-resolved when the hold ends. Every other type on the topic is\nignored by both groups.\n",
+      "description": "inventory-storage's integration topic. This service reads it under TWO\nstable consumer groups. `INVENTORY_EXCEPTIONS_CONSUMER_GROUP` consumes\n`DiscrepancyDetected` and `ItemUnlocated` (both arrive here only after\nthe producer's promotion PR; the contracts below are pinned\nconsumer-first). `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP` (ADR 0012)\nconsumes the held-stock facts `StockHeld`, `StockReleased` and\n`StockDispositioned`: every held unit gets exactly one open case,\nauto-resolved when the hold ends. The first group also consumes\n`StagedHoldShortfall` (ADR 0018): one case per held receipt line whose\nhold asked for more units than were still staged. Every other type on\nthe topic is ignored by both groups.\n",
       "publish": {
         "operationId": "consumeInventoryEvents",
         "summary": "Consume count discrepancies, unlocated stock and held-stock facts.",
-        "description": "A short count (`DiscrepancyDetected`) and the stock it could not find\n(`ItemUnlocated`) each open or touch their own case. A `StockHeld`\nfact opens ONE case per held unit id (a re-emitted hold touches it);\na closing disposition (`RELEASE`, `RETURN_TO_VENDOR`, `SCRAP`) or a\nrelease auto-resolves it with the outcome in the resolution note,\nwhile a `REWORK` disposition keeps the unit held and the case open\n(the arrival is recorded as an occurrence). The CloudEvents `id`\nclaim and the effect commit in one transaction.\n",
+        "description": "A short count (`DiscrepancyDetected`) and the stock it could not find\n(`ItemUnlocated`) each open or touch their own case. A `StockHeld`\nfact opens ONE case per held unit id (a re-emitted hold touches it);\na closing disposition (`RELEASE`, `RETURN_TO_VENDOR`, `SCRAP`) or a\nrelease auto-resolves it with the outcome in the resolution note,\nwhile a `REWORK` disposition keeps the unit held and the case open\n(the arrival is recorded as an occurrence). A `StagedHoldShortfall`\nopens or touches the case of its receipt line (`receipt_id` and\n`line_no`, not the SKU subject). Each shortfall is its own decision\n(one per hold): on an open case the touch records the latest payload,\nand after the case is resolved the next shortfall opens a new case. A\npayload with no receipt id or no positive line number is\ndead-lettered. The CloudEvents `id` claim and\nthe effect commit in one transaction.\n",
         "tags": [
           {
             "name": "consumed"
@@ -2676,25 +2689,25 @@
                           "bin_id": {
                             "type": "string",
                             "description": "The bin whose count did not match system records.",
-                            "x-parser-schema-id": "<anonymous-schema-184>"
+                            "x-parser-schema-id": "<anonymous-schema-186>"
                           },
                           "counted": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Quantity physically counted in the bin.",
-                            "x-parser-schema-id": "<anonymous-schema-185>"
+                            "x-parser-schema-id": "<anonymous-schema-187>"
                           },
                           "system": {
                             "type": "integer",
                             "minimum": 0,
                             "description": "Quantity the system believed was in the bin.",
-                            "x-parser-schema-id": "<anonymous-schema-186>"
+                            "x-parser-schema-id": "<anonymous-schema-188>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-183>"
+                        "x-parser-schema-id": "<anonymous-schema-185>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-182>"
+                    "x-parser-schema-id": "<anonymous-schema-184>"
                   }
                 ],
                 "x-parser-schema-id": "DiscrepancyDetectedEvent"
@@ -2750,28 +2763,28 @@
                           "stock_unit_id": {
                             "type": "string",
                             "description": "The StockUnit flagged Unlocated.",
-                            "x-parser-schema-id": "<anonymous-schema-189>"
+                            "x-parser-schema-id": "<anonymous-schema-191>"
                           },
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-190>"
+                            "x-parser-schema-id": "<anonymous-schema-192>"
                           },
                           "bin_id": {
                             "type": "string",
                             "description": "The bin the stock was believed to be in.",
-                            "x-parser-schema-id": "<anonymous-schema-191>"
+                            "x-parser-schema-id": "<anonymous-schema-193>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Quantity that could not be accounted for.",
-                            "x-parser-schema-id": "<anonymous-schema-192>"
+                            "x-parser-schema-id": "<anonymous-schema-194>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-188>"
+                        "x-parser-schema-id": "<anonymous-schema-190>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-187>"
+                    "x-parser-schema-id": "<anonymous-schema-189>"
                   }
                 ],
                 "x-parser-schema-id": "ItemUnlocatedEvent"
@@ -2794,6 +2807,139 @@
                       "sku": "SKU-1001",
                       "bin_id": "A-12-3",
                       "quantity": 3
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "StagedHoldShortfall",
+              "title": "StagedHoldShortfall (consumed, inventory-storage)",
+              "summary": "A receiving hold asked for more units than were still staged; a person decides about the rest.",
+              "description": "`type` = `com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall`,\nsource `/warehouse/inventory-storage`, dataschema\n`urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1`.\nSubject and Kafka key = the SKU. The case is keyed on the held receipt\nline, `<receipt_id>/<line_no>`, with an empty site (ADR 0018). The\nproducer raises one shortfall per hold, so each is its own decision:\na shortfall for an OPEN case touches it and the case records this\npayload (the latest quantities); a shortfall for a line whose latest\ncase is RESOLVED opens a new case. Unknown fields are ignored.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.exception-management.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "sku",
+                          "reason",
+                          "receipt_id",
+                          "asn_number",
+                          "line_no",
+                          "requested_quantity",
+                          "moved_quantity",
+                          "shortfall_quantity",
+                          "at"
+                        ],
+                        "properties": {
+                          "sku": {
+                            "type": "string",
+                            "description": "The SKU of the held line (the subject).",
+                            "x-parser-schema-id": "<anonymous-schema-197>"
+                          },
+                          "owner_ref": {
+                            "type": "string",
+                            "description": "Owner of the stock; absent for fleet-owned stock.",
+                            "x-parser-schema-id": "<anonymous-schema-198>"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "QC_PENDING",
+                              "SUSPECT"
+                            ],
+                            "description": "The receiving hold reason.",
+                            "x-parser-schema-id": "<anonymous-schema-199>"
+                          },
+                          "receipt_id": {
+                            "type": "string",
+                            "description": "The inbound receipt of the held line (first part of the case subject).",
+                            "x-parser-schema-id": "<anonymous-schema-200>"
+                          },
+                          "asn_number": {
+                            "type": "string",
+                            "description": "The ASN of the receipt.",
+                            "x-parser-schema-id": "<anonymous-schema-201>"
+                          },
+                          "line_no": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The receipt line (second part of the case subject).",
+                            "x-parser-schema-id": "<anonymous-schema-202>"
+                          },
+                          "requested_quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Good units the hold named.",
+                            "x-parser-schema-id": "<anonymous-schema-203>"
+                          },
+                          "moved_quantity": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Units that were still staged and moved into held stock.",
+                            "x-parser-schema-id": "<anonymous-schema-204>"
+                          },
+                          "shortfall_quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Units not held (already stowed or never staged).",
+                            "x-parser-schema-id": "<anonymous-schema-205>"
+                          },
+                          "held_unit_id": {
+                            "type": "string",
+                            "description": "The held unit the moved units went to; absent when nothing moved.",
+                            "x-parser-schema-id": "<anonymous-schema-206>"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-207>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-196>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-195>"
+                  }
+                ],
+                "x-parser-schema-id": "StagedHoldShortfallEvent"
+              },
+              "examples": [
+                {
+                  "name": "partlyStowed",
+                  "summary": "Two of five held units were still staged; three were already stowed.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "0b7c4a1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c",
+                    "source": "/warehouse/inventory-storage",
+                    "type": "com.warehouse.wms.inventory-storage.stock.StagedHoldShortfall",
+                    "subject": "SKU-1",
+                    "time": "2026-08-21T22:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:inventory-storage:events:StagedHoldShortfall:v1",
+                    "data": {
+                      "sku": "SKU-1",
+                      "owner_ref": "seller-a",
+                      "reason": "SUSPECT",
+                      "receipt_id": "R-1",
+                      "asn_number": "ASN-1",
+                      "line_no": 2,
+                      "requested_quantity": 5,
+                      "moved_quantity": 2,
+                      "shortfall_quantity": 3,
+                      "held_unit_id": "hu-1",
+                      "at": "2026-08-21T22:00:00Z"
                     }
                   }
                 }
@@ -2832,18 +2978,18 @@
                           "held_unit_id": {
                             "type": "string",
                             "description": "The held unit id (the subject).",
-                            "x-parser-schema-id": "<anonymous-schema-195>"
+                            "x-parser-schema-id": "<anonymous-schema-210>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "The SKU held.",
-                            "x-parser-schema-id": "<anonymous-schema-196>"
+                            "x-parser-schema-id": "<anonymous-schema-211>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Eaches held.",
-                            "x-parser-schema-id": "<anonymous-schema-197>"
+                            "x-parser-schema-id": "<anonymous-schema-212>"
                           },
                           "reason": {
                             "type": "string",
@@ -2854,45 +3000,45 @@
                               "OTHER"
                             ],
                             "description": "Why it is held.",
-                            "x-parser-schema-id": "<anonymous-schema-198>"
+                            "x-parser-schema-id": "<anonymous-schema-213>"
                           },
                           "receipt_id": {
                             "type": "string",
                             "description": "The inbound receipt the quantity came from.",
-                            "x-parser-schema-id": "<anonymous-schema-199>"
+                            "x-parser-schema-id": "<anonymous-schema-214>"
                           },
                           "asn_number": {
                             "type": "string",
                             "description": "The ASN of the receipt.",
-                            "x-parser-schema-id": "<anonymous-schema-200>"
+                            "x-parser-schema-id": "<anonymous-schema-215>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The receipt line.",
-                            "x-parser-schema-id": "<anonymous-schema-201>"
+                            "x-parser-schema-id": "<anonymous-schema-216>"
                           },
                           "owner_ref": {
                             "type": "string",
                             "description": "Owner of the stock. Omitted for fleet-owned stock.",
-                            "x-parser-schema-id": "<anonymous-schema-202>"
+                            "x-parser-schema-id": "<anonymous-schema-217>"
                           },
                           "sscc": {
                             "type": "string",
                             "description": "The carton SSCC of the line. Omitted when it had none.",
-                            "x-parser-schema-id": "<anonymous-schema-203>"
+                            "x-parser-schema-id": "<anonymous-schema-218>"
                           },
                           "held_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the unit was held.",
-                            "x-parser-schema-id": "<anonymous-schema-204>"
+                            "x-parser-schema-id": "<anonymous-schema-219>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-194>"
+                        "x-parser-schema-id": "<anonymous-schema-209>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-193>"
+                    "x-parser-schema-id": "<anonymous-schema-208>"
                   }
                 ],
                 "x-parser-schema-id": "StockHeldEvent"
@@ -2956,46 +3102,46 @@
                           "held_unit_id": {
                             "type": "string",
                             "description": "The held unit id (the subject).",
-                            "x-parser-schema-id": "<anonymous-schema-207>"
+                            "x-parser-schema-id": "<anonymous-schema-222>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "The SKU held.",
-                            "x-parser-schema-id": "<anonymous-schema-208>"
+                            "x-parser-schema-id": "<anonymous-schema-223>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Eaches released.",
-                            "x-parser-schema-id": "<anonymous-schema-209>"
+                            "x-parser-schema-id": "<anonymous-schema-224>"
                           },
                           "receipt_id": {
                             "type": "string",
                             "description": "The inbound receipt the quantity came from.",
-                            "x-parser-schema-id": "<anonymous-schema-210>"
+                            "x-parser-schema-id": "<anonymous-schema-225>"
                           },
                           "asn_number": {
                             "type": "string",
                             "description": "The ASN of the receipt.",
-                            "x-parser-schema-id": "<anonymous-schema-211>"
+                            "x-parser-schema-id": "<anonymous-schema-226>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The receipt line.",
-                            "x-parser-schema-id": "<anonymous-schema-212>"
+                            "x-parser-schema-id": "<anonymous-schema-227>"
                           },
                           "released_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the unit was released.",
-                            "x-parser-schema-id": "<anonymous-schema-213>"
+                            "x-parser-schema-id": "<anonymous-schema-228>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-206>"
+                        "x-parser-schema-id": "<anonymous-schema-221>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-205>"
+                    "x-parser-schema-id": "<anonymous-schema-220>"
                   }
                 ],
                 "x-parser-schema-id": "StockReleasedEvent"
@@ -3060,18 +3206,18 @@
                           "held_unit_id": {
                             "type": "string",
                             "description": "The held unit id (the subject).",
-                            "x-parser-schema-id": "<anonymous-schema-216>"
+                            "x-parser-schema-id": "<anonymous-schema-231>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "The SKU held.",
-                            "x-parser-schema-id": "<anonymous-schema-217>"
+                            "x-parser-schema-id": "<anonymous-schema-232>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Eaches dispositioned.",
-                            "x-parser-schema-id": "<anonymous-schema-218>"
+                            "x-parser-schema-id": "<anonymous-schema-233>"
                           },
                           "disposition": {
                             "type": "string",
@@ -3082,7 +3228,7 @@
                               "REWORK"
                             ],
                             "description": "The decision.",
-                            "x-parser-schema-id": "<anonymous-schema-219>"
+                            "x-parser-schema-id": "<anonymous-schema-234>"
                           },
                           "reason": {
                             "type": "string",
@@ -3093,35 +3239,35 @@
                               "OTHER"
                             ],
                             "description": "The hold reason after the decision.",
-                            "x-parser-schema-id": "<anonymous-schema-220>"
+                            "x-parser-schema-id": "<anonymous-schema-235>"
                           },
                           "receipt_id": {
                             "type": "string",
                             "description": "The inbound receipt the quantity came from.",
-                            "x-parser-schema-id": "<anonymous-schema-221>"
+                            "x-parser-schema-id": "<anonymous-schema-236>"
                           },
                           "asn_number": {
                             "type": "string",
                             "description": "The ASN of the receipt.",
-                            "x-parser-schema-id": "<anonymous-schema-222>"
+                            "x-parser-schema-id": "<anonymous-schema-237>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The receipt line.",
-                            "x-parser-schema-id": "<anonymous-schema-223>"
+                            "x-parser-schema-id": "<anonymous-schema-238>"
                           },
                           "decided_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When it was decided.",
-                            "x-parser-schema-id": "<anonymous-schema-224>"
+                            "x-parser-schema-id": "<anonymous-schema-239>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-215>"
+                        "x-parser-schema-id": "<anonymous-schema-230>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-214>"
+                    "x-parser-schema-id": "<anonymous-schema-229>"
                   }
                 ],
                 "x-parser-schema-id": "StockDispositionedEvent"
@@ -3149,6 +3295,183 @@
                       "asn_number": "ASN-88",
                       "line_no": 2,
                       "decided_at": "2026-11-12T10:30:00Z"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "warehouse.asrs-control.events": {
+      "description": "asrs-control's integration topic (ADR 0020). This service consumes\n`StoragePositionBlocked` and `StoragePositionUnblocked` under a stable\nconsumer group read from env `ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP`.\nEvery other type is ignored.\n",
+      "publish": {
+        "operationId": "consumeAsrsControlEvents",
+        "summary": "Consume blocked and released storage positions.",
+        "description": "A `StoragePositionBlocked` opens or touches one case per `block_id`\n(the producer never publishes the rack position; a re-block takes a\nnew id). A `StoragePositionUnblocked` auto-resolves that case; with no\ncase (it overtook its Blocked, or the block predates this consumer)\nit opens nothing and is committed past at INFO. A payload without\n`block_id` is dead-lettered. The CloudEvents `id` claim and the effect\ncommit in one transaction.\n",
+        "tags": [
+          {
+            "name": "consumed"
+          }
+        ],
+        "message": {
+          "oneOf": [
+            {
+              "name": "StoragePositionBlocked",
+              "title": "StoragePositionBlocked (consumed, asrs-control)",
+              "summary": "A storage map mismatch took a rack position out of use until an operator releases it.",
+              "description": "`type` = `com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked`,\nsource `/warehouse/asrs-control`, dataschema\n`urn:warehouse:asrs-control:events:StoragePositionBlocked:v1`. Subject\nand Kafka key = the opaque `block_id`, which keys the case (empty site,\nADR 0020). Unknown fields are ignored.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.exception-management.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "block_id",
+                          "asrs_id",
+                          "storage_job_id",
+                          "reason",
+                          "blocked_at"
+                        ],
+                        "properties": {
+                          "block_id": {
+                            "type": "string",
+                            "description": "Opaque id of the position block (the case subject). Not a rack position.",
+                            "x-parser-schema-id": "<anonymous-schema-242>"
+                          },
+                          "asrs_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-243>"
+                          },
+                          "storage_job_id": {
+                            "type": "string",
+                            "description": "The storage job whose PLC report found the mismatch.",
+                            "x-parser-schema-id": "<anonymous-schema-244>"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "The PLC reason (POSITION_OCCUPIED, CONTAINER_NOT_AT_POSITION, POSITION_BLOCKED) or JOB_DONE_NOT_APPLICABLE.",
+                            "x-parser-schema-id": "<anonymous-schema-245>"
+                          },
+                          "blocked_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-246>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-241>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-240>"
+                  }
+                ],
+                "x-parser-schema-id": "StoragePositionBlockedEvent"
+              },
+              "examples": [
+                {
+                  "name": "positionOccupied",
+                  "summary": "The PLC reported POSITION_OCCUPIED for store sj-9c01.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "71111111-2222-4333-8444-555555555555",
+                    "source": "/warehouse/asrs-control",
+                    "type": "com.warehouse.wes.asrs-control.positionblock.StoragePositionBlocked",
+                    "subject": "blk-7f21",
+                    "time": "2026-11-20T08:08:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:asrs-control:events:StoragePositionBlocked:v1",
+                    "data": {
+                      "block_id": "blk-7f21",
+                      "asrs_id": "ASRS1",
+                      "storage_job_id": "sj-9c01",
+                      "reason": "POSITION_OCCUPIED",
+                      "blocked_at": "2026-11-20T08:08:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "StoragePositionUnblocked",
+              "title": "StoragePositionUnblocked (consumed, asrs-control)",
+              "summary": "An operator released a position block; its case auto-resolves.",
+              "description": "`type` = `com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked`,\nsource `/warehouse/asrs-control`, dataschema\n`urn:warehouse:asrs-control:events:StoragePositionUnblocked:v1`. Subject\nand Kafka key = the `block_id`. Auto-resolves the block's case (ADR\n0020); no case = nothing opened, committed past at INFO.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.exception-management.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "block_id",
+                          "asrs_id",
+                          "unblocked_at"
+                        ],
+                        "properties": {
+                          "block_id": {
+                            "type": "string",
+                            "description": "The block whose case auto-resolves.",
+                            "x-parser-schema-id": "<anonymous-schema-249>"
+                          },
+                          "asrs_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-250>"
+                          },
+                          "unblocked_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-251>"
+                          },
+                          "unblocked_by": {
+                            "type": "string",
+                            "description": "Who released it; absent when the caller did not say.",
+                            "x-parser-schema-id": "<anonymous-schema-252>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-248>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-247>"
+                  }
+                ],
+                "x-parser-schema-id": "StoragePositionUnblockedEvent"
+              },
+              "examples": [
+                {
+                  "name": "released",
+                  "summary": "An operator released blk-7f21.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "81111111-2222-4333-8444-555555555555",
+                    "source": "/warehouse/asrs-control",
+                    "type": "com.warehouse.wes.asrs-control.positionblock.StoragePositionUnblocked",
+                    "subject": "blk-7f21",
+                    "time": "2026-11-20T09:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:asrs-control:events:StoragePositionUnblocked:v1",
+                    "data": {
+                      "block_id": "blk-7f21",
+                      "asrs_id": "ASRS1",
+                      "unblocked_at": "2026-11-20T09:00:00Z",
+                      "unblocked_by": "operator-7"
                     }
                   }
                 }
@@ -3200,44 +3523,44 @@
                       "package_id": {
                         "type": "string",
                         "description": "The missed package; the dedup subject.",
-                        "x-parser-schema-id": "<anonymous-schema-227>"
+                        "x-parser-schema-id": "<anonymous-schema-255>"
                       },
                       "load_id": {
                         "type": "string",
                         "description": "The load the package missed.",
-                        "x-parser-schema-id": "<anonymous-schema-228>"
+                        "x-parser-schema-id": "<anonymous-schema-256>"
                       },
                       "site_id": {
                         "type": "string",
                         "description": "The site part of the dedup key.",
-                        "x-parser-schema-id": "<anonymous-schema-229>"
+                        "x-parser-schema-id": "<anonymous-schema-257>"
                       },
                       "source_order_id": {
                         "type": "string",
                         "description": "Omitted when the manifest carried none.",
-                        "x-parser-schema-id": "<anonymous-schema-230>"
+                        "x-parser-schema-id": "<anonymous-schema-258>"
                       },
                       "cutoff": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-231>"
+                        "x-parser-schema-id": "<anonymous-schema-259>"
                       },
                       "detected_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-232>"
+                        "x-parser-schema-id": "<anonymous-schema-260>"
                       },
                       "version": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "The aggregate version after the change; not part of the dedup key.",
-                        "x-parser-schema-id": "<anonymous-schema-233>"
+                        "x-parser-schema-id": "<anonymous-schema-261>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-226>"
+                    "x-parser-schema-id": "<anonymous-schema-254>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-225>"
+                "x-parser-schema-id": "<anonymous-schema-253>"
               }
             ],
             "x-parser-schema-id": "PackageMissedLoadEvent"
@@ -3298,10 +3621,13 @@
       "TransportFailed": "$ref:$.channels.warehouse.material-flow-control.events.publish.message.oneOf[1]",
       "PackageMissedLoad": "$ref:$.channels.warehouse.outbound-shipping.events.publish.message",
       "DiscrepancyDetected": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[0]",
+      "StagedHoldShortfall": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[2]",
+      "StoragePositionBlocked": "$ref:$.channels.warehouse.asrs-control.events.publish.message.oneOf[0]",
+      "StoragePositionUnblocked": "$ref:$.channels.warehouse.asrs-control.events.publish.message.oneOf[1]",
       "ItemUnlocated": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[1]",
-      "StockHeld": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[2]",
-      "StockReleased": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[3]",
-      "StockDispositioned": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[4]",
+      "StockHeld": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[3]",
+      "StockReleased": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[4]",
+      "StockDispositioned": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[5]",
       "ExceptionOpenedAnalytics": "$ref:$.channels.warehouse.exception-management.analytics.subscribe.message.oneOf[0]",
       "ExceptionTriagedAnalytics": "$ref:$.channels.warehouse.exception-management.analytics.subscribe.message.oneOf[1]",
       "ExceptionAssignedAnalytics": "$ref:$.channels.warehouse.exception-management.analytics.subscribe.message.oneOf[2]",
@@ -3339,9 +3665,12 @@
       "PackageMissedLoadEvent": "$ref:$.channels.warehouse.outbound-shipping.events.publish.message.payload",
       "DiscrepancyDetectedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[0].payload",
       "ItemUnlocatedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[1].payload",
-      "StockHeldEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[2].payload",
-      "StockReleasedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[3].payload",
-      "StockDispositionedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[4].payload"
+      "StoragePositionBlockedEvent": "$ref:$.channels.warehouse.asrs-control.events.publish.message.oneOf[0].payload",
+      "StoragePositionUnblockedEvent": "$ref:$.channels.warehouse.asrs-control.events.publish.message.oneOf[1].payload",
+      "StagedHoldShortfallEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[2].payload",
+      "StockHeldEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[3].payload",
+      "StockReleasedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[4].payload",
+      "StockDispositionedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[5].payload"
     }
   },
   "x-parser-spec-parsed": true,
