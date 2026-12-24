@@ -1,5 +1,5 @@
 {
- "snapshot": "20261224T161634Z-20db591f",
+ "snapshot": "20261224T215009Z-12cfa740",
  "completedAt": "2026-12-24",
  "journeys": [
   {
@@ -3617,7 +3617,8 @@
     ],
     "ShiftScheduled": [
      "warehouse-planning"
-    ]
+    ],
+    "WorkRulePolicyChanged": []
    }
   },
   {
