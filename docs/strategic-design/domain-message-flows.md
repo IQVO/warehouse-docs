@@ -42,9 +42,10 @@ Only the integration topics are listed. The `*.analytics` topics feed each
 context's own projector and are never read by a sibling.
 
 The table is generated from the contracts in the EventCatalog, which copies them from each context's
-`develop`: a consumer is listed when its own AsyncAPI declares the event. Two newer repositories, `workforce-scheduling` and `equipment-management`, are not in the EventCatalog yet,
-so their events are missing here. One of them is already read: `warehouse-planning` consumes
-`ShiftScheduled` and `ShiftCancelled` from `warehouse.workforce-scheduling.events` (its ADR 0029). It does not say whether that consumer is switched on, and a
+`develop`: a consumer is listed when its own AsyncAPI declares the event. `equipment-management` is not in
+it yet: that repository has no published contract. `WorkRulePolicyChanged` of
+`workforce-scheduling` is left out: its type has hyphens in the entity, which the
+[Event Standard](/strategic-design/event-standard-cloudevents) does not allow, so the registry skips it. It does not say whether that consumer is switched on, and a
 consumer can declare a type and ignore it. For the status of an edge (live, wired but unused,
 planned), read the [Context Map](/strategic-design/context-map).
 
@@ -130,7 +131,7 @@ planned), read the [Context Map](/strategic-design/context-map).
 | `warehouse.task-interleaving.events` | task-interleaving | `InterleavingHintIssued` | fulfillment-execution |
 | `warehouse.warehouse-planning.events` | warehouse-planning | `BottleneckDetected`, `CapacityPlanCreated`, `CapacityPlanSuperseded`, `CapacityShortageDetected` | order-management |
 | `warehouse.warehouse-planning.events` | warehouse-planning | `CapacityPlanPublished` | network-inventory-planning, order-management |
-| `warehouse.warehouse-planning.events` | warehouse-planning | `LabourPlanCommitted` | workforce-management |
+| `warehouse.warehouse-planning.events` | warehouse-planning | `LabourPlanCommitted` | workforce-management, workforce-scheduling |
 | `warehouse.warehouse-planning.events` | warehouse-planning | `LabourPlanDriftDetected`, `ProcessCapacityChanged`, `ProcessCapacityRegistered`, `WorkloadForecastReceived` | no sibling |
 | `warehouse.work-planning.events` | wes-work-planning | `BacklogThresholdBreached` | exception-management |
 | `warehouse.work-planning.events` | wes-work-planning | `PathCapacityChanged` | network-fulfillment, order-management |
@@ -139,6 +140,9 @@ planned), read the [Context Map](/strategic-design/context-map).
 | `warehouse.work-planning.events` | wes-work-planning | `LaborReassignmentFlagged`, `PathThrottled`, `RateDeviationDetected`, `WorkUnitCompleted` | no sibling |
 | `warehouse.workforce.events` | workforce-management | `ShiftPlanCommitted` | warehouse-planning, wes-work-planning |
 | `warehouse.workforce.events` | workforce-management | `AssociateShiftEnded`, `AssociateShiftStarted` | no sibling |
+| `warehouse.workforce-scheduling.events` | workforce-scheduling | `QualificationGranted`, `QualificationRevoked` | workforce-management |
+| `warehouse.workforce-scheduling.events` | workforce-scheduling | `ShiftCancelled`, `ShiftScheduled` | warehouse-planning |
+| `warehouse.workforce-scheduling.events` | workforce-scheduling | `AssociateScheduled`, `AssociateUnscheduled`, `CoverageGapDetected`, `SchedulePublished` | no sibling |
 | `warehouse.yard-management.events` | yard-management | `DoorWorkCompleted`, `TrailerDeparted` | outbound-shipping |
 | `warehouse.yard-management.events` | yard-management | `SealExceptionRaised`, `TrailerDwellExceeded`, `YardCheckClosed` | exception-management |
 | `warehouse.yard-management.events` | yard-management | `TrailerDocked` | dock-scheduling, outbound-shipping |

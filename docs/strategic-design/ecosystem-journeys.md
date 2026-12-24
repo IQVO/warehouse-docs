@@ -21,9 +21,9 @@ There are 32 journeys over 41 applications. The stories are written in [IQVO Ass
 | Dotted | No system passes the work on; a person or an agent starts the next stage | 24 |
 | Dotted, ending in a cross | Nothing in the contracts links the two stages | 0 |
 
-Two limits. A solid arrow proves that both sides are built, not that the consumer is running: a stage says so when its switch is off in the reference deployment. And the contracts are read from each application's last release bundle, so work merged since that release is not shown yet. Two newer repositories, `workforce-scheduling` and `equipment-management`, are not in the EventCatalog yet, so no journey passes through them.
+Two limits. A solid arrow proves that both sides are built, not that the consumer is running: a stage says so when its switch is off in the reference deployment. And the contracts are read from each application's last release bundle, so work merged since that release is not shown yet. `workforce-scheduling` is in the EventCatalog but has no release yet, and `equipment-management` has no published contract, so no journey passes through them.
 
-Snapshot `20261224T125139Z-d1d36a41`, 2026-12-24.
+Snapshot `20261224T161634Z-20db591f`, 2026-12-24.
 
 ## Find a journey
 
