@@ -119,9 +119,10 @@ def dir_fetcher(base: str):
 # --------------------------------------------------------------------------- contexts
 # Repos whose develop OpenAPI is a valid target for a cited route although this site keeps no copy of it
 # (warehouse-ops-agent ships apis/openapi.yaml but is documented in prose; the simulator backs the storefront
-# payments pages). They feed route resolution only: no copy comparison, no copy required.
+# payments pages; the business storefront's BFF is described in storefront/docs/components.md). They feed route resolution only: no copy comparison, no copy required.
 ROUTE_ONLY = [("warehouse-ops-agent", "wms", "docs/contexts/warehouse-ops-agent"),
-              ("payment-provider-simulator", "storefront", "storefront/docs/contexts/payment-provider-simulator")]
+              ("payment-provider-simulator", "storefront", "storefront/docs/contexts/payment-provider-simulator"),
+              ("b2b-storefront-bff", "storefront", "storefront/docs/contexts/b2b-storefront-bff")]
 
 
 def discover_contexts(root: Path) -> list[dict]:
