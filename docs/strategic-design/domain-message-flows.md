@@ -41,8 +41,10 @@ topic.
 Only the integration topics are listed. The `*.analytics` topics feed each
 context's own projector and are never read by a sibling.
 
-The table is generated from the contracts on every context's `develop`: a consumer is listed when
-its own AsyncAPI declares the event. It does not say whether that consumer is switched on, and a
+The table is generated from the contracts in the EventCatalog, which copies them from each context's
+`develop`: a consumer is listed when its own AsyncAPI declares the event. Two newer repositories, `workforce-scheduling` and `equipment-management`, are not in the EventCatalog yet,
+so their events are missing here. One of them is already read: `warehouse-planning` consumes
+`ShiftScheduled` and `ShiftCancelled` from `warehouse.workforce-scheduling.events` (its ADR 0029). It does not say whether that consumer is switched on, and a
 consumer can declare a type and ignore it. For the status of an edge (live, wired but unused,
 planned), read the [Context Map](/strategic-design/context-map).
 
