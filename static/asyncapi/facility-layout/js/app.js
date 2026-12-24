@@ -1700,7 +1700,6 @@
               }
             },
             {
-              "x-no-consumer-reason": "Published Language fact; consumed on demand",
               "name": "AisleAccessProfileDeclared",
               "contentType": "application/cloudevents+json",
               "title": "Aisle access profile declared",

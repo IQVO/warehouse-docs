@@ -1,5 +1,5 @@
 {
- "snapshot": "20261224T125139Z-d1d36a41",
+ "snapshot": "20261224T161634Z-20db591f",
  "completedAt": "2026-12-24",
  "journeys": [
   {
@@ -3554,7 +3554,8 @@
      "order-management"
     ],
     "LabourPlanCommitted": [
-     "workforce-management"
+     "workforce-management",
+     "workforce-scheduling"
     ],
     "LabourPlanDriftDetected": [],
     "ProcessCapacityChanged": [],
@@ -3594,6 +3595,28 @@
     "ShiftPlanCommitted": [
      "warehouse-planning",
      "wes-work-planning"
+    ]
+   }
+  },
+  {
+   "producer": "workforce-scheduling",
+   "topic": "warehouse.workforce-scheduling.events",
+   "events": {
+    "AssociateScheduled": [],
+    "AssociateUnscheduled": [],
+    "CoverageGapDetected": [],
+    "QualificationGranted": [
+     "workforce-management"
+    ],
+    "QualificationRevoked": [
+     "workforce-management"
+    ],
+    "SchedulePublished": [],
+    "ShiftCancelled": [
+     "warehouse-planning"
+    ],
+    "ShiftScheduled": [
+     "warehouse-planning"
     ]
    }
   },
