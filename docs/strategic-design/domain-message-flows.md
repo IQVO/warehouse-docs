@@ -41,81 +41,120 @@ topic.
 Only the integration topics are listed. The `*.analytics` topics feed each
 context's own projector and are never read by a sibling.
 
-| Topic | Producer | Event types consumed by a sibling | Consumers |
-| --- | --- | --- | --- |
-| `warehouse.order-management.events` | order-management | `OrderAllocated`, `OrderPartiallyAllocated` | wes-work-planning, warehouse-planning |
-| | | `SiteSkuDemandChanged` | network-inventory-planning, slotting-optimization |
-| `warehouse.inventory.events` | inventory-storage | `StockReserved`, `ReservationRevoked` | wes-work-planning |
-| | | `StockRelocated` (from `POST /relocations` and from a completed `RELOCATE` task) | slotting-optimization (plan execution progress; only reason `SLOTTING` executes a plan move); pick-face-replenishment (acts only on reason `REPLENISHMENT`, which inventory-storage records for a completed `REPLENISH` task) |
-| | | `BinStockLevelChanged` (absolute per-bin level, key `<bin>:<sku>`) | pick-face-replenishment (deployed) |
-| | | `TransferStockAllocated`, `TransferStockAllocationRejected`, `TransferReceiptStaged`, `TransferStockStowed` | network-inventory-planning |
-| | | legacy `ProductClassified` (emitted only by the one-shot backfill) | product-master's legacy importer (migration only, removed at stage E) |
-| `warehouse.work-planning.events` | wes-work-planning | `WorkReleased` (including `RELOCATE` work for slot-plan moves and, since wes-work-planning's ADR 0042, `REPLENISH` work with its additive `replenishment` object; the `REPLENISH` work exists only when the opt-in `REPLENISHMENT_MODE=kafka` consumer runs, which `warehouse-infra` `develop` sets, `helm-values/wes-work-planning.yaml`, K44) | fulfillment-execution |
-| | | `PathCapacityChanged` | order-management, network-fulfillment |
-| `warehouse.fulfillment.events` | fulfillment-execution | `TaskCompleted` (RELOCATE tasks add `sku`, `from_bin`, `to_bin`, `quantity`, `relocation_ref`; REPLENISH tasks add the same plus `request_ref`) | wes-work-planning, labor-performance, inventory-storage (picks, RELOCATE and REPLENISH moves); task-interleaving; warehouse-planning (observed capacity, its ADR 0017, K49) |
-| | | `TaskAvailable` (RELOCATE and REPLENISH tasks only), `TaskClaimed` | task-interleaving (deployed) |
-| | | `TransferPicked`, `TransferDispatched`, `TransferArrived` | network-inventory-planning |
-| | | `TaskCPTMissed`, `PackageManifested` | order-management |
-| `warehouse.workforce.events` | workforce-management | `ShiftPlanCommitted` | wes-work-planning, warehouse-planning |
-| `warehouse.labor-performance.events` | labor-performance | `TaskPerformanceRecorded` | workforce-management |
-| | | `LaborStandardDefined`, `LaborStandardRevised` (ADR 0038) | warehouse-planning (labour requirement, its ADR 0022) |
-| `warehouse.process-path-management.events` | process-path-management | `ProcessPathCreated`, `ProcessPathUpdated`, `ProcessPathDeactivated` | fulfillment-execution, wes-work-planning, workforce-management, order-management, network-fulfillment |
-| | | `CPTScheduleChanged` | order-management, network-fulfillment |
-| `warehouse.facility.events` | facility-layout | `ZoneRegistered`, `LocationSlotRegistered`, `LocationSlotDecommissioned` | inventory-storage (all three), warehouse-planning and inbound-receiving (the two slot events); slotting-optimization (all three); pick-face-replenishment (all three) |
-| | | `LocationGeometryUpdated` | task-interleaving (with the three above) |
-| | | `SiteCapabilityChanged` | network-inventory-planning |
-| `warehouse.warehouse-planning.events` | warehouse-planning | `CapacityPlanCreated`, `CapacityPlanPublished`, `CapacityShortageDetected` | order-management (`BottleneckDetected` is ignored); `CapacityPlanPublished` also network-inventory-planning |
-| | | `CapacityPlanSuperseded` | order-management (terminal `SUPERSEDED` status, never constrains; its ADR 0052) |
-| | | `LabourPlanCommitted` | workforce-management (local copy; its ADR 0043) |
-| | | `WorkloadForecastReceived`, `LabourPlanDriftDetected` | no sibling consumer (analytics copies only) |
-| `warehouse.network-fulfillment.events` | network-fulfillment | none | no consumer (wired but unused) |
-| `warehouse.network-inventory-planning.events` | network-inventory-planning | `TransferAllocationRequested` | inventory-storage |
-| | | `WorkDemandReleased` | wes-work-planning |
-| `warehouse.product-master.events` | product-master | `ProductClassified` | inventory-storage, order-management, wes-work-planning, fulfillment-execution (local copies); slotting-optimization |
-| | | `ProductRegistered` | inbound-receiving (local copy of known SKUs) |
-| | | `ProductDimensionsDeclared`, `ProductMeasured` | slotting-optimization |
-| | | `ProductPackLevelDeclared`, `ProductPackLevelRetired` | inbound-receiving, inventory-storage, pick-face-replenishment, slotting-optimization, wes-work-planning, fulfillment-execution, network-inventory-planning (local pack views, K62) |
-| | | `ProductPackLevelMeasured` | wes-work-planning, slotting-optimization (K62) |
-| `warehouse.inbound-receiving.events` | inbound-receiving | `ReceiptLineReceived` | inventory-storage (its ADR 0037) |
-| | | `CartonDiscrepancyRaised` | exception-management (its ADR 0006, K66) |
-| | | `DockAppointmentBooked`, `DockAppointmentCheckedIn`, `DockAppointmentCancelled`, `DockAppointmentCompleted` | **retired** (stage E, inbound-receiving ADR 0022, on `develop` 2026-11-10): no longer declared or published. warehouse-planning read the first and third under its ADR 0017 until its ADR 0020 switched the source to dock-scheduling (K28) |
-| `warehouse.slotting-optimization.events` | slotting-optimization | `SlotPlanApproved` | wes-work-planning (one `RELOCATE` work unit per move, its ADR-0040); pick-face-replenishment (forward map) |
-| `warehouse.pick-face-replenishment.events` | pick-face-replenishment | `ReplenishmentRequested` | wes-work-planning (one `REPLENISH` work unit per request, its ADR 0042; opt-in, and `REPLENISHMENT_MODE=kafka` is set in the reference deployment, K44) |
-| | | `ReplenishmentCancelled` | wes-work-planning (cancels the unit only while it is still Pending, same opt-in) |
-| | | `ReplenishmentCompleted` | none (wes-work-planning reads the topic and ignores it) |
-| `warehouse.task-interleaving.events` | task-interleaving | `InterleavingHintIssued` | fulfillment-execution (advisory tie-break inside one `claimNext` priority band, its ADR 0051, K47) |
-| `warehouse.returns-processing.events` | returns-processing | `ReturnLineStaged` | inventory-storage (its ADR 0044, K53) |
-| | | `UnexpectedReturnReceived` | exception-management (K54) |
-| `warehouse.outbound-shipping.events` | outbound-shipping | `ShipmentConfirmed`, `PackageMissedLoad` | order-management (its ADR 0051, K72; wired-but-unused: both ends run — `outbound-shipping` applied to k3s on 2026-11-12 — but `order-management`'s consumer is dark and no `OUTBOUND_SHIPPING_*` variable is set for it) |
-| | | `PackageMissedLoad` | exception-management (its ADR 0011, K73; wired-but-unused: the consumer group is wired in infra, the producer is not applied) |
-| `warehouse.exception-management.events` | exception-management | all seven types | none |
+The table is generated from the contracts on every context's `develop`: a consumer is listed when
+its own AsyncAPI declares the event. It does not say whether that consumer is switched on, and a
+consumer can declare a type and ignore it. For the status of an edge (live, wired but unused,
+planned), read the [Context Map](/strategic-design/context-map).
 
-Several published types have no sibling consumer today. These are
-five of the eight `warehouse.work-planning.events`
-types (all but `WorkReleased`, `PathCapacityChanged` and `WorkUnitCreated`,
-which `order-management` reads only with `RELEASE_CONFIRMATION_MODE=kafka`; for
-example `WorkUnitCompleted`; the charge forecast, shift plan and drift events were
-retired with ADR 0049 and now live in `warehouse-planning`),
-`BottleneckDetected`, `TransferPlanApproved`, every `warehouse.network-fulfillment.events` type,
-`ProductDescriptionChanged`, every
-`warehouse.inbound-receiving.events` type except `ReceiptLineReceived`,
-`CartonDiscrepancyRaised` (K66; the four `dockappointment` types are retired, ADR 0022)
-(the yard section's own readers of the rest are on the
-[yard section context map](/yard/strategic-design/context-map)),
-`SlotPlanGenerated` and `SlotPlanRejected` on
-`warehouse.slotting-optimization.events`, and
-`ReplenishmentCompleted` on `warehouse.pick-face-replenishment.events`. No scenario below
-traverses the `inbound-receiving`, `slotting-optimization`,
-`pick-face-replenishment`, `task-interleaving`, `returns-processing`,
-`exception-management` or `outbound-shipping` rows yet (the
-slot-plan execution chain is the sequence on the
-[slotting-optimization sequence diagrams](/contexts/slotting-optimization/sequence-diagrams)).
-They are listed as hotspots on
-[Big Picture EventStorming](/strategic-design/eventstorming-big-picture).
+{/* TOPICS:BEGIN generated by scripts/gen-ecosystem-flows.py */}
+
+| Topic | Producer | Events | Consumed by |
+| --- | --- | --- | --- |
+| `warehouse.amr-fleet-control.events` | amr-fleet-control | `ContainerPickedUp`, `FleetCapacityChanged`, `LegAssigned`, `LegCompleted`, `LegFailed`, `TrafficAreaClearanceStalled`, `TrafficAreaClosed`, `TrafficAreaClosureReverted`, `TrafficAreaReopened` | material-flow-control |
+| `warehouse.amr-fleet-control.events` | amr-fleet-control | `DeadlockDetected`, `RobotStateChanged` | no sibling |
+| `warehouse.asrs-control.events` | asrs-control | `AsrsCapacityChanged`, `ContainerPresentedAtPort`, `ContainerStored`, `EquipmentStateChanged`, `StorageJobFailed` | material-flow-control |
+| `warehouse.asrs-control.events` | asrs-control | `StoragePositionBlocked`, `StoragePositionUnblocked` | exception-management |
+| `warehouse.asrs-control.events` | asrs-control | `ContainerDisplacedAtPort` | no sibling |
+| `warehouse.dock-scheduling.events` | dock-scheduling | `CarrierRegistered`, `CarrierReinstated`, `CarrierSuspended`, `DoorClosureLifted`, `DoorClosureScheduled` | yard-management |
+| `warehouse.dock-scheduling.events` | dock-scheduling | `DockAppointmentBooked`, `DockAppointmentCancelled`, `DockAppointmentRescheduled` | inbound-receiving, outbound-shipping, warehouse-planning, yard-management |
+| `warehouse.dock-scheduling.events` | dock-scheduling | `DockAppointmentDoorReassigned` | inbound-receiving |
+| `warehouse.dock-scheduling.events` | dock-scheduling | `DockAppointmentNoShow` | exception-management, warehouse-planning, yard-management |
+| `warehouse.exception-management.events` | exception-management | `ExceptionAssigned`, `ExceptionAutoResolved`, `ExceptionEscalated`, `ExceptionOpened`, `ExceptionPolicyDeclared`, `ExceptionResolved`, `ExceptionTriaged` | no sibling |
+| `warehouse.facility.events` | facility-layout | `AisleAccessProfileDeclared` | fulfillment-execution |
+| `warehouse.facility.events` | facility-layout | `LocationGeometryUpdated` | task-interleaving |
+| `warehouse.facility.events` | facility-layout | `LocationSlotDecommissioned` | dock-scheduling, fulfillment-execution, inbound-receiving, inventory-storage, pick-face-replenishment, slotting-optimization, task-interleaving, warehouse-planning, yard-management |
+| `warehouse.facility.events` | facility-layout | `LocationSlotHandlingUnitDeclared` | fulfillment-execution, inventory-storage |
+| `warehouse.facility.events` | facility-layout | `LocationSlotRegistered` | dock-scheduling, fulfillment-execution, inbound-receiving, inventory-storage, outbound-shipping, pick-face-replenishment, slotting-optimization, task-interleaving, warehouse-planning, yard-management |
+| `warehouse.facility.events` | facility-layout | `LocationSlotReturnedToService`, `LocationSlotTakenOutOfService` | inventory-storage |
+| `warehouse.facility.events` | facility-layout | `SiteCapabilityChanged` | network-inventory-planning |
+| `warehouse.facility.events` | facility-layout | `ZoneRegistered` | dock-scheduling, inventory-storage, outbound-shipping, pick-face-replenishment, slotting-optimization, task-interleaving, yard-management |
+| `warehouse.facility.events` | facility-layout | `AisleGeometryUpdated`, `AisleRegistered`, `CrossAisleRegistered`, `FacilityLayoutImported`, `FixedStructureRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`, `SiteRegistered`, `SiteRoleChanged`, `ZoneTrafficModeDeclared` | no sibling |
+| `warehouse.fulfillment.events` | fulfillment-execution | `PackageDiverted` | exception-management, outbound-shipping |
+| `warehouse.fulfillment.events` | fulfillment-execution | `PackageManifested` | order-management, outbound-shipping, returns-processing |
+| `warehouse.fulfillment.events` | fulfillment-execution | `TaskAvailable`, `TaskClaimed` | task-interleaving |
+| `warehouse.fulfillment.events` | fulfillment-execution | `TaskCPTMissed` | exception-management, order-management |
+| `warehouse.fulfillment.events` | fulfillment-execution | `TaskCompleted` | inventory-storage, labor-performance, task-interleaving, warehouse-planning, wes-work-planning |
+| `warehouse.fulfillment.events` | fulfillment-execution | `TransferArrived`, `TransferDispatched`, `TransferPicked` | network-inventory-planning |
+| `warehouse.fulfillment.events` | fulfillment-execution | `WeightDiscrepancyDetected` | exception-management |
+| `warehouse.fulfillment.events` | fulfillment-execution | `TaskTransportExhausted`, `WorkBatchAbandoned`, `WorkBatchCompleted`, `WorkBatchFormed` | no sibling |
+| `warehouse.inbound-receiving.events` | inbound-receiving | `ASNCancelled`, `ASNRegistered` | dock-scheduling, yard-management |
+| `warehouse.inbound-receiving.events` | inbound-receiving | `CartonDiscrepancyRaised` | exception-management, network-fulfillment |
+| `warehouse.inbound-receiving.events` | inbound-receiving | `ReceiptCartonReceived` | inventory-storage, network-fulfillment |
+| `warehouse.inbound-receiving.events` | inbound-receiving | `ReceiptClosed` | network-fulfillment, yard-management |
+| `warehouse.inbound-receiving.events` | inbound-receiving | `ReceiptLineHeld`, `ReceiptLineReceived` | inventory-storage |
+| `warehouse.inbound-receiving.events` | inbound-receiving | `ReceiptOpened` | yard-management |
+| `warehouse.inbound-receiving.events` | inbound-receiving | `AsnLateForArrival`, `ReceiptStowCompleted`, `ReceivingAdviceIssued`, `ReceivingAdviceOverdue`, `ReceivingPolicyDeclared` | no sibling |
+| `warehouse.inventory.events` | inventory-storage | `BinStockLevelChanged` | pick-face-replenishment |
+| `warehouse.inventory.events` | inventory-storage | `ContainerStowed` | inbound-receiving |
+| `warehouse.inventory.events` | inventory-storage | `DiscrepancyDetected`, `ItemUnlocated`, `StagedHoldShortfall`, `StockDispositioned`, `StockHeld`, `StockReleased` | exception-management |
+| `warehouse.inventory.events` | inventory-storage | `ReservationRevoked`, `StockReserved` | wes-work-planning |
+| `warehouse.inventory.events` | inventory-storage | `StockRelocated` | pick-face-replenishment, slotting-optimization |
+| `warehouse.inventory.events` | inventory-storage | `TransferReceiptStaged`, `TransferStockAllocated`, `TransferStockAllocationRejected`, `TransferStockAllocationReleased`, `TransferStockStowed` | network-inventory-planning |
+| `warehouse.inventory.events` | inventory-storage | `CaseBroken`, `ContainerEmptied`, `ContainerRegistered`, `CountOverageReconciled`, `CountOverageRejected`, `ItemStowed`, `ToteFilled`, `ToteRegistered`, `ToteStowed` | no sibling |
+| `warehouse.labor-performance.events` | labor-performance | `LaborStandardDefined`, `LaborStandardRevised` | warehouse-planning |
+| `warehouse.labor-performance.events` | labor-performance | `TaskPerformanceRecorded` | workforce-management |
+| `warehouse.material-flow-control.events` | material-flow-control | `ContainerArrivedAtStation`, `TransportAccepted`, `TransportCompleted`, `TransportRejected` | fulfillment-execution |
+| `warehouse.material-flow-control.events` | material-flow-control | `ContainerSentToClarification` | exception-management |
+| `warehouse.material-flow-control.events` | material-flow-control | `SubsystemCapacityChanged` | wes-work-planning |
+| `warehouse.material-flow-control.events` | material-flow-control | `TransportFailed` | exception-management, fulfillment-execution |
+| `warehouse.material-flow-control.events` | material-flow-control | `AreaClearedForEntry`, `AreaEntryRevoked`, `AreaRestricted`, `AreaRestrictionLifted`, `AreaRestrictionStalled` | no sibling |
+| `warehouse.network-fulfillment.events` | network-fulfillment | `AcknowledgementDeadlineAtRisk`, `OrphanedHoldCancelled` | exception-management |
+| `warehouse.network-fulfillment.events` | network-fulfillment | `NetworkOrderAcknowledged`, `NetworkOrderReceived`, `NetworkOrderRejected`, `NetworkOrderShipmentConfirmed`, `NetworkOrderSubmitted` | no sibling |
+| `warehouse.network-inventory-planning.events` | network-inventory-planning | `TransferAllocationReleaseRequested`, `TransferAllocationRequested` | inventory-storage |
+| `warehouse.network-inventory-planning.events` | network-inventory-planning | `WorkDemandReleased` | wes-work-planning |
+| `warehouse.network-inventory-planning.events` | network-inventory-planning | `TransferPlanApproved` | no sibling |
+| `warehouse.order-management.events` | order-management | `OrderAllocated`, `OrderPartiallyAllocated` | returns-processing, warehouse-planning, wes-work-planning |
+| `warehouse.order-management.events` | order-management | `OrderRepromised` | exception-management |
+| `warehouse.order-management.events` | order-management | `SiteSkuDemandChanged` | network-inventory-planning, pick-face-replenishment, slotting-optimization |
+| `warehouse.outbound-shipping.events` | outbound-shipping | `PackageMissedLoad` | exception-management, order-management |
+| `warehouse.outbound-shipping.events` | outbound-shipping | `ShipmentConfirmed` | network-fulfillment, order-management |
+| `warehouse.outbound-shipping.events` | outbound-shipping | `BillOfLadingIssued`, `BillOfLadingVoided`, `LoadCancelled`, `LoadClosed`, `LoadDoorAssigned`, `LoadDoorUnassigned`, `LoadPlanned`, `LoadReopened`, `LoadingStarted`, `PackageLoaded`, `PackageStaged`, `PackageUnloaded` | no sibling |
+| `warehouse.pick-face-replenishment.events` | pick-face-replenishment | `ReplenishmentCancelled`, `ReplenishmentRequested` | wes-work-planning |
+| `warehouse.pick-face-replenishment.events` | pick-face-replenishment | `ReplenishmentCompleted` | no sibling |
+| `warehouse.process-path-management.events` | process-path-management | `CPTScheduleChanged` | dock-scheduling, network-fulfillment, order-management, outbound-shipping |
+| `warehouse.process-path-management.events` | process-path-management | `ProcessFlowDefined`, `ProcessFlowRetired`, `ProcessFlowRevised` | warehouse-planning |
+| `warehouse.process-path-management.events` | process-path-management | `ProcessPathCreated`, `ProcessPathDeactivated`, `ProcessPathUpdated` | fulfillment-execution, network-fulfillment, order-management, wes-work-planning, workforce-management |
+| `warehouse.product-master.events` | product-master | `ProductClassified` | fulfillment-execution, inventory-storage, order-management, returns-processing, slotting-optimization, wes-work-planning |
+| `warehouse.product-master.events` | product-master | `ProductDimensionsDeclared`, `ProductMeasured` | slotting-optimization |
+| `warehouse.product-master.events` | product-master | `ProductPackLevelDeclared`, `ProductPackLevelRetired` | fulfillment-execution, inbound-receiving, inventory-storage, network-inventory-planning, pick-face-replenishment, slotting-optimization, wes-work-planning |
+| `warehouse.product-master.events` | product-master | `ProductPackLevelMeasured` | slotting-optimization, wes-work-planning |
+| `warehouse.product-master.events` | product-master | `ProductRegistered` | inbound-receiving |
+| `warehouse.product-master.events` | product-master | `ProductDescriptionChanged` | no sibling |
+| `warehouse.returns-processing.events` | returns-processing | `ReturnLineStaged` | inventory-storage |
+| `warehouse.returns-processing.events` | returns-processing | `UnexpectedReturnReceived` | exception-management |
+| `warehouse.returns-processing.events` | returns-processing | `DispositionDecided`, `ReturnAuthorizationClosed`, `ReturnAuthorizationReceived`, `ReturnAuthorizationRejected`, `ReturnAuthorized`, `ReturnLineInspected`, `ReturnReceiptOpened` | no sibling |
+| `warehouse.slotting-optimization.events` | slotting-optimization | `SlotPlanApproved` | inventory-storage, pick-face-replenishment, wes-work-planning |
+| `warehouse.slotting-optimization.events` | slotting-optimization | `SlotPlanGenerated`, `SlotPlanRejected` | no sibling |
+| `warehouse.task-interleaving.events` | task-interleaving | `InterleavingHintIssued` | fulfillment-execution |
+| `warehouse.warehouse-planning.events` | warehouse-planning | `BottleneckDetected`, `CapacityPlanCreated`, `CapacityPlanSuperseded`, `CapacityShortageDetected` | order-management |
+| `warehouse.warehouse-planning.events` | warehouse-planning | `CapacityPlanPublished` | network-inventory-planning, order-management |
+| `warehouse.warehouse-planning.events` | warehouse-planning | `LabourPlanCommitted` | workforce-management |
+| `warehouse.warehouse-planning.events` | warehouse-planning | `LabourPlanDriftDetected`, `ProcessCapacityChanged`, `ProcessCapacityRegistered`, `WorkloadForecastReceived` | no sibling |
+| `warehouse.work-planning.events` | wes-work-planning | `BacklogThresholdBreached` | exception-management |
+| `warehouse.work-planning.events` | wes-work-planning | `PathCapacityChanged` | network-fulfillment, order-management |
+| `warehouse.work-planning.events` | wes-work-planning | `WorkReleased` | fulfillment-execution |
+| `warehouse.work-planning.events` | wes-work-planning | `WorkUnitCreated` | order-management |
+| `warehouse.work-planning.events` | wes-work-planning | `LaborReassignmentFlagged`, `PathThrottled`, `RateDeviationDetected`, `WorkUnitCompleted` | no sibling |
+| `warehouse.workforce.events` | workforce-management | `ShiftPlanCommitted` | warehouse-planning, wes-work-planning |
+| `warehouse.workforce.events` | workforce-management | `AssociateShiftEnded`, `AssociateShiftStarted` | no sibling |
+| `warehouse.yard-management.events` | yard-management | `DoorWorkCompleted`, `TrailerDeparted` | outbound-shipping |
+| `warehouse.yard-management.events` | yard-management | `SealExceptionRaised`, `TrailerDwellExceeded`, `YardCheckClosed` | exception-management |
+| `warehouse.yard-management.events` | yard-management | `TrailerDocked` | dock-scheduling, outbound-shipping |
+| `warehouse.yard-management.events` | yard-management | `TrailerUndocked` | dock-scheduling |
+| `warehouse.yard-management.events` | yard-management | `VisitCheckedIn` | dock-scheduling, inbound-receiving |
+| `warehouse.yard-management.events` | yard-management | `VisitRejected` | dock-scheduling, exception-management |
+| `warehouse.yard-management.events` | yard-management | `InspectionCompleted`, `InspectionFailed`, `TrailerDisplacementUnresolved`, `TrailerSecured`, `TrailerSecuringReleased` | no sibling |
+
+{/* TOPICS:END */}
+
 `warehouse-ops-agent` has no Kafka I/O at all. It issues `qry:`
 messages over MCP and REST, and its two human-confirmed act slices send a
 `cmd:` to the owning context over A2A (see the
 [Context Map](/strategic-design/context-map)).
+
+The scenarios below are drawn by hand and cover the order line and planning. For receiving, the
+yard, slotting, replenishment, interleaving, returns, exceptions, outbound loading and the
+automation tier, see the stories in [Ecosystem Journeys](/strategic-design/ecosystem-journeys).
 
 ## 1. Network order intake and acceptance
 
@@ -260,36 +299,41 @@ Sources: [fulfillment-execution scenarios 1 and 2](/contexts/fulfillment-executi
 
 ## 4. Shipment confirmation back to the network
 
-The network order is closed by an **explicit** shipment confirmation,
-which an operator or an upstream caller sends. It is not derived from
-`PackageManifested`. `network-fulfillment` keeps no mapping from a work
-unit or package to a `NetworkRef`, and its ADR 0014 records that choice.
+A network order is confirmed when its trailer has physically left.
+`outbound-shipping` plans a load from the manifested packages and raises
+`ShipmentConfirmed` when Yard Management reports the departure.
+`network-fulfillment` consumes it, finds its order by the local order id and
+submits the confirmation to the retail network. The REST route stays as the
+operator fallback. `order-management` has a consumer for the same event, but
+it is switched off in the reference deployment (K72).
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant FE as fulfillment-execution
-    participant OM as order-management
-    actor OP as Operator or upstream caller
+    participant OS as outbound-shipping
+    participant YM as yard-management
     participant NF as network-fulfillment
+    actor OP as Operator, fallback
     participant RN as retail-network
-    FE-)OM: evt: PackageManifested on warehouse.fulfillment.events
-    Note over FE,NF: no event or call links the package to the NetworkOrder
-    OP->>NF: cmd: POST /network-orders/{networkRef}/shipment-confirmation
+    FE-)OS: evt: PackageManifested on warehouse.fulfillment.events
+    Note over OS: a manifest without site_id or cutoff joins no load
+    YM-)OS: evt: TrailerDocked on warehouse.yard-management.events
+    YM-)OS: evt: TrailerDeparted
+    OS-)NF: evt: ShipmentConfirmed on warehouse.outbound-shipping.events
+    Note over NF: joined on the local order id, idempotent per load and order
+    opt no event arrived
+        OP->>NF: cmd: POST /network-orders/{networkRef}/shipment-confirmation
+    end
     NF-)NF: evt: NetworkOrderShipmentConfirmed on warehouse.network-fulfillment.events
     NF->>RN: cmd: SubmitShipmentConfirmation networkRef
-    Note over OP,NF: 204 No Content, order CONFIRMED
-    OP->>NF: qry: GET /network-orders/{networkRef}
 ```
 
-The synced `apis/network-fulfillment/openapi.yaml` does not yet list the
-`shipment-confirmation` route. It is drawn here from the context's
-code-grounded flow page. `NetworkOrderShipmentConfirmed` has no Kafka
-consumer in the fleet.
+`NetworkOrderShipmentConfirmed` has no Kafka consumer in the fleet.
 
-Sources: [network-fulfillment flow 1](/contexts/network-fulfillment/domain-message-flow),
-[network-fulfillment EventStorming, section 3](/contexts/network-fulfillment/eventstorming),
-[network-fulfillment context map](/contexts/network-fulfillment/context-map).
+Sources: [outbound-shipping Async API](/contexts/outbound-shipping/async-api),
+[network-fulfillment flow 1](/contexts/network-fulfillment/domain-message-flow),
+[Context Map](/strategic-design/context-map) K67, K71, K72 and K74.
 
 ## 5. CPT miss and re-promise
 

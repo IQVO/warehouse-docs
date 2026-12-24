@@ -68,9 +68,10 @@ flowchart TB
 
 Derived from: `model.yaml` → `contexts[*].consumes` (network producers),
 `contexts[*].sync_calls` (network targets), `external`. The experience layer
-(`storefront-bff`, `storefront-web`) is not a bounded context: the browser reaches
-only the BFF under `/api/storefront` (the Storefront Edge), and the BFF composes
-the six contexts and the network OHS routes.
+(`storefront-bff` with `storefront-web`, and `b2b-storefront-bff` with
+`b2b-storefront-web`) is not a bounded context: the consumer pages reach only
+`/api/storefront`, the business pages only `/api/b2b-storefront`, and each BFF
+composes the storefront contexts and the network OHS routes.
 
 ## Inside the storefront
 

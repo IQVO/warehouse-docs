@@ -98,9 +98,9 @@ GitHub Pages: **https://iqvo.github.io/warehouse-docs/**. Page map:
 - **Digital Storefront** (`storefront/`, served at `/storefront/`): the
   e-commerce storefront on top of the retail network. Six bounded contexts
   (`pricing`, `product-content`, `product-discovery`, `shopping-cart`,
-  `checkout`, `customer-payments`), each a service repo built on `develop` and
-  not deployed yet (no warehouse-infra `terraform/apps.yaml` entry), plus
-  `storefront-bff` (the only storefront edge), `storefront-web` (React SSR) and
+  `checkout`, `customer-payments`), each a service repo registered in warehouse-infra's `terraform/apps.yaml`, plus
+  two edges with their web apps (`storefront-bff` and `storefront-web` for consumers,
+  `b2b-storefront-bff` and `b2b-storefront-web` for business buyers) and
   `payment-provider-simulator`. Same shape as the network section: the source
   of truth is `storefront/model/model.yaml`, the `storefront/docs/strategic-design/`
   pages it feeds are regenerated via `storefront/scripts/gen_pages.py`, the

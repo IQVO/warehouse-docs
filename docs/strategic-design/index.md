@@ -19,6 +19,7 @@ page, which maps every artifact on this site to the step that produces it.
 
 | Artifact | ddd-crew template | What it answers |
 | --- | --- | --- |
+| [Ecosystem Journeys](/strategic-design/ecosystem-journeys) | — | What does the whole ecosystem do, story by story, and which event or call carries each stage to the next? |
 | [DDD Starter Modelling Process](/strategic-design/ddd-starter-modelling-process) | [ddd-starter-modelling-process](https://github.com/ddd-crew/ddd-starter-modelling-process) | Which step (Understand, Discover, Decompose, Strategize, Connect, Organise, Define, Code) produced which artifact on this site? |
 | [Domain Vision](/strategic-design/domain-vision) | — | What does this platform do, and where does it win? |
 | [Core Domain Chart](/strategic-design/core-domain-chart) | [core-domain-charts](https://github.com/ddd-crew/core-domain-charts) | Which of the eighteen plotted contexts (of twenty; two have no chart yet) are the strategic differentiators worth the most investment? |

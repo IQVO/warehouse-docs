@@ -20,8 +20,8 @@ Every orange sticky is a real domain event: it appears in a synced
 `apis/<context>/asyncapi.yaml` or on that context's Domain Events page.
 Every hotspot is a gap that is already documented somewhere, and the
 [hotspot table](#hotspots-and-their-sources) cites the source for each one.
-Nothing on this page is a guess. `outbound-shipping` (released `v0.1.0`, registered in
-`warehouse-infra`, not applied) is drawn in the [timeline overview](#timeline-overview) and in
+Nothing on this page is a guess. `outbound-shipping` (released `v0.1.0`, running on
+k3s since 2026-11-12) is drawn in the [timeline overview](#timeline-overview) and in
 [Phase 4](#phase-4-ship-close-and-the-exception-loop), from its synced
 `asyncapi.yaml`. Four other recent contexts,
 `inbound-receiving` (before the first stow), `slotting-optimization`
@@ -206,13 +206,10 @@ read (product-master ADR 0003). `Receipt Line Received` is the inbound
 handover that `inventory-storage` books as `Stock Received` before the stow
 (see [Phase 0b](#phase-0b-inbound-receiving-and-forward-pick-slotting), which
 also draws `slotting-optimization`). The `FE4` to `NF3` arrow is dotted on
-purpose. No event or call links a manifested package to the network order,
-and an operator closes the loop by hand (hotspot H26). `outbound-shipping`
-is the context that would close it: it plans a load from `PackageManifested`
-(dotted, because the producer omits `site_id` today and a manifest without it
-plans nothing, H45) and raises `ShipmentConfirmed` on the trailer's physical
-departure, but it is registered in infra and not applied (H43), and
-`network-fulfillment` has no handler for the event (H44).
+purpose. No event or call links a manifested package straight to the network order (hotspot H26). `outbound-shipping`
+closes that loop: it plans a load from `PackageManifested`
+(a manifest without a `site_id` or a cutoff still plans nothing, H45) and raises `ShipmentConfirmed` on the trailer's
+physical departure, which `network-fulfillment` consumes to confirm the network order.
 
 Sources: event names from every `apis/*/asyncapi.yaml`. Causal order from
 the per-context [Domain Message Flow](/contexts/order-management/domain-message-flow)
@@ -820,10 +817,9 @@ Sources: [fulfillment-execution scenarios 1 and 2](/contexts/fulfillment-executi
 
 ## Phase 4: ship, close and the exception loop
 
-A manifested package, or a missed CPT, re-promises the order line. The
-network order is closed by an explicit shipment confirmation. Overdue
+A manifested package, or a missed CPT, re-promises the order line. The network order is confirmed from `outbound-shipping`'s `ShipmentConfirmed`; the explicit REST call stays as the operator fallback. Overdue
 acknowledgements are reported and then refused. `outbound-shipping`, released
-(`v0.1.0`), registered in infra and not applied, owns what is loaded on which trailer: it raises
+(`v0.1.0`) and running on k3s since 2026-11-12, owns what is loaded on which trailer: it raises
 `ShipmentConfirmed` only on the physical departure the yard reports, and flags
 every package a departing trailer left behind as `PackageMissedLoad`.
 
@@ -888,7 +884,7 @@ flowchart LR
     C6 --> E7
 
     H24["H24 Task CPT Missed re-fires on every pass"]:::hotspot
-    H26["H26 no WorkUnitId to NetworkRef mapping, shipment confirmed by hand"]:::hotspot
+    H26["H26 a manifested package is not linked to the network order"]:::hotspot
     H28["H28 at-risk fires only after the deadline"]:::hotspot
     E2 -.- H24
     E1 -.- H26
@@ -906,10 +902,8 @@ flowchart LR
     Y2 --> P3 --> E13
     E8 --> R2
 
-    H43["H43 registered in infra, not applied: no pod"]:::hotspot
-    H44["H44 network-fulfillment and yard-management have no handler for its events"]:::hotspot
-    H45["H45 a manifest without site_id plans no load"]:::hotspot
-    E12 -.- H43
+    H44["H44 yard-management has no handler for its loading events"]:::hotspot
+    H45["H45 a manifest without site_id or cutoff plans no load"]:::hotspot
     E12 -.- H44
     E1 -.- H45
 
@@ -970,7 +964,7 @@ this site, and the corroborating context page is linked instead.
 | ~~H23~~ | fulfillment-execution | ~~No in-process scheduler for `expire-leases` or `sweep-cpt-misses`~~ **Resolved 2026-10-06.** The chart CronJobs now run both sweeps by default (ADR 0037). | [fulfillment-execution EventStorming](/contexts/fulfillment-execution/eventstorming) |
 | H24 | fulfillment-execution | `TaskCPTMissed` re-fires on every sweep pass | [fulfillment-execution EventStorming](/contexts/fulfillment-execution/eventstorming) |
 | ~~H25~~ | order-management | ~~No known consumer of `OrderRepromised`~~ **Resolved 2026-10-22**: `exception-management` consumes it to auto-resolve `TaskCPTMissed` cases (context map K58, group `exception-management-order-correlation`), wired in `warehouse-infra` `develop`. | [order-management EventStorming](/contexts/order-management/eventstorming) H5. [order-management context map](/contexts/order-management/context-map). **Decided 2026-10-12: kept unconsumed** (it carries no new cutoff instant; warehouse-planning ADR 0004, [ecosystem gaps tracker](/fleet-health/ecosystem-gaps) E4). |
-| H26 | network-fulfillment | No persisted WorkUnitId-to-NetworkRef mapping, so shipment confirmation is an explicit call (ADR 0014). `outbound-shipping`'s `ShipmentConfirmed` is meant to replace the call (its ADR 0004), but network-fulfillment has no consumer of it yet (H44) | [network-fulfillment EventStorming](/contexts/network-fulfillment/eventstorming), section 3 |
+| H26 | network-fulfillment | No link from a package or work unit to the NetworkRef (ADR 0014). The network order is confirmed from `outbound-shipping`'s `ShipmentConfirmed` instead, joined on the local order id (its PR 165, running since 2026-11-14); `POST /network-orders/{networkRef}/shipment-confirmation` stays as the operator fallback | [network-fulfillment EventStorming](/contexts/network-fulfillment/eventstorming), section 3, [Context Map](/strategic-design/context-map) K74 |
 | ~~H27~~ | network-fulfillment | ~~Confirming a shipment before acknowledgement surfaces as HTTP 500~~ **Resolved 2026-10-06.** Now 409 `confirm-before-acknowledge` (ADR 0015). | [network-fulfillment EventStorming](/contexts/network-fulfillment/eventstorming) |
 | H28 | network-fulfillment | `AcknowledgementDeadlineAtRisk` fires only after the deadline, while ADR 0001 says "approaching" | [network-fulfillment EventStorming](/contexts/network-fulfillment/eventstorming), sticky inventory |
 | ~~H29~~ | network-fulfillment | ~~`warehouse.network-fulfillment.events` is wired but unused: no consumer in the fleet~~ **Resolved for the alarm types**: `exception-management` consumes `AcknowledgementDeadlineAtRisk` and `OrphanedHoldCancelled` (context map K57). The five `NetworkOrder*` types keep no consumer by decision (K19). | [network-fulfillment context map](/contexts/network-fulfillment/context-map) |
@@ -987,9 +981,9 @@ this site, and the corroborating context page is linked instead.
 | ~~H41~~ | task-interleaving | ~~Not deployed: `warehouse-infra` `develop` has no database, Kong route, ArgoCD application, values file or dashboard for it.~~ **Resolved 2026-10-20/21.** The ArgoCD application is Synced and Healthy with five pods (API, MCP, analytics projector and reports, frontend); its inputs K41, K45 and K46 are consumed by a running instance. Still open: its `cmd/api` emits no metrics or traces. | [task-interleaving Business Context](/contexts/task-interleaving/business-context), [Runbook](/contexts/task-interleaving/runbook) (deployment status) |
 | ~~H42~~ | task-interleaving | ~~The hint has no reader: `fulfillment-execution` has no consumer of `InterleavingHintIssued`, no hint table and no `claimNext` tie-break (K47)~~ **Resolved 2026-10-18 on `develop`, deployed 2026-10-20/21.** `fulfillment-execution` ADR 0051 (`fulfillment-execution#224`) stores one active hint per station and uses it as a tie-break inside one `claimNext` priority band. | [task-interleaving context map](/contexts/task-interleaving/context-map), [Async API](/contexts/task-interleaving/async-api) |
 | ~~H35~~ | product-master | ~~Stage E (remove the legacy importer, the inventory-storage backfill and the deprecated classification endpoint) has no date~~ **Resolved 2026-10-17**: stage E removed the legacy importer, the `inventory-storage` backfill and the legacy `ProductClassified` type (product-master ADR 0003 index: "importer removed at stage E (2026-10-17)"). | [product-master EventStorming](/contexts/product-master/eventstorming) (ADR 0003, stage E) |
-| H43 | outbound-shipping | Released as `v0.1.0` (2026-11-11), chart merged, registered and image-pinned in `warehouse-infra` `develop` (PR 205: `terraform/apps.yaml` entry, `helm-values/outbound-shipping.yaml` with one API replica, MCP off and no relay deployment, dashboards, alert rules, image `857edfd-arm64`), **applied to k3s on 2026-11-12**: one `api` replica at `857edfd` runs (read-only `kubectl`, 2026-11-13), so loads are planned and confirmed; seven edges are live (the five inbound feeds, the analytics fold, `exception-management`) and three are not (`order-management`'s consumer dark, `network-fulfillment`'s running image predates its consumer, `yard-management`'s handler unbuilt) | [outbound-shipping Async API](/contexts/outbound-shipping/async-api), [Context Map](/strategic-design/context-map) K67 to K75 |
-| H44 | outbound-shipping | The two consumers its ADRs name for `ShipmentConfirmed` (network-fulfillment, ADR 0004) and for `LoadingStarted`, `LoadClosed`, `LoadReopened` (yard-management, ADR 0005) have no handler on their `develop`; the asyncapi marks the three yard-bound types `pending` | [outbound-shipping Async API](/contexts/outbound-shipping/async-api), [Context Map](/strategic-design/context-map) K74 and K75 |
-| H45 | fulfillment-execution | `PackageManifested` omits `site_id` today (no source in the order-work chain yet), and outbound-shipping ignores a manifest without it, so no load is planned from a manifest even when both ends run | [outbound-shipping Business Context](/contexts/outbound-shipping/business-context), outbound-shipping ADR 0003, [Context Map](/strategic-design/context-map) K67 |
+| ~~H43~~ | outbound-shipping | ~~Registered in infra, not applied.~~ **Resolved**: Released as `v0.1.0` (2026-11-11), chart merged, registered and image-pinned in `warehouse-infra` `develop` (PR 205: `terraform/apps.yaml` entry, `helm-values/outbound-shipping.yaml` with one API replica, MCP off and no relay deployment, dashboards, alert rules, image `857edfd-arm64`), **applied to k3s on 2026-11-12**: one `api` replica at `857edfd` runs (read-only `kubectl`, 2026-11-13), so loads are planned and confirmed; eight edges are live (the five inbound feeds, the analytics fold, `exception-management`, `network-fulfillment` since 2026-11-14) and two are not (`order-management`'s consumer dark, `yard-management`'s handler unbuilt) | [outbound-shipping Async API](/contexts/outbound-shipping/async-api), [Context Map](/strategic-design/context-map) K67 to K75 |
+| H44 | outbound-shipping | `LoadingStarted`, `LoadClosed` and `LoadReopened`, which its ADR 0005 names yard-management for, have no handler on yard-management's `develop`; the asyncapi marks the three types `pending`. (`ShipmentConfirmed` toward network-fulfillment, once part of this row, is consumed.) | [outbound-shipping Async API](/contexts/outbound-shipping/async-api), [Context Map](/strategic-design/context-map) K75 |
+| H45 | fulfillment-execution | `PackageManifested` carries `site_id` and the cutoff since its ADR 0065 (v2.0.4), but only when the order named a site; outbound-shipping still ignores a manifest without them, so that package joins no load | [outbound-shipping Business Context](/contexts/outbound-shipping/business-context), outbound-shipping ADR 0003, [Context Map](/strategic-design/context-map) K67 |
 
 Other wired-but-unused edges are not drawn, because they sit outside
 the order-to-ship timeline. They are `warehouse-ops-agent`'s MCP clients

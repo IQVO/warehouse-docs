@@ -774,8 +774,10 @@ future_contexts:
 # Experience layer (no domain model, not bounded contexts)
 # ---------------------------------------------------------------------------
 experience:
-  - {id: storefront-bff, kind: "Go BFF, the only storefront edge (/api/storefront)", note: "Composes the six contexts and the network OHS routes, mints Idempotency-Keys, keeps cart/shopper ids in a cookie (state, not authentication), passes saved addresses through without storing or logging them. No database. Never logs bodies."}
+  - {id: storefront-bff, kind: "Go BFF, the edge of the consumer storefront (/api/storefront)", note: "Composes the six contexts and the network OHS routes, mints Idempotency-Keys, keeps cart/shopper ids in a cookie (state, not authentication), passes saved addresses through without storing or logging them. No database. Never logs bodies."}
   - {id: storefront-web, kind: "React SSR (React Router 7 framework mode on Vite, Node runtime)", note: "Pages; talks only to the BFF (D8)."}
+  - {id: b2b-storefront-bff, kind: "Go BFF, the edge of the business storefront (/api/b2b-storefront)", note: "Composes the same six services as storefront-bff and adds POST /quick-orders and POST /bulk-quotes. A business buyer is a shopper (its ADR 0002 A9). No database, no Kafka, no MCP or A2A surface (its ADR 0009)."}
+  - {id: b2b-storefront-web, kind: "React SSR for business buyers (React Router 7, Node runtime)", note: "Pages, including quick order and bulk quote; talks only to b2b-storefront-bff."}
   - {id: payment-provider-simulator, kind: "Go stand-in for the external payment provider (own Postgres)", note: "Tokenize (hosted-fields stand-in), authorize, capture, void, refund and re-authorize with deterministic outcomes per test token (approve, decline, timeout, expire-early)."}
 
 # ---------------------------------------------------------------------------

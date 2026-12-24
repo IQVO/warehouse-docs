@@ -12,7 +12,7 @@
     "license": {
       "name": "UNLICENSED"
     },
-    "description": "Event catalog for the **warehouse-planning** bounded context (WES\nsubdomain): *can this warehouse process the demand assigned to it?*\n\n**Published (Phase 4).** The `CapacityPlan` aggregate raises four events,\npublished to `warehouse.warehouse-planning.events` through a\n**transactional outbox**: the plan and its already-encoded events are\nwritten in ONE database transaction, and a relay drains them to Kafka\n(at-least-once; the CloudEvents `id` is persisted with the outbox row, so\na retry republishes the same `id` -- consumers dedupe on it). Per plan:\n`CapacityPlanCreated` on creation; on publication\n`CapacityPlanPublished`, plus `CapacityShortageDetected` and\n`BottleneckDetected` only when the plan has a shortage. Publishing a plan\nsupersedes the plan published before it for the same site, location,\npath and window (ADR 0024 decision 3): `CapacityPlanSuperseded` of that\nOLDER plan is queued first, in the same transaction.\nThe `ProcessCapacity` aggregate publishes on the same topic and the same\noutbox: `ProcessCapacityRegistered` when its first (native) constraint\nbrings it into being, `ProcessCapacityChanged` when a registration\nmoves the effective rate (the minimum rate value, the binding\nconstraint, or both); a registration the effective rate does not notice\nraises nothing. ProcessCapacity events are integration-stream only: the\nanalytics fanout carries plan facts only (ADR 0005).\n\n**Published (ADR 0023).** The workload forecast and the shift labour plan\nmoved here from wes-work-planning. `WorkloadForecastReceived` (entity\n`workloadforecast`, key `site_id/path_id`) is raised by every receipt that\nchanged a forecast; `LabourPlanCommitted` (entity `labourplan`, key\n`site_id/shift_id/path_id`) by every commit that changed a labour plan,\ncarrying every field of the plan (workforce-management keeps a copy and\napplies a message only when its `version` is greater than the stored\none); `LabourPlanDriftDetected` (same entity and key) when the heads\nworkforce-management committed differ from the plan's and the drift is\nnew. A PUT that changes nothing raises nothing. All three are written to\nBOTH topics through the same outbox, with the same payload on each.\n\n**Consumed (Phase 3).** `ShiftPlanCommitted` (workforce-management) and\n`LocationSlotRegistered`/`LocationSlotDecommissioned` (facility-layout) keep\nlocal ProcessCapacity read models current; this context never makes a\nlive cross-context call.\n\n**Consumed (ADR 0004).** `OrderAllocated` and\n`OrderPartiallyAllocated` (order-management, topic\n`warehouse.order-management.events`) keep a local expected-demand read\nmodel current under the REQUIRED consumer group `DEMAND_CONSUMER_GROUP`.\nEach order is counted once, at its latest promise cutoff, and attributed to\nthe event's own optional `site_id` (order-management ADR 0050), or to the\nconfigured fallback site (`DEMAND_SITE_ID`) when the event carries none\n(ADR 0021). `OrderRepromised` and every other type are ignored.\n\n**Consumed (ADR 0017, source switched by ADR 0020).** dock-scheduling's\n`DockAppointmentBooked`, `DockAppointmentRescheduled`,\n`DockAppointmentCancelled` and `DockAppointmentNoShow` (topic\n`warehouse.dock-scheduling.events`, group `DOCK_APPOINTMENT_CONSUMER_GROUP`)\nkeep a local inbound-demand read model current: a capacity plan carries the\nINBOUND dock appointments of its window and the labour the operator-declared\ninbound standard attributes to them. Each appointment is attributed to the\n`site_id` of its events; the producer's aggregate `version` orders them (a\nCancelled that arrives before its Booked wins). inbound-receiving's\nappointment events are NO LONGER consumed, and a deployment that still sets\n`INBOUND_DEMAND_CONSUMER_GROUP` is refused at boot. `TaskCompleted`\n(fulfillment-execution, topic `warehouse.fulfillment.events`, group\n`OBSERVED_CAPACITY_CONSUMER_GROUP`) keeps a local observed-capacity read\nmodel current that feeds an ADVISORY planned-versus-observed variance; it\nnever changes a planned capacity and is attributed to the event's optional\n`site_id`, or to the configured fallback site (`DEMAND_SITE_ID`) when the\nevent carries none (ADR 0028). Both consumers dead-letter unusable payloads to\n`<topic>.dlq`.\n\n**Consumed (ADR 0022).** labor-performance's `LaborStandardDefined` and\n`LaborStandardRevised` (topic `warehouse.labor-performance.events`, its\nINTEGRATION topic per its ADR 0038; group `LABOR_STANDARD_CONSUMER_GROUP`)\nkeep a local copy of the engineered labour standards, one record per\n`standard_id`. A capacity plan prices each step of its path with the\nstandard of its task type in force for the plan's site at the window start\n(`labour_requirement`, REST and MCP only: no event this service publishes\ncarries it). Every other type on that topic is ignored, the producer's\nanalytics topic is never read, and an unusable payload is dead-lettered to\n`warehouse.labor-performance.events.dlq`.\n\n**Consumed (ADR 0025).** process-path-management's `ProcessFlowDefined`,\n`ProcessFlowRevised` and `ProcessFlowRetired` (topic\n`warehouse.process-path-management.events`, its INTEGRATION topic; group\n`PROCESS_FLOW_CONSUMER_GROUP`) keep a local copy of the process flows, one\nrow per `flow_id`. Every message is the FULL state of the flow and carries\nits `version`; it is applied only when its version is greater than the\nstored one, so a redelivery, the producer's startup republish and a\nreordered message are harmless. The path capacity resolves a `path_id` from\nan ACTIVE flow first (its steps are the stages' `process_type` values in\norder) and falls back to the locally declared path; the REST and MCP reads\nof a path carry a read-only `source` (`flow` or `local`). Every other type\non that topic is ignored, the producer's analytics topic is never read, and\nan unusable payload (an unknown `process_type`, no stages, a bad status or\nversion) is dead-lettered to `warehouse.process-path-management.events.dlq`.\n\n**Analytics stream (ADR 0005).** The same four events are ALSO written to\n`warehouse.warehouse-planning.analytics` in the SAME outbox transaction\n(two outbox rows per event, one per topic), as CloudEvents 1.0 with the\nSAME `type` and the SAME `id` per occurrence but\n`dataschema=urn:warehouse:warehouse-planning:analytics:<EventName>:v1`.\nThe three ADR 0023 events get the same analytics copy, with the\nintegration payload unchanged; the projector does not project them yet\n(it acknowledges and ignores them).\nThe integration messages are byte-identical to what they were before the\nstream existed. The analytics payloads are the integration payloads plus\nadditive, analytics-only fields: today `binding_constraint` on\n`CapacityPlanPublished` (the constraint type -- LABOR, STATION, ... --\nbinding the bottleneck step; `\"\"` for a plan created before it was\nrecorded). Only this service's own `planning-projector` consumes it (fixed\nconsumer group, at-least-once, offsets committed after the projection\ncommitted), into a SEPARATE analytical database that\n`planning-reports` serves read-only. Poison messages go to\n`warehouse.warehouse-planning.analytics.dlq`.\n\n**Envelope (mandatory).** Every message is a CloudEvents 1.0 event in\n*structured content mode* (Kafka value = JSON event format) with the Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0014); consumers may extract them, and must not require\nthem. All of\n`specversion` (`1.0`), `id`, `source` (`/warehouse/warehouse-planning`),\n`type`, `subject`, `time`, `datacontenttype` (`application/json`) and\n`dataschema` are required; the payload sits under `data`. No flat\nenvelope, no toggle.\n\n**Type naming.** `com.warehouse.wes.warehouse-planning.<entity>.<EventName>`\nwhere `<entity>` is the aggregate that raised the event, lowercase, no\nseparators -- `capacityplan`, `processcapacity`, `workloadforecast` or\n`labourplan`. **dataschema** =\n`urn:warehouse:warehouse-planning:events:<EventName>:v1`. **subject** and\nthe Kafka message key = the aggregate's id: the capacity plan id,\n`<processType>/<location>/<windowStart>/<windowEnd>` for a\nProcessCapacity, `<site_id>/<path_id>` for a WorkloadForecast, or\n`<site_id>/<shift_id>/<path_id>` for a LabourPlan (one aggregate's events\nstay ordered on one partition).\nA breaking payload change gets a new `.v2` type and dataschema, never a\nmutation.\n"
+    "description": "Event catalog for the **warehouse-planning** bounded context (WES\nsubdomain): *can this warehouse process the demand assigned to it?*\n\n**Published (Phase 4).** The `CapacityPlan` aggregate raises four events,\npublished to `warehouse.warehouse-planning.events` through a\n**transactional outbox**: the plan and its already-encoded events are\nwritten in ONE database transaction, and a relay drains them to Kafka\n(at-least-once; the CloudEvents `id` is persisted with the outbox row, so\na retry republishes the same `id` -- consumers dedupe on it). Per plan:\n`CapacityPlanCreated` on creation; on publication\n`CapacityPlanPublished`, plus `CapacityShortageDetected` and\n`BottleneckDetected` only when the plan has a shortage. Publishing a plan\nsupersedes the plan published before it for the same site, location,\npath and window (ADR 0024 decision 3): `CapacityPlanSuperseded` of that\nOLDER plan is queued first, in the same transaction.\nThe `ProcessCapacity` aggregate publishes on the same topic and the same\noutbox: `ProcessCapacityRegistered` when its first (native) constraint\nbrings it into being, `ProcessCapacityChanged` when a registration\nmoves the effective rate (the minimum rate value, the binding\nconstraint, or both); a registration the effective rate does not notice\nraises nothing. ProcessCapacity events are integration-stream only: the\nanalytics fanout carries plan facts only (ADR 0005).\n\n**Published (ADR 0023).** The workload forecast and the shift labour plan\nmoved here from wes-work-planning. `WorkloadForecastReceived` (entity\n`workloadforecast`, key `site_id/path_id`) is raised by every receipt that\nchanged a forecast; `LabourPlanCommitted` (entity `labourplan`, key\n`site_id/shift_id/path_id`) by every commit that changed a labour plan,\ncarrying every field of the plan (workforce-management keeps a copy and\napplies a message only when its `version` is greater than the stored\none); `LabourPlanDriftDetected` (same entity and key) when the heads\nworkforce-management committed differ from the plan's and the drift is\nnew. A PUT that changes nothing raises nothing. All three are written to\nBOTH topics through the same outbox, with the same payload on each.\n\n**Consumed (Phase 3).** `ShiftPlanCommitted` (workforce-management) and\n`LocationSlotRegistered`/`LocationSlotDecommissioned` (facility-layout) keep\nlocal ProcessCapacity read models current; this context never makes a\nlive cross-context call.\n\n**Consumed (ADR 0004).** `OrderAllocated` and\n`OrderPartiallyAllocated` (order-management, topic\n`warehouse.order-management.events`) keep a local expected-demand read\nmodel current under the REQUIRED consumer group `DEMAND_CONSUMER_GROUP`.\nEach order is counted once, at its latest promise cutoff, and attributed to\nthe event's own optional `site_id` (order-management ADR 0050), or to the\nconfigured fallback site (`DEMAND_SITE_ID`) when the event carries none\n(ADR 0021). `OrderRepromised` and every other type are ignored.\n\n**Consumed (ADR 0017, source switched by ADR 0020).** dock-scheduling's\n`DockAppointmentBooked`, `DockAppointmentRescheduled`,\n`DockAppointmentCancelled` and `DockAppointmentNoShow` (topic\n`warehouse.dock-scheduling.events`, group `DOCK_APPOINTMENT_CONSUMER_GROUP`)\nkeep a local inbound-demand read model current: a capacity plan carries the\nINBOUND dock appointments of its window and the labour the operator-declared\ninbound standard attributes to them. Each appointment is attributed to the\n`site_id` of its events; the producer's aggregate `version` orders them (a\nCancelled that arrives before its Booked wins). inbound-receiving's\nappointment events are NO LONGER consumed, and a deployment that still sets\n`INBOUND_DEMAND_CONSUMER_GROUP` is refused at boot. `TaskCompleted`\n(fulfillment-execution, topic `warehouse.fulfillment.events`, group\n`OBSERVED_CAPACITY_CONSUMER_GROUP`) keeps a local observed-capacity read\nmodel current that feeds an ADVISORY planned-versus-observed variance; it\nnever changes a planned capacity and is attributed to the event's optional\n`site_id`, or to the configured fallback site (`DEMAND_SITE_ID`) when the\nevent carries none (ADR 0028). Both consumers dead-letter unusable payloads to\n`<topic>.dlq`.\n\n**Consumed (ADR 0022).** labor-performance's `LaborStandardDefined` and\n`LaborStandardRevised` (topic `warehouse.labor-performance.events`, its\nINTEGRATION topic per its ADR 0038; group `LABOR_STANDARD_CONSUMER_GROUP`)\nkeep a local copy of the engineered labour standards, one record per\n`standard_id`. A capacity plan prices each step of its path with the\nstandard of its task type in force for the plan's site at the window start\n(`labour_requirement`, REST and MCP only: no event this service publishes\ncarries it). Every other type on that topic is ignored, the producer's\nanalytics topic is never read, and an unusable payload is dead-lettered to\n`warehouse.labor-performance.events.dlq`.\n\n**Consumed (ADR 0025).** process-path-management's `ProcessFlowDefined`,\n`ProcessFlowRevised` and `ProcessFlowRetired` (topic\n`warehouse.process-path-management.events`, its INTEGRATION topic; group\n`PROCESS_FLOW_CONSUMER_GROUP`) keep a local copy of the process flows, one\nrow per `flow_id`. Every message is the FULL state of the flow and carries\nits `version`; it is applied only when its version is greater than the\nstored one, so a redelivery, the producer's startup republish and a\nreordered message are harmless. The path capacity resolves a `path_id` from\nan ACTIVE flow first (its steps are the stages' `process_type` values in\norder) and falls back to the locally declared path; the REST and MCP reads\nof a path carry a read-only `source` (`flow` or `local`). Every other type\non that topic is ignored, the producer's analytics topic is never read, and\nan unusable payload (an unknown `process_type`, no stages, a bad status or\nversion) is dead-lettered to `warehouse.process-path-management.events.dlq`.\n\n**Consumed (ADR 0029).** workforce-scheduling's `ShiftScheduled` and `ShiftCancelled`\n(topic `warehouse.workforce-scheduling.events`, its INTEGRATION topic; group\n`SCHEDULED_SHIFT_CONSUMER_GROUP`) keep a local copy of the dated shift calendar, one row\nper `scheduled_shift_id`. The consumer obligations of the producer's contract are all\napplied: (1) the CloudEvents `id` is deduplicated; (2) an event is applied only when its\n`version` is HIGHER than the stored one, never by receive order, so a reschedule (a\n`ShiftScheduled` with a higher version) replaces the window and a late or re-armed older\nevent changes nothing; (3) a `ShiftCancelled` that arrives before any `ShiftScheduled` is\nstored as a tombstone at its version, and a `ShiftScheduled` of a lower or equal version is\nrefused. A labour plan that names a `scheduled_shift_id` fills an omitted `shift_start` and\n`hours` from the copy (REST, ADR 0029), and the labor capacity consumer prefers the shift's\nwindow to the event time for a plan that names one. Every other type on that topic (the\nassociate `Qualification*` events) is ignored, the producer's analytics topic is never read,\nand an unusable payload is dead-lettered to `warehouse.workforce-scheduling.events.dlq`.\n\n**Analytics stream (ADR 0005).** The same four events are ALSO written to\n`warehouse.warehouse-planning.analytics` in the SAME outbox transaction\n(two outbox rows per event, one per topic), as CloudEvents 1.0 with the\nSAME `type` and the SAME `id` per occurrence but\n`dataschema=urn:warehouse:warehouse-planning:analytics:<EventName>:v1`.\nThe three ADR 0023 events get the same analytics copy, with the\nintegration payload unchanged; the projector does not project them yet\n(it acknowledges and ignores them).\nThe integration messages are byte-identical to what they were before the\nstream existed. The analytics payloads are the integration payloads plus\nadditive, analytics-only fields: today `binding_constraint` on\n`CapacityPlanPublished` (the constraint type -- LABOR, STATION, ... --\nbinding the bottleneck step; `\"\"` for a plan created before it was\nrecorded). Only this service's own `planning-projector` consumes it (fixed\nconsumer group, at-least-once, offsets committed after the projection\ncommitted), into a SEPARATE analytical database that\n`planning-reports` serves read-only. Poison messages go to\n`warehouse.warehouse-planning.analytics.dlq`.\n\n**Envelope (mandatory).** Every message is a CloudEvents 1.0 event in\n*structured content mode* (Kafka value = JSON event format) with the Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0014); consumers may extract them, and must not require\nthem. All of\n`specversion` (`1.0`), `id`, `source` (`/warehouse/warehouse-planning`),\n`type`, `subject`, `time`, `datacontenttype` (`application/json`) and\n`dataschema` are required; the payload sits under `data`. No flat\nenvelope, no toggle.\n\n**Type naming.** `com.warehouse.wes.warehouse-planning.<entity>.<EventName>`\nwhere `<entity>` is the aggregate that raised the event, lowercase, no\nseparators -- `capacityplan`, `processcapacity`, `workloadforecast` or\n`labourplan`. **dataschema** =\n`urn:warehouse:warehouse-planning:events:<EventName>:v1`. **subject** and\nthe Kafka message key = the aggregate's id: the capacity plan id,\n`<processType>/<location>/<windowStart>/<windowEnd>` for a\nProcessCapacity, `<site_id>/<path_id>` for a WorkloadForecast, or\n`<site_id>/<shift_id>/<path_id>` for a LabourPlan (one aggregate's events\nstay ordered on one partition).\nA breaking payload change gets a new `.v2` type and dataschema, never a\nmutation.\n"
   },
   "servers": {
     "production": {
@@ -1318,7 +1318,7 @@
               "name": "LabourPlanCommitted",
               "title": "Labour plan committed",
               "summary": "The heads a process path needs for one shift at one site were committed or revised.",
-              "description": "Raised by the `LabourPlan` aggregate on `PUT /labour-plans/{site_id}/{shift_id}/{path_id}`\nwhen the commit created or changed the plan (a PUT that changes nothing raises nothing\nand keeps the version), queued in the transactional outbox in the same transaction as\nthe plan. Carries every field of the plan. `planned_heads` is the caller's\n(`heads_source` `request`) or derived from the stored workload forecast as\n`ceil(units due in [shift_start, shift_start + hours) / (rate_units_per_hour x hours))`\n(`heads_source` `forecast`). `shift_start` is OMITTED (not null) when the plan has none.\nworkforce-management keeps a copy (its ADR 0043) and applies a message only when its\n`version` is greater than the stored one. `type` =\n`com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted`; `subject` and\nKafka key = `<site_id>/<shift_id>/<path_id>` (ADR 0023 decision 2).\n",
+              "description": "Raised by the `LabourPlan` aggregate on `PUT /labour-plans/{site_id}/{shift_id}/{path_id}`\nwhen the commit created or changed the plan (a PUT that changes nothing raises nothing\nand keeps the version), queued in the transactional outbox in the same transaction as\nthe plan. Carries every field of the plan. `planned_heads` is the caller's\n(`heads_source` `request`) or derived from the stored workload forecast as\n`ceil(units due in [shift_start, shift_start + hours) / (rate_units_per_hour x hours))`\n(`heads_source` `forecast`). `shift_start` is OMITTED (not null) when the plan has none.\n`scheduled_shift_id` (additive to v1, ADR 0029) names the workforce-scheduling shift the plan\nis for, next to the legacy `shift_id`; it is OMITTED (never null, never empty) when the plan\nnames none, so a consumer that does not know it reads exactly what it always read.\nworkforce-management keeps a copy (its ADR 0043) and applies a message only when its\n`version` is greater than the stored one. `type` =\n`com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted`; `subject` and\nKafka key = `<site_id>/<shift_id>/<path_id>` (ADR 0023 decision 2).\n",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -1423,13 +1423,20 @@
                             "example": "forecast",
                             "x-parser-schema-id": "<anonymous-schema-123>"
                           },
+                          "scheduled_shift_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Optional, additive to v1 (docs/adr/0029): the workforce-scheduling shift the plan names, next to the legacy shift_id. OMITTED (never null, never empty) when the plan names none.",
+                            "example": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                            "x-parser-schema-id": "<anonymous-schema-124>"
+                          },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
                             "description": "The plan version; starts at 1, +1 per commit that changed the plan. Apply only a greater one.",
                             "example": 3,
-                            "x-parser-schema-id": "<anonymous-schema-124>"
+                            "x-parser-schema-id": "<anonymous-schema-125>"
                           }
                         },
                         "x-parser-schema-id": "LabourPlanCommittedData"
@@ -1491,6 +1498,33 @@
                       "version": 1
                     }
                   }
+                },
+                {
+                  "name": "namesAScheduledShift",
+                  "summary": "The plan of example 1 naming a scheduled shift (scheduled_shift_id present, next to the legacy shift_id).",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33",
+                    "source": "/warehouse/warehouse-planning",
+                    "type": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted",
+                    "subject": "SIM1/SHIFT-AM/PICK",
+                    "time": "2026-10-04T21:45:10Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:warehouse-planning:events:LabourPlanCommitted:v1",
+                    "data": {
+                      "site_id": "SIM1",
+                      "shift_id": "SHIFT-AM",
+                      "path_id": "PICK",
+                      "planned_heads": 15,
+                      "rate_units_per_hour": 112.5,
+                      "hours": 7.5,
+                      "installed_stations": 16,
+                      "shift_start": "2026-10-05T08:00:00Z",
+                      "heads_source": "forecast",
+                      "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                      "version": 3
+                    }
+                  }
                 }
               ]
             },
@@ -1518,11 +1552,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanDriftDetected",
-                        "x-parser-schema-id": "<anonymous-schema-126>"
+                        "x-parser-schema-id": "<anonymous-schema-127>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:events:LabourPlanDriftDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-127>"
+                        "x-parser-schema-id": "<anonymous-schema-128>"
                       },
                       "data": {
                         "type": "object",
@@ -1539,42 +1573,42 @@
                           "site_id": {
                             "type": "string",
                             "example": "SIM1",
-                            "x-parser-schema-id": "<anonymous-schema-128>"
+                            "x-parser-schema-id": "<anonymous-schema-129>"
                           },
                           "shift_id": {
                             "type": "string",
                             "example": "SHIFT-AM",
-                            "x-parser-schema-id": "<anonymous-schema-129>"
+                            "x-parser-schema-id": "<anonymous-schema-130>"
                           },
                           "path_id": {
                             "type": "string",
                             "description": "The process path of the plan and the commitment, in upper case (trimmed).",
                             "example": "PICK",
-                            "x-parser-schema-id": "<anonymous-schema-130>"
+                            "x-parser-schema-id": "<anonymous-schema-131>"
                           },
                           "planned_heads": {
                             "type": "integer",
                             "description": "The labour plan's planned heads.",
                             "example": 15,
-                            "x-parser-schema-id": "<anonymous-schema-131>"
+                            "x-parser-schema-id": "<anonymous-schema-132>"
                           },
                           "committed_heads": {
                             "type": "integer",
                             "description": "The heads workforce-management committed for the same (site, shift, path).",
                             "example": 12,
-                            "x-parser-schema-id": "<anonymous-schema-132>"
+                            "x-parser-schema-id": "<anonymous-schema-133>"
                           },
                           "drift_heads": {
                             "type": "integer",
                             "description": "committed_heads - planned_heads; never 0 (a zero drift raises nothing).",
                             "example": -3,
-                            "x-parser-schema-id": "<anonymous-schema-133>"
+                            "x-parser-schema-id": "<anonymous-schema-134>"
                           }
                         },
                         "x-parser-schema-id": "LabourPlanDriftDetectedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-125>"
+                    "x-parser-schema-id": "<anonymous-schema-126>"
                   }
                 ],
                 "x-parser-schema-id": "LabourPlanDriftDetectedEvent"
@@ -1641,15 +1675,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityPlanCreated",
-                        "x-parser-schema-id": "<anonymous-schema-135>"
+                        "x-parser-schema-id": "<anonymous-schema-136>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:CapacityPlanCreated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-136>"
+                        "x-parser-schema-id": "<anonymous-schema-137>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-134>"
+                    "x-parser-schema-id": "<anonymous-schema-135>"
                   }
                 ],
                 "x-parser-schema-id": "CapacityPlanCreatedAnalyticsEvent"
@@ -1705,11 +1739,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityPlanPublished",
-                        "x-parser-schema-id": "<anonymous-schema-138>"
+                        "x-parser-schema-id": "<anonymous-schema-139>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:CapacityPlanPublished:v1",
-                        "x-parser-schema-id": "<anonymous-schema-139>"
+                        "x-parser-schema-id": "<anonymous-schema-140>"
                       },
                       "data": {
                         "description": "Payload of CapacityPlanPublished on the analytics topic -- the integration payload plus binding_constraint.",
@@ -1725,16 +1759,16 @@
                                 "type": "string",
                                 "description": "Additive, analytics-only. The constraint type binding the bottleneck step (LABOR, STATION, ...); empty for a plan created before it was recorded.\n",
                                 "example": "STATION",
-                                "x-parser-schema-id": "<anonymous-schema-141>"
+                                "x-parser-schema-id": "<anonymous-schema-142>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-140>"
+                            "x-parser-schema-id": "<anonymous-schema-141>"
                           }
                         ],
                         "x-parser-schema-id": "CapacityPlanPublishedAnalyticsData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-137>"
+                    "x-parser-schema-id": "<anonymous-schema-138>"
                   }
                 ],
                 "x-parser-schema-id": "CapacityPlanPublishedAnalyticsEvent"
@@ -1792,15 +1826,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityShortageDetected",
-                        "x-parser-schema-id": "<anonymous-schema-143>"
+                        "x-parser-schema-id": "<anonymous-schema-144>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:CapacityShortageDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-144>"
+                        "x-parser-schema-id": "<anonymous-schema-145>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[2].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-142>"
+                    "x-parser-schema-id": "<anonymous-schema-143>"
                   }
                 ],
                 "x-parser-schema-id": "CapacityShortageDetectedAnalyticsEvent"
@@ -1854,15 +1888,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.BottleneckDetected",
-                        "x-parser-schema-id": "<anonymous-schema-146>"
+                        "x-parser-schema-id": "<anonymous-schema-147>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:BottleneckDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-147>"
+                        "x-parser-schema-id": "<anonymous-schema-148>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[3].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-145>"
+                    "x-parser-schema-id": "<anonymous-schema-146>"
                   }
                 ],
                 "x-parser-schema-id": "BottleneckDetectedAnalyticsEvent"
@@ -1914,15 +1948,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.capacityplan.CapacityPlanSuperseded",
-                        "x-parser-schema-id": "<anonymous-schema-149>"
+                        "x-parser-schema-id": "<anonymous-schema-150>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:CapacityPlanSuperseded:v1",
-                        "x-parser-schema-id": "<anonymous-schema-150>"
+                        "x-parser-schema-id": "<anonymous-schema-151>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[4].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-148>"
+                    "x-parser-schema-id": "<anonymous-schema-149>"
                   }
                 ],
                 "x-parser-schema-id": "CapacityPlanSupersededAnalyticsEvent"
@@ -1975,15 +2009,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.workloadforecast.WorkloadForecastReceived",
-                        "x-parser-schema-id": "<anonymous-schema-152>"
+                        "x-parser-schema-id": "<anonymous-schema-153>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:WorkloadForecastReceived:v1",
-                        "x-parser-schema-id": "<anonymous-schema-153>"
+                        "x-parser-schema-id": "<anonymous-schema-154>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[7].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-151>"
+                    "x-parser-schema-id": "<anonymous-schema-152>"
                   }
                 ],
                 "x-parser-schema-id": "WorkloadForecastReceivedAnalyticsEvent"
@@ -2034,15 +2068,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted",
-                        "x-parser-schema-id": "<anonymous-schema-155>"
+                        "x-parser-schema-id": "<anonymous-schema-156>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:LabourPlanCommitted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-156>"
+                        "x-parser-schema-id": "<anonymous-schema-157>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[8].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-154>"
+                    "x-parser-schema-id": "<anonymous-schema-155>"
                   }
                 ],
                 "x-parser-schema-id": "LabourPlanCommittedAnalyticsEvent"
@@ -2073,6 +2107,33 @@
                       "version": 3
                     }
                   }
+                },
+                {
+                  "name": "namesAScheduledShift",
+                  "summary": "Same example as the integration message, analytics dataschema.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33",
+                    "source": "/warehouse/warehouse-planning",
+                    "type": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted",
+                    "subject": "SIM1/SHIFT-AM/PICK",
+                    "time": "2026-10-04T21:45:10Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:warehouse-planning:analytics:LabourPlanCommitted:v1",
+                    "data": {
+                      "site_id": "SIM1",
+                      "shift_id": "SHIFT-AM",
+                      "path_id": "PICK",
+                      "planned_heads": 15,
+                      "rate_units_per_hour": 112.5,
+                      "hours": 7.5,
+                      "installed_stations": 16,
+                      "shift_start": "2026-10-05T08:00:00Z",
+                      "heads_source": "forecast",
+                      "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                      "version": 3
+                    }
+                  }
                 }
               ]
             },
@@ -2097,15 +2158,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanDriftDetected",
-                        "x-parser-schema-id": "<anonymous-schema-158>"
+                        "x-parser-schema-id": "<anonymous-schema-159>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:warehouse-planning:analytics:LabourPlanDriftDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-159>"
+                        "x-parser-schema-id": "<anonymous-schema-160>"
                       },
                       "data": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[9].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-157>"
+                    "x-parser-schema-id": "<anonymous-schema-158>"
                   }
                 ],
                 "x-parser-schema-id": "LabourPlanDriftDetectedAnalyticsEvent"
@@ -2173,11 +2234,11 @@
                 "properties": {
                   "type": {
                     "const": "com.warehouse.wes.workforce-management.shiftplan.ShiftPlanCommitted",
-                    "x-parser-schema-id": "<anonymous-schema-161>"
+                    "x-parser-schema-id": "<anonymous-schema-162>"
                   },
                   "dataschema": {
                     "const": "urn:warehouse:workforce-management:events:ShiftPlanCommitted:v1",
-                    "x-parser-schema-id": "<anonymous-schema-162>"
+                    "x-parser-schema-id": "<anonymous-schema-163>"
                   },
                   "data": {
                     "type": "object",
@@ -2190,48 +2251,48 @@
                         "type": "string",
                         "description": "The canonical site (workforce-management's site_code); the constraint's location.",
                         "example": "BLD1",
-                        "x-parser-schema-id": "<anonymous-schema-163>"
+                        "x-parser-schema-id": "<anonymous-schema-164>"
                       },
                       "building_id": {
                         "type": "string",
                         "description": "DEPRECATED twin of site_code (same value); read only when site_code is absent.",
                         "example": "BLD1",
-                        "x-parser-schema-id": "<anonymous-schema-164>"
+                        "x-parser-schema-id": "<anonymous-schema-165>"
                       },
                       "shift_id": {
                         "type": "string",
                         "description": "The shift the committed heads are for; absent or blank records no committed heads.",
                         "example": "SHIFT1",
-                        "x-parser-schema-id": "<anonymous-schema-165>"
+                        "x-parser-schema-id": "<anonymous-schema-166>"
                       },
                       "path_id": {
                         "type": "string",
                         "description": "Case-insensitive. Becomes the ProcessType (upper-cased) of the LABOR constraint and, trimmed and upper-cased, the path of the committed heads.",
                         "example": "pack",
-                        "x-parser-schema-id": "<anonymous-schema-166>"
+                        "x-parser-schema-id": "<anonymous-schema-167>"
                       },
                       "planned_heads": {
                         "type": "integer",
                         "example": 3,
-                        "x-parser-schema-id": "<anonymous-schema-167>"
+                        "x-parser-schema-id": "<anonymous-schema-168>"
                       },
                       "planned_rate": {
                         "type": "number",
                         "format": "double",
                         "example": 50,
-                        "x-parser-schema-id": "<anonymous-schema-168>"
+                        "x-parser-schema-id": "<anonymous-schema-169>"
                       },
                       "planned_hours": {
                         "type": "number",
                         "format": "double",
                         "example": 8,
-                        "x-parser-schema-id": "<anonymous-schema-169>"
+                        "x-parser-schema-id": "<anonymous-schema-170>"
                       }
                     },
                     "x-parser-schema-id": "ShiftPlanCommittedData"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-160>"
+                "x-parser-schema-id": "<anonymous-schema-161>"
               }
             ],
             "x-parser-schema-id": "ShiftPlanCommittedEvent"
@@ -2300,11 +2361,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered",
-                        "x-parser-schema-id": "<anonymous-schema-171>"
+                        "x-parser-schema-id": "<anonymous-schema-172>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:LocationSlotRegistered:v1",
-                        "x-parser-schema-id": "<anonymous-schema-172>"
+                        "x-parser-schema-id": "<anonymous-schema-173>"
                       },
                       "data": {
                         "type": "object",
@@ -2317,18 +2378,18 @@
                           "locationCode": {
                             "type": "string",
                             "example": "A-01-01",
-                            "x-parser-schema-id": "<anonymous-schema-173>"
+                            "x-parser-schema-id": "<anonymous-schema-174>"
                           },
                           "zoneId": {
                             "type": "string",
                             "example": "ZONE-A",
-                            "x-parser-schema-id": "<anonymous-schema-174>"
+                            "x-parser-schema-id": "<anonymous-schema-175>"
                           },
                           "locationType": {
                             "type": "string",
                             "description": "Required (non-blank) when role is Storage or absent; not read for WorkCenter.",
                             "example": "BULK",
-                            "x-parser-schema-id": "<anonymous-schema-175>"
+                            "x-parser-schema-id": "<anonymous-schema-176>"
                           },
                           "role": {
                             "type": "string",
@@ -2338,22 +2399,22 @@
                             ],
                             "description": "Storage (default when absent or empty) tallies storage positions per locationType; WorkCenter tallies stations per activity. Any other value is skipped.",
                             "example": "Storage",
-                            "x-parser-schema-id": "<anonymous-schema-176>"
+                            "x-parser-schema-id": "<anonymous-schema-177>"
                           },
                           "activities": {
                             "type": "array",
                             "description": "Required (at least one) when role is WorkCenter; each is upper-cased to form the station tally key.",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-178>"
+                              "x-parser-schema-id": "<anonymous-schema-179>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-177>"
+                            "x-parser-schema-id": "<anonymous-schema-178>"
                           }
                         },
                         "x-parser-schema-id": "LocationSlotRegisteredData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-170>"
+                    "x-parser-schema-id": "<anonymous-schema-171>"
                   }
                 ],
                 "x-parser-schema-id": "LocationSlotRegisteredEvent"
@@ -2404,11 +2465,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned",
-                        "x-parser-schema-id": "<anonymous-schema-180>"
+                        "x-parser-schema-id": "<anonymous-schema-181>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:facility-layout:events:LocationSlotDecommissioned:v1",
-                        "x-parser-schema-id": "<anonymous-schema-181>"
+                        "x-parser-schema-id": "<anonymous-schema-182>"
                       },
                       "data": {
                         "type": "object",
@@ -2420,13 +2481,13 @@
                           "locationCode": {
                             "type": "string",
                             "example": "A-01-01",
-                            "x-parser-schema-id": "<anonymous-schema-182>"
+                            "x-parser-schema-id": "<anonymous-schema-183>"
                           }
                         },
                         "x-parser-schema-id": "LocationSlotDecommissionedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-179>"
+                    "x-parser-schema-id": "<anonymous-schema-180>"
                   }
                 ],
                 "x-parser-schema-id": "LocationSlotDecommissionedEvent"
@@ -2491,11 +2552,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderAllocated",
-                        "x-parser-schema-id": "<anonymous-schema-184>"
+                        "x-parser-schema-id": "<anonymous-schema-185>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:events:OrderAllocated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-185>"
+                        "x-parser-schema-id": "<anonymous-schema-186>"
                       },
                       "data": {
                         "type": "object",
@@ -2509,20 +2570,20 @@
                             "type": "string",
                             "description": "Optional (order-management ADR 0050). The order's caller-assigned fulfillment site; the order's demand is attributed to it (surrounding space trimmed). Absent or blank means the configured fallback site DEMAND_SITE_ID (ADR 0021).",
                             "example": "WH2",
-                            "x-parser-schema-id": "<anonymous-schema-186>"
+                            "x-parser-schema-id": "<anonymous-schema-187>"
                           },
                           "order_id": {
                             "type": "string",
                             "description": "Must equal the CloudEvents `subject`.",
                             "example": "ord-7c9e6679-7d5a-4b37-b2f1-93b0c4a1d8f2",
-                            "x-parser-schema-id": "<anonymous-schema-187>"
+                            "x-parser-schema-id": "<anonymous-schema-188>"
                           },
                           "promise_date": {
                             "type": "string",
                             "format": "date-time",
                             "description": "The order's promise cutoff instant. The window predicate is applied to it.",
                             "example": "2026-10-05T10:00:00Z",
-                            "x-parser-schema-id": "<anonymous-schema-188>"
+                            "x-parser-schema-id": "<anonymous-schema-189>"
                           },
                           "lines": {
                             "type": "array",
@@ -2532,18 +2593,18 @@
                               "properties": {
                                 "line_no": {
                                   "type": "integer",
-                                  "x-parser-schema-id": "<anonymous-schema-191>"
+                                  "x-parser-schema-id": "<anonymous-schema-192>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-190>"
+                              "x-parser-schema-id": "<anonymous-schema-191>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-189>"
+                            "x-parser-schema-id": "<anonymous-schema-190>"
                           }
                         },
                         "x-parser-schema-id": "OrderAllocationData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-183>"
+                    "x-parser-schema-id": "<anonymous-schema-184>"
                   }
                 ],
                 "x-parser-schema-id": "OrderAllocatedEvent"
@@ -2608,15 +2669,15 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.order-management.order.OrderPartiallyAllocated",
-                        "x-parser-schema-id": "<anonymous-schema-193>"
+                        "x-parser-schema-id": "<anonymous-schema-194>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:order-management:events:OrderPartiallyAllocated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-194>"
+                        "x-parser-schema-id": "<anonymous-schema-195>"
                       },
                       "data": "$ref:$.channels.warehouse.order-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-192>"
+                    "x-parser-schema-id": "<anonymous-schema-193>"
                   }
                 ],
                 "x-parser-schema-id": "OrderPartiallyAllocatedEvent"
@@ -2662,11 +2723,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked",
-                        "x-parser-schema-id": "<anonymous-schema-196>"
+                        "x-parser-schema-id": "<anonymous-schema-197>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:dock-scheduling:events:DockAppointmentBooked:v1",
-                        "x-parser-schema-id": "<anonymous-schema-197>"
+                        "x-parser-schema-id": "<anonymous-schema-198>"
                       },
                       "data": {
                         "type": "object",
@@ -2684,12 +2745,12 @@
                           "appointment_id": {
                             "type": "string",
                             "description": "Must equal the CloudEvents `subject`.",
-                            "x-parser-schema-id": "<anonymous-schema-198>"
+                            "x-parser-schema-id": "<anonymous-schema-199>"
                           },
                           "site_id": {
                             "type": "string",
                             "description": "The facility-layout siteCode the demand is attributed to.",
-                            "x-parser-schema-id": "<anonymous-schema-199>"
+                            "x-parser-schema-id": "<anonymous-schema-200>"
                           },
                           "direction": {
                             "type": "string",
@@ -2698,40 +2759,40 @@
                               "OUTBOUND"
                             ],
                             "description": "Only INBOUND appointments are demand.",
-                            "x-parser-schema-id": "<anonymous-schema-200>"
+                            "x-parser-schema-id": "<anonymous-schema-201>"
                           },
                           "window_start": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Door window start; the window predicate (ADR 0003) is applied to it.",
-                            "x-parser-schema-id": "<anonymous-schema-201>"
+                            "x-parser-schema-id": "<anonymous-schema-202>"
                           },
                           "window_end": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Must be after window_start.",
-                            "x-parser-schema-id": "<anonymous-schema-202>"
+                            "x-parser-schema-id": "<anonymous-schema-203>"
                           },
                           "asn_numbers": {
                             "type": "array",
                             "description": "Only its length is read (the ASN count that `minutes_per_asn` multiplies); at least one for an INBOUND booking, empty for an OUTBOUND one.",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-204>"
+                              "x-parser-schema-id": "<anonymous-schema-205>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-203>"
+                            "x-parser-schema-id": "<anonymous-schema-204>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The aggregate version; the ordering key.",
-                            "x-parser-schema-id": "<anonymous-schema-205>"
+                            "x-parser-schema-id": "<anonymous-schema-206>"
                           }
                         },
                         "x-parser-schema-id": "DockAppointmentBookedData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-195>"
+                    "x-parser-schema-id": "<anonymous-schema-196>"
                   }
                 ],
                 "x-parser-schema-id": "DockAppointmentBookedEvent"
@@ -2794,11 +2855,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled",
-                        "x-parser-schema-id": "<anonymous-schema-207>"
+                        "x-parser-schema-id": "<anonymous-schema-208>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:dock-scheduling:events:DockAppointmentRescheduled:v1",
-                        "x-parser-schema-id": "<anonymous-schema-208>"
+                        "x-parser-schema-id": "<anonymous-schema-209>"
                       },
                       "data": {
                         "type": "object",
@@ -2814,34 +2875,34 @@
                           "appointment_id": {
                             "type": "string",
                             "description": "Must equal the CloudEvents `subject`.",
-                            "x-parser-schema-id": "<anonymous-schema-209>"
+                            "x-parser-schema-id": "<anonymous-schema-210>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-210>"
+                            "x-parser-schema-id": "<anonymous-schema-211>"
                           },
                           "window_start": {
                             "type": "string",
                             "format": "date-time",
                             "description": "The new door window start.",
-                            "x-parser-schema-id": "<anonymous-schema-211>"
+                            "x-parser-schema-id": "<anonymous-schema-212>"
                           },
                           "window_end": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Must be after window_start.",
-                            "x-parser-schema-id": "<anonymous-schema-212>"
+                            "x-parser-schema-id": "<anonymous-schema-213>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-213>"
+                            "x-parser-schema-id": "<anonymous-schema-214>"
                           }
                         },
                         "x-parser-schema-id": "DockAppointmentRescheduledData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-206>"
+                    "x-parser-schema-id": "<anonymous-schema-207>"
                   }
                 ],
                 "x-parser-schema-id": "DockAppointmentRescheduledEvent"
@@ -2896,11 +2957,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled",
-                        "x-parser-schema-id": "<anonymous-schema-215>"
+                        "x-parser-schema-id": "<anonymous-schema-216>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:dock-scheduling:events:DockAppointmentCancelled:v1",
-                        "x-parser-schema-id": "<anonymous-schema-216>"
+                        "x-parser-schema-id": "<anonymous-schema-217>"
                       },
                       "data": {
                         "type": "object",
@@ -2914,22 +2975,22 @@
                           "appointment_id": {
                             "type": "string",
                             "description": "Must equal the CloudEvents `subject`.",
-                            "x-parser-schema-id": "<anonymous-schema-217>"
+                            "x-parser-schema-id": "<anonymous-schema-218>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-218>"
+                            "x-parser-schema-id": "<anonymous-schema-219>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-219>"
+                            "x-parser-schema-id": "<anonymous-schema-220>"
                           }
                         },
                         "x-parser-schema-id": "DockAppointmentCancelledData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-214>"
+                    "x-parser-schema-id": "<anonymous-schema-215>"
                   }
                 ],
                 "x-parser-schema-id": "DockAppointmentCancelledEvent"
@@ -2981,11 +3042,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow",
-                        "x-parser-schema-id": "<anonymous-schema-221>"
+                        "x-parser-schema-id": "<anonymous-schema-222>"
                       },
                       "dataschema": {
                         "const": "urn:warehouse:dock-scheduling:events:DockAppointmentNoShow:v1",
-                        "x-parser-schema-id": "<anonymous-schema-222>"
+                        "x-parser-schema-id": "<anonymous-schema-223>"
                       },
                       "data": {
                         "type": "object",
@@ -3000,11 +3061,11 @@
                           "appointment_id": {
                             "type": "string",
                             "description": "Must equal the CloudEvents `subject`.",
-                            "x-parser-schema-id": "<anonymous-schema-223>"
+                            "x-parser-schema-id": "<anonymous-schema-224>"
                           },
                           "site_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-224>"
+                            "x-parser-schema-id": "<anonymous-schema-225>"
                           },
                           "direction": {
                             "type": "string",
@@ -3012,18 +3073,18 @@
                               "INBOUND",
                               "OUTBOUND"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-225>"
+                            "x-parser-schema-id": "<anonymous-schema-226>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-226>"
+                            "x-parser-schema-id": "<anonymous-schema-227>"
                           }
                         },
                         "x-parser-schema-id": "DockAppointmentNoShowData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-220>"
+                    "x-parser-schema-id": "<anonymous-schema-221>"
                   }
                 ],
                 "x-parser-schema-id": "DockAppointmentNoShowEvent"
@@ -3092,11 +3153,11 @@
                 "properties": {
                   "type": {
                     "const": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                    "x-parser-schema-id": "<anonymous-schema-228>"
+                    "x-parser-schema-id": "<anonymous-schema-229>"
                   },
                   "dataschema": {
                     "const": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-                    "x-parser-schema-id": "<anonymous-schema-229>"
+                    "x-parser-schema-id": "<anonymous-schema-230>"
                   },
                   "data": {
                     "type": "object",
@@ -3109,32 +3170,32 @@
                       "task_id": {
                         "type": "string",
                         "description": "Must equal the CloudEvents `subject`; a mismatch or a blank value is dead-lettered.",
-                        "x-parser-schema-id": "<anonymous-schema-230>"
+                        "x-parser-schema-id": "<anonymous-schema-231>"
                       },
                       "site_id": {
                         "type": "string",
                         "description": "Optional. The site the task's work was done at (fulfillment-execution's ADR 0070; omitted when the producer knows no site). The completion is attributed to it (surrounding space trimmed); when it is absent, null or blank the configured fallback `DEMAND_SITE_ID` is used (ADR 0028). A capacity plan sees the completion only when its `location` equals this code.",
                         "example": "WH1",
-                        "x-parser-schema-id": "<anonymous-schema-231>"
+                        "x-parser-schema-id": "<anonymous-schema-232>"
                       },
                       "task_type": {
                         "type": "string",
                         "description": "The process step (PICK, PACK, ...); upper-cased to form the read model's process_type.",
                         "example": "PICK",
-                        "x-parser-schema-id": "<anonymous-schema-232>"
+                        "x-parser-schema-id": "<anonymous-schema-233>"
                       },
                       "duration_seconds": {
                         "type": "integer",
                         "format": "int64",
                         "minimum": 0,
                         "description": "Optional; completions without it count as tasks but do not contribute to the mean duration.",
-                        "x-parser-schema-id": "<anonymous-schema-233>"
+                        "x-parser-schema-id": "<anonymous-schema-234>"
                       }
                     },
                     "x-parser-schema-id": "TaskCompletedData"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-227>"
+                "x-parser-schema-id": "<anonymous-schema-228>"
               }
             ],
             "x-parser-schema-id": "TaskCompletedEvent"
@@ -3199,7 +3260,7 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.labor-performance.standard.LaborStandardDefined",
-                        "x-parser-schema-id": "<anonymous-schema-235>"
+                        "x-parser-schema-id": "<anonymous-schema-236>"
                       },
                       "data": {
                         "type": "object",
@@ -3214,27 +3275,27 @@
                           "standard_id": {
                             "type": "string",
                             "description": "labor-performance's standard id; one row per id in the local copy, the same id again changes nothing.",
-                            "x-parser-schema-id": "<anonymous-schema-236>"
+                            "x-parser-schema-id": "<anonymous-schema-237>"
                           },
                           "task_type": {
                             "type": "string",
                             "description": "The task type the standard measures (PICK, PACK, SLAM on the producer); it names the plan step of the same process type.",
                             "example": "PACK",
-                            "x-parser-schema-id": "<anonymous-schema-237>"
+                            "x-parser-schema-id": "<anonymous-schema-238>"
                           },
                           "expected_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
                             "description": "Engineered seconds per task; 0 or negative is dead-lettered.",
-                            "x-parser-schema-id": "<anonymous-schema-238>"
+                            "x-parser-schema-id": "<anonymous-schema-239>"
                           },
                           "travel_component_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 0,
                             "description": "Optional part of expected_seconds attributed to travel; stored, not used to price a plan.",
-                            "x-parser-schema-id": "<anonymous-schema-239>"
+                            "x-parser-schema-id": "<anonymous-schema-240>"
                           },
                           "handling_unit": {
                             "type": "string",
@@ -3244,25 +3305,25 @@
                               "PALLET"
                             ],
                             "description": "Optional; absent = a task-type-only standard, the only kind that prices a plan step.",
-                            "x-parser-schema-id": "<anonymous-schema-240>"
+                            "x-parser-schema-id": "<anonymous-schema-241>"
                           },
                           "site_code": {
                             "type": "string",
                             "description": "Optional (labor-performance ADR 0038); a facility-layout site code. Absent = every site.",
                             "example": "SIM1",
-                            "x-parser-schema-id": "<anonymous-schema-241>"
+                            "x-parser-schema-id": "<anonymous-schema-242>"
                           },
                           "effective_from": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the standard came into force (RFC 3339).",
-                            "x-parser-schema-id": "<anonymous-schema-242>"
+                            "x-parser-schema-id": "<anonymous-schema-243>"
                           }
                         },
                         "x-parser-schema-id": "LaborStandardData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-234>"
+                    "x-parser-schema-id": "<anonymous-schema-235>"
                   }
                 ],
                 "x-parser-schema-id": "LaborStandardDefinedEvent"
@@ -3314,11 +3375,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.labor-performance.standard.LaborStandardRevised",
-                        "x-parser-schema-id": "<anonymous-schema-244>"
+                        "x-parser-schema-id": "<anonymous-schema-245>"
                       },
                       "data": "$ref:$.channels.warehouse.labor-performance.events.publish.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-243>"
+                    "x-parser-schema-id": "<anonymous-schema-244>"
                   }
                 ],
                 "x-parser-schema-id": "LaborStandardRevisedEvent"
@@ -3388,7 +3449,7 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processflow.ProcessFlowDefined",
-                        "x-parser-schema-id": "<anonymous-schema-246>"
+                        "x-parser-schema-id": "<anonymous-schema-247>"
                       },
                       "data": {
                         "type": "object",
@@ -3405,12 +3466,12 @@
                             "type": "string",
                             "description": "The flow's identity, also the `path_id` plans and path-capacity reads use.",
                             "example": "single-unit",
-                            "x-parser-schema-id": "<anonymous-schema-247>"
+                            "x-parser-schema-id": "<anonymous-schema-248>"
                           },
                           "name": {
                             "type": "string",
                             "example": "Single unit",
-                            "x-parser-schema-id": "<anonymous-schema-248>"
+                            "x-parser-schema-id": "<anonymous-schema-249>"
                           },
                           "stages": {
                             "type": "array",
@@ -3426,7 +3487,7 @@
                                 "path_id": {
                                   "type": "string",
                                   "example": "PICK",
-                                  "x-parser-schema-id": "<anonymous-schema-251>"
+                                  "x-parser-schema-id": "<anonymous-schema-252>"
                                 },
                                 "process_type": {
                                   "type": "string",
@@ -3441,12 +3502,12 @@
                                     "REPLENISH"
                                   ],
                                   "description": "A value outside the closed set is dead-lettered and never applied.",
-                                  "x-parser-schema-id": "<anonymous-schema-252>"
+                                  "x-parser-schema-id": "<anonymous-schema-253>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-250>"
+                              "x-parser-schema-id": "<anonymous-schema-251>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-249>"
+                            "x-parser-schema-id": "<anonymous-schema-250>"
                           },
                           "status": {
                             "type": "string",
@@ -3454,19 +3515,19 @@
                               "ACTIVE",
                               "RETIRED"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-253>"
+                            "x-parser-schema-id": "<anonymous-schema-254>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-254>"
+                            "x-parser-schema-id": "<anonymous-schema-255>"
                           }
                         },
                         "x-parser-schema-id": "ProcessFlowData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-245>"
+                    "x-parser-schema-id": "<anonymous-schema-246>"
                   }
                 ],
                 "x-parser-schema-id": "ProcessFlowDefinedEvent"
@@ -3527,11 +3588,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processflow.ProcessFlowRevised",
-                        "x-parser-schema-id": "<anonymous-schema-256>"
+                        "x-parser-schema-id": "<anonymous-schema-257>"
                       },
                       "data": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-255>"
+                    "x-parser-schema-id": "<anonymous-schema-256>"
                   }
                 ],
                 "x-parser-schema-id": "ProcessFlowRevisedEvent"
@@ -3596,11 +3657,11 @@
                     "properties": {
                       "type": {
                         "const": "com.warehouse.wes.process-path-management.processflow.ProcessFlowRetired",
-                        "x-parser-schema-id": "<anonymous-schema-258>"
+                        "x-parser-schema-id": "<anonymous-schema-259>"
                       },
                       "data": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-257>"
+                    "x-parser-schema-id": "<anonymous-schema-258>"
                   }
                 ],
                 "x-parser-schema-id": "ProcessFlowRetiredEvent"
@@ -3636,6 +3697,274 @@
                         }
                       ],
                       "status": "RETIRED",
+                      "version": 3
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "warehouse.workforce-scheduling.events": {
+      "description": "workforce-scheduling's integration topic (`WorkforceSchedulingTopic`; the shift events are keyed\nby `scheduled_shift_id`, its ADR 0009). This service consumes it with a STABLE consumer group\nread from env `SCHEDULED_SHIFT_CONSUMER_GROUP` (REQUIRED, no default in the binary; ADR 0016/0029).\nOnly the full types `com.warehouse.wms.workforce-scheduling.shift.ShiftScheduled` and\n`...shift.ShiftCancelled` are acted on; every other `type` (`QualificationGranted`,\n`QualificationRevoked`, and any later or `.v2` type) is acknowledged and ignored. A message that\nis not CloudEvents 1.0, or a shift without `scheduled_shift_id`, `site`, `shift_code` or event\n`time`, a `shift_date` that is not YYYY-MM-DD, a `version` below 1, a `starts_at` or `ends_at`\nthat is not RFC 3339 (a ShiftScheduled), or a window that does not end after it starts, is\npublished to `warehouse.workforce-scheduling.events.dlq` (raw bytes plus `x-dlq-*` headers) and\nnever applied. The topic must exist before the first sync: a group consumer started before its\ntopic exists is never assigned its partitions.\n",
+      "publish": {
+        "operationId": "consumeShiftEvents",
+        "summary": "Consume workforce-scheduling's ShiftScheduled / ShiftCancelled.",
+        "description": "Consumed by this service into a LOCAL copy of the scheduled shifts (`scheduled_shifts`, one\nrow per `scheduled_shift_id`; additive). Each ShiftScheduled is the full current state of the\nshift at its `version`; it replaces the stored row ONLY when that version is HIGHER (equal or\nlower is acknowledged and changes nothing). A ShiftCancelled replaces a lower version and holds\nno window; one that arrives first is stored as a tombstone, which refuses every ShiftScheduled\nof a lower or equal version. The idempotency claim on the CloudEvents `id` and the write commit\nin ONE transaction. See docs/adr/0029-the-scheduled-shift-owns-the-shift-window.md.\n",
+        "tags": [
+          {
+            "name": "consumed"
+          }
+        ],
+        "message": {
+          "oneOf": [
+            {
+              "name": "ShiftScheduled",
+              "title": "Shift scheduled (consumed)",
+              "summary": "workforce-scheduling scheduled a shift, or its window or breaks changed.",
+              "description": "CONSUMED from `warehouse.workforce-scheduling.events` (producer: workforce-scheduling, its own\n`apis/asyncapi.yaml`, ADR 0005 and ADR 0009). The FULL current state of the shift at its\n`version`; a reschedule raises it again with the new window. Applied to the local\n`scheduled_shifts` copy only when `version` is HIGHER than the stored one. `type` =\n`com.warehouse.wms.workforce-scheduling.shift.ShiftScheduled`, `subject` and Kafka key =\n`scheduled_shift_id`. Only the window is read; the breaks and the pattern version are not.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                },
+                {
+                  "name": "warehouse-planning"
+                }
+              ],
+              "payload": {
+                "description": "CloudEvents 1.0 envelope of workforce-scheduling's ShiftScheduled (consumed).",
+                "allOf": [
+                  "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "com.warehouse.wms.workforce-scheduling.shift.ShiftScheduled",
+                        "x-parser-schema-id": "<anonymous-schema-261>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "description": "The full current state of one scheduled shift, as this service reads it from workforce-scheduling's ShiftScheduled `data` (hand-mirrored, never imported; docs/adr/0029). The breaks and the pattern version are not read. Applied only when `version` is higher than the stored one.",
+                        "required": [
+                          "scheduled_shift_id",
+                          "site",
+                          "shift_date",
+                          "shift_code",
+                          "starts_at",
+                          "ends_at",
+                          "version"
+                        ],
+                        "properties": {
+                          "scheduled_shift_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "example": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                            "x-parser-schema-id": "<anonymous-schema-262>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "minLength": 1,
+                            "example": "WH1",
+                            "x-parser-schema-id": "<anonymous-schema-263>"
+                          },
+                          "shift_date": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The local date of the shift at the site (YYYY-MM-DD).",
+                            "x-parser-schema-id": "<anonymous-schema-264>"
+                          },
+                          "shift_code": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The shift pattern code (the legacy shift_id vocabulary).",
+                            "example": "NIGHT",
+                            "x-parser-schema-id": "<anonymous-schema-265>"
+                          },
+                          "starts_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "RFC 3339 with the offset the shift stores; held as an instant.",
+                            "x-parser-schema-id": "<anonymous-schema-266>"
+                          },
+                          "ends_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "RFC 3339; must be after starts_at (else dead-lettered).",
+                            "x-parser-schema-id": "<anonymous-schema-267>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-268>"
+                          }
+                        },
+                        "x-parser-schema-id": "ShiftScheduledData"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-260>"
+                  }
+                ],
+                "x-parser-schema-id": "ShiftScheduledEvent"
+              },
+              "examples": [
+                {
+                  "name": "scheduled",
+                  "summary": "A night shift at version 1, 22:00 to 06:00 at -03:00.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e01",
+                    "source": "/warehouse/workforce-scheduling",
+                    "type": "com.warehouse.wms.workforce-scheduling.shift.ShiftScheduled",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                    "time": "2026-12-01T12:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-scheduling:events:ShiftScheduled:v1",
+                    "data": {
+                      "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                      "site": "WH1",
+                      "shift_date": "2026-12-21",
+                      "shift_code": "NIGHT",
+                      "starts_at": "2026-12-21T22:00:00-03:00",
+                      "ends_at": "2026-12-22T06:00:00-03:00",
+                      "breaks": [
+                        {
+                          "offset_minutes": 240,
+                          "minutes": 30,
+                          "paid": true
+                        }
+                      ],
+                      "pattern_version": 1,
+                      "version": 1
+                    }
+                  }
+                },
+                {
+                  "name": "rescheduled",
+                  "summary": "The same shift moved an hour later, at version 2.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e02",
+                    "source": "/warehouse/workforce-scheduling",
+                    "type": "com.warehouse.wms.workforce-scheduling.shift.ShiftScheduled",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                    "time": "2026-12-01T13:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-scheduling:events:ShiftScheduled:v1",
+                    "data": {
+                      "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                      "site": "WH1",
+                      "shift_date": "2026-12-21",
+                      "shift_code": "NIGHT",
+                      "starts_at": "2026-12-21T23:00:00-03:00",
+                      "ends_at": "2026-12-22T07:00:00-03:00",
+                      "breaks": [],
+                      "pattern_version": 1,
+                      "version": 2
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "ShiftCancelled",
+              "title": "Shift cancelled (consumed)",
+              "summary": "workforce-scheduling cancelled a shift.",
+              "description": "CONSUMED from `warehouse.workforce-scheduling.events`. Terminal for the shift (no\nhigher-versioned ShiftScheduled follows it), carrying the site, the date, the code and the\n`version` so that a copy that never saw the shift keeps a tombstone and refuses a lower or\nequal ShiftScheduled. It holds no window. `type` =\n`com.warehouse.wms.workforce-scheduling.shift.ShiftCancelled`.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                },
+                {
+                  "name": "warehouse-planning"
+                }
+              ],
+              "payload": {
+                "description": "CloudEvents 1.0 envelope of workforce-scheduling's ShiftCancelled (consumed).",
+                "allOf": [
+                  "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "com.warehouse.wms.workforce-scheduling.shift.ShiftCancelled",
+                        "x-parser-schema-id": "<anonymous-schema-270>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "description": "A scheduled shift was cancelled, as this service reads it from workforce-scheduling's ShiftCancelled `data` (docs/adr/0029). Holds no window; kept as a tombstone when the shift was never seen.",
+                        "required": [
+                          "scheduled_shift_id",
+                          "site",
+                          "shift_date",
+                          "shift_code",
+                          "version"
+                        ],
+                        "properties": {
+                          "scheduled_shift_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "x-parser-schema-id": "<anonymous-schema-271>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "minLength": 1,
+                            "x-parser-schema-id": "<anonymous-schema-272>"
+                          },
+                          "shift_date": {
+                            "type": "string",
+                            "format": "date",
+                            "x-parser-schema-id": "<anonymous-schema-273>"
+                          },
+                          "shift_code": {
+                            "type": "string",
+                            "minLength": 1,
+                            "x-parser-schema-id": "<anonymous-schema-274>"
+                          },
+                          "reason_code": {
+                            "type": "string",
+                            "description": "A code, never free text.",
+                            "example": "SITE_CLOSED",
+                            "x-parser-schema-id": "<anonymous-schema-275>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-276>"
+                          }
+                        },
+                        "x-parser-schema-id": "ShiftCancelledData"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-269>"
+                  }
+                ],
+                "x-parser-schema-id": "ShiftCancelledEvent"
+              },
+              "examples": [
+                {
+                  "name": "cancelled",
+                  "summary": "The shift cancelled at version 3.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e03",
+                    "source": "/warehouse/workforce-scheduling",
+                    "type": "com.warehouse.wms.workforce-scheduling.shift.ShiftCancelled",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                    "time": "2026-12-01T14:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-scheduling:events:ShiftCancelled:v1",
+                    "data": {
+                      "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+                      "site": "WH1",
+                      "shift_date": "2026-12-21",
+                      "shift_code": "NIGHT",
+                      "reason_code": "SITE_CLOSED",
                       "version": 3
                     }
                   }
@@ -3681,7 +4010,9 @@
       "LaborStandardRevised": "$ref:$.channels.warehouse.labor-performance.events.publish.message.oneOf[1]",
       "ProcessFlowDefined": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[0]",
       "ProcessFlowRevised": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[1]",
-      "ProcessFlowRetired": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[2]"
+      "ProcessFlowRetired": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[2]",
+      "ShiftScheduled": "$ref:$.channels.warehouse.workforce-scheduling.events.publish.message.oneOf[0]",
+      "ShiftCancelled": "$ref:$.channels.warehouse.workforce-scheduling.events.publish.message.oneOf[1]"
     },
     "schemas": {
       "CloudEventEnvelope": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0].payload.allOf[0]",
@@ -3737,6 +4068,10 @@
       "LaborStandardDefinedEvent": "$ref:$.channels.warehouse.labor-performance.events.publish.message.oneOf[0].payload",
       "LaborStandardRevisedEvent": "$ref:$.channels.warehouse.labor-performance.events.publish.message.oneOf[1].payload",
       "ProcessFlowData": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[0].payload.allOf[1].properties.data",
+      "ShiftScheduledData": "$ref:$.channels.warehouse.workforce-scheduling.events.publish.message.oneOf[0].payload.allOf[1].properties.data",
+      "ShiftCancelledData": "$ref:$.channels.warehouse.workforce-scheduling.events.publish.message.oneOf[1].payload.allOf[1].properties.data",
+      "ShiftScheduledEvent": "$ref:$.channels.warehouse.workforce-scheduling.events.publish.message.oneOf[0].payload",
+      "ShiftCancelledEvent": "$ref:$.channels.warehouse.workforce-scheduling.events.publish.message.oneOf[1].payload",
       "ProcessFlowDefinedEvent": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[0].payload",
       "ProcessFlowRevisedEvent": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[1].payload",
       "ProcessFlowRetiredEvent": "$ref:$.channels.warehouse.process-path-management.events.publish.message.oneOf[2].payload"

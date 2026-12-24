@@ -4935,6 +4935,439 @@
         }
       }
     },
+    "warehouse.facility.events": {
+      "description": "facility-layout's integration topic (key and `subject` = the aggregate the event is about, that is the aisle id or the location code). facility-layout publishes its whole Published Language here; this service applies four types into its local layout copy (ADR 0073), under the consumer group from `FACILITY_LAYOUT_CONSUMER_GROUP`, only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on` (default `off`, no consumer starts). Every other type on the topic is ignored and committed past.",
+      "publish": {
+        "operationId": "receiveFacilityLayoutEvents",
+        "summary": "Receive the aisle access profile and the slot handling unit from facility-layout (ADR 0073).",
+        "description": "AisleAccessProfileDeclared replaces the access profile of an aisle (a default class and a class per level) and, when it carries neither field, deletes it. LocationSlotHandlingUnitDeclared and LocationSlotRegistered (when it carries the optional `handlingUnit`) set the handling unit of a slot; LocationSlotDecommissioned deletes it. The CloudEvents `id` claim (`processed_events`) and the write commit in ONE transaction; the offset is committed afterwards (at-least-once). An occurrence older than the one already stored for its aisle or slot is ignored, never an error. A message that is not a valid CloudEvent, or whose payload breaks the contract, is logged at WARN and skipped. The copy is read when a task is created to derive the equipment the task needs (ADR 0072); nothing here calls facility-layout.",
+        "tags": [
+          {
+            "name": "consumed"
+          }
+        ],
+        "message": {
+          "oneOf": [
+            {
+              "name": "AisleAccessProfileDeclared",
+              "title": "AisleAccessProfileDeclared",
+              "summary": "facility-layout declared, changed or cleared how the levels of an aisle are reached (consumed).",
+              "description": "Published by facility-layout on `warehouse.facility.events` (its AsyncAPI is the source of truth); consumed here into the local aisle access copy (ADR 0073). Kafka key and `subject` = the aisle id. A FULL-STATE replacement - the row of `aisleId` is replaced by exactly what the event carries, and when neither `accessClass` nor `levelAccess` is present the profile was cleared and the row is deleted. A level resolves as `levelAccess[level segment of the location code]`, else `accessClass`, else no requirement; `FLOOR` derives no requirement. `declaredAt` orders the occurrences of one aisle.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                        "x-parser-schema-id": "<anonymous-schema-478>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/facility-layout",
+                        "x-parser-schema-id": "<anonymous-schema-479>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1",
+                        "x-parser-schema-id": "<anonymous-schema-480>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "aisleId",
+                          "siteCode",
+                          "declaredAt"
+                        ],
+                        "properties": {
+                          "aisleId": {
+                            "type": "string",
+                            "description": "The aisle, `SITE-AREA-ZONE-AISLE` (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-482>"
+                          },
+                          "zoneId": {
+                            "type": "string",
+                            "description": "Not used here.",
+                            "x-parser-schema-id": "<anonymous-schema-483>"
+                          },
+                          "siteCode": {
+                            "type": "string",
+                            "description": "The site the aisle belongs to.",
+                            "x-parser-schema-id": "<anonymous-schema-484>"
+                          },
+                          "accessClass": {
+                            "type": "string",
+                            "description": "OPTIONAL. The aisle's default class (FLOOR, STEP, LIFT_LOW, LIFT_HIGH or VNA; a class added later is stored as it comes). Omitted when none.",
+                            "x-parser-schema-id": "<anonymous-schema-485>"
+                          },
+                          "levelAccess": {
+                            "type": "object",
+                            "maxProperties": 64,
+                            "propertyNames": {
+                              "pattern": "^[A-Z0-9]+$",
+                              "x-parser-schema-id": "<anonymous-schema-488>"
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "x-parser-schema-id": "<anonymous-schema-487>"
+                            },
+                            "description": "OPTIONAL. The class of single levels, keyed by the exact text of the level segment of a location code (\"06\"). Omitted when no level is named.",
+                            "x-parser-schema-id": "<anonymous-schema-486>"
+                          },
+                          "declaredAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the profile was declared. An occurrence older than the stored one is ignored.",
+                            "x-parser-schema-id": "<anonymous-schema-489>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-481>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-477>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-476>"
+              },
+              "examples": [
+                {
+                  "name": "aisleAccessProfileDeclared",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+                    "source": "/warehouse/facility-layout",
+                    "type": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
+                    "subject": "WH1-STOR-AMB-A07",
+                    "time": "2026-12-01T08:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1",
+                    "data": {
+                      "eventName": "AisleAccessProfileDeclared",
+                      "occurredAt": "2026-12-01T08:00:00Z",
+                      "aisleId": "WH1-STOR-AMB-A07",
+                      "zoneId": "WH1-STOR-AMB",
+                      "siteCode": "WH1",
+                      "accessClass": "LIFT_LOW",
+                      "levelAccess": {
+                        "01": "FLOOR",
+                        "06": "LIFT_HIGH"
+                      },
+                      "declaredAt": "2026-12-01T08:00:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "LocationSlotRegistered",
+              "title": "LocationSlotRegistered",
+              "summary": "facility-layout registered a coded slot, optionally with its handling unit (consumed).",
+              "description": "Published by facility-layout on `warehouse.facility.events`; consumed here only for the OPTIONAL `handlingUnit` (ADR 0073). Kafka key and `subject` = the location code. A registration without a handling unit changes nothing here (every slot registered before the field existed, and every slot whose unit is declared later by LocationSlotHandlingUnitDeclared). The instant is `occurredAt`.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered",
+                        "x-parser-schema-id": "<anonymous-schema-492>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/facility-layout",
+                        "x-parser-schema-id": "<anonymous-schema-493>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:facility-layout:events:LocationSlotRegistered:v1",
+                        "x-parser-schema-id": "<anonymous-schema-494>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "locationCode",
+                          "occurredAt"
+                        ],
+                        "properties": {
+                          "locationCode": {
+                            "type": "string",
+                            "description": "The full coded location (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-496>"
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the slot was registered.",
+                            "x-parser-schema-id": "<anonymous-schema-497>"
+                          },
+                          "handlingUnit": {
+                            "type": "string",
+                            "description": "OPTIONAL. The unit of handling the slot accepts (EACH, CASE or PALLET). Omitted when none was recorded.",
+                            "x-parser-schema-id": "<anonymous-schema-498>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-495>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-491>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-490>"
+              },
+              "examples": [
+                {
+                  "name": "locationSlotRegistered",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302",
+                    "source": "/warehouse/facility-layout",
+                    "type": "com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered",
+                    "subject": "WH1-STOR-AMB-A07-03-06-B",
+                    "time": "2026-12-01T08:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:facility-layout:events:LocationSlotRegistered:v1",
+                    "data": {
+                      "eventName": "LocationSlotRegistered",
+                      "occurredAt": "2026-12-01T08:00:00Z",
+                      "locationCode": "WH1-STOR-AMB-A07-03-06-B",
+                      "aisleId": "WH1-STOR-AMB-A07",
+                      "zoneId": "WH1-STOR-AMB",
+                      "locationType": "PalletRack",
+                      "role": "Storage",
+                      "handlingUnit": "PALLET"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "LocationSlotHandlingUnitDeclared",
+              "title": "LocationSlotHandlingUnitDeclared",
+              "summary": "facility-layout set or changed the handling unit of a slot (consumed).",
+              "description": "Published by facility-layout on `warehouse.facility.events`; consumed here into the local slot handling-unit copy (ADR 0073). Kafka key and `subject` = the location code. The last declaration wins per location code; `declaredAt` orders them.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared",
+                        "x-parser-schema-id": "<anonymous-schema-501>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/facility-layout",
+                        "x-parser-schema-id": "<anonymous-schema-502>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:facility-layout:events:LocationSlotHandlingUnitDeclared:v1",
+                        "x-parser-schema-id": "<anonymous-schema-503>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "locationCode",
+                          "handlingUnit",
+                          "declaredAt"
+                        ],
+                        "properties": {
+                          "locationCode": {
+                            "type": "string",
+                            "description": "The full coded location (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-505>"
+                          },
+                          "handlingUnit": {
+                            "type": "string",
+                            "description": "The unit of handling the slot accepts (EACH, CASE or PALLET; a unit added later is stored as it comes).",
+                            "x-parser-schema-id": "<anonymous-schema-506>"
+                          },
+                          "declaredAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the unit was declared.",
+                            "x-parser-schema-id": "<anonymous-schema-507>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-504>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-500>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-499>"
+              },
+              "examples": [
+                {
+                  "name": "locationSlotHandlingUnitDeclared",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3303",
+                    "source": "/warehouse/facility-layout",
+                    "type": "com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared",
+                    "subject": "WH1-STOR-AMB-A07-03-06-B",
+                    "time": "2026-12-01T08:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:facility-layout:events:LocationSlotHandlingUnitDeclared:v1",
+                    "data": {
+                      "eventName": "LocationSlotHandlingUnitDeclared",
+                      "occurredAt": "2026-12-01T08:00:00Z",
+                      "locationCode": "WH1-STOR-AMB-A07-03-06-B",
+                      "handlingUnit": "PALLET",
+                      "declaredAt": "2026-12-01T08:00:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "LocationSlotDecommissioned",
+              "title": "LocationSlotDecommissioned",
+              "summary": "facility-layout permanently retired a coded slot (consumed).",
+              "description": "Published by facility-layout on `warehouse.facility.events`; consumed here to delete the slot's handling-unit row (ADR 0073). Kafka key and `subject` = the location code. Decommissioning is irreversible; the instant is `occurredAt`.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned",
+                        "x-parser-schema-id": "<anonymous-schema-510>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/facility-layout",
+                        "x-parser-schema-id": "<anonymous-schema-511>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:facility-layout:events:LocationSlotDecommissioned:v1",
+                        "x-parser-schema-id": "<anonymous-schema-512>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "locationCode",
+                          "occurredAt"
+                        ],
+                        "properties": {
+                          "locationCode": {
+                            "type": "string",
+                            "description": "The full coded location (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-514>"
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the slot was retired.",
+                            "x-parser-schema-id": "<anonymous-schema-515>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-513>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-509>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-508>"
+              },
+              "examples": [
+                {
+                  "name": "locationSlotDecommissioned",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3304",
+                    "source": "/warehouse/facility-layout",
+                    "type": "com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned",
+                    "subject": "WH1-STOR-AMB-A07-03-06-B",
+                    "time": "2026-12-01T08:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:facility-layout:events:LocationSlotDecommissioned:v1",
+                    "data": {
+                      "eventName": "LocationSlotDecommissioned",
+                      "occurredAt": "2026-12-01T08:00:00Z",
+                      "locationCode": "WH1-STOR-AMB-A07-03-06-B"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
     "warehouse.material-flow-control.events": {
       "description": "material-flow-control's integration topic (key and `subject` = the transport order id, or the transport request id for TransportRejected). This service consumes exactly five of its types (TransportAccepted, TransportRejected, ContainerArrivedAtStation, TransportCompleted, TransportFailed) under the consumer group from `MATERIAL_FLOW_CONTROL_CONSUMER_GROUP` (default `fulfillment-execution.material-flow-control-events`), only when `MATERIAL_FLOW_CONTROL_MODE=http` (default `off`, no consumer starts). ContainerSentToClarification and SubsystemCapacityChanged, and every other type on the topic, are committed past with a log line. A fact for a transport request id this service never issued is an explicit logged skip, never a dead letter.",
       "publish": {
@@ -4975,17 +5408,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportAccepted",
-                        "x-parser-schema-id": "<anonymous-schema-478>"
+                        "x-parser-schema-id": "<anonymous-schema-518>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-479>"
+                        "x-parser-schema-id": "<anonymous-schema-519>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportAccepted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-480>"
+                        "x-parser-schema-id": "<anonymous-schema-520>"
                       },
                       "data": {
                         "type": "object",
@@ -4999,32 +5432,32 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-482>"
+                            "x-parser-schema-id": "<anonymous-schema-522>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-483>"
+                            "x-parser-schema-id": "<anonymous-schema-523>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-484>"
+                            "x-parser-schema-id": "<anonymous-schema-524>"
                           },
                           "accepted_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order was created.",
-                            "x-parser-schema-id": "<anonymous-schema-485>"
+                            "x-parser-schema-id": "<anonymous-schema-525>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-481>"
+                        "x-parser-schema-id": "<anonymous-schema-521>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-477>"
+                    "x-parser-schema-id": "<anonymous-schema-517>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-476>"
+                "x-parser-schema-id": "<anonymous-schema-516>"
               },
               "examples": [
                 {
@@ -5078,17 +5511,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportrequest.TransportRejected",
-                        "x-parser-schema-id": "<anonymous-schema-488>"
+                        "x-parser-schema-id": "<anonymous-schema-528>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-489>"
+                        "x-parser-schema-id": "<anonymous-schema-529>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportRejected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-490>"
+                        "x-parser-schema-id": "<anonymous-schema-530>"
                       },
                       "data": {
                         "type": "object",
@@ -5102,37 +5535,37 @@
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-492>"
+                            "x-parser-schema-id": "<anonymous-schema-532>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-493>"
+                            "x-parser-schema-id": "<anonymous-schema-533>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Refusal reason, one of UNKNOWN_CONTAINER, CONTAINER_BUSY, DESTINATION_UNREACHABLE or SUBSYSTEM_UNAVAILABLE (an unknown code stalls the task, failing closed).",
-                            "x-parser-schema-id": "<anonymous-schema-494>"
+                            "x-parser-schema-id": "<anonymous-schema-534>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Optional free text.",
-                            "x-parser-schema-id": "<anonymous-schema-495>"
+                            "x-parser-schema-id": "<anonymous-schema-535>"
                           },
                           "rejected_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the request was refused.",
-                            "x-parser-schema-id": "<anonymous-schema-496>"
+                            "x-parser-schema-id": "<anonymous-schema-536>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-491>"
+                        "x-parser-schema-id": "<anonymous-schema-531>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-487>"
+                    "x-parser-schema-id": "<anonymous-schema-527>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-486>"
+                "x-parser-schema-id": "<anonymous-schema-526>"
               },
               "examples": [
                 {
@@ -5186,17 +5619,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.ContainerArrivedAtStation",
-                        "x-parser-schema-id": "<anonymous-schema-499>"
+                        "x-parser-schema-id": "<anonymous-schema-539>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-500>"
+                        "x-parser-schema-id": "<anonymous-schema-540>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:ContainerArrivedAtStation:v1",
-                        "x-parser-schema-id": "<anonymous-schema-501>"
+                        "x-parser-schema-id": "<anonymous-schema-541>"
                       },
                       "data": {
                         "type": "object",
@@ -5212,42 +5645,42 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-503>"
+                            "x-parser-schema-id": "<anonymous-schema-543>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-504>"
+                            "x-parser-schema-id": "<anonymous-schema-544>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-505>"
+                            "x-parser-schema-id": "<anonymous-schema-545>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "Station the container arrived at.",
-                            "x-parser-schema-id": "<anonymous-schema-506>"
+                            "x-parser-schema-id": "<anonymous-schema-546>"
                           },
                           "queue_position": {
                             "type": "integer",
                             "description": "1-based position among the station occupants; must be >= 1.",
-                            "x-parser-schema-id": "<anonymous-schema-507>"
+                            "x-parser-schema-id": "<anonymous-schema-547>"
                           },
                           "arrived_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the container was admitted.",
-                            "x-parser-schema-id": "<anonymous-schema-508>"
+                            "x-parser-schema-id": "<anonymous-schema-548>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-502>"
+                        "x-parser-schema-id": "<anonymous-schema-542>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-498>"
+                    "x-parser-schema-id": "<anonymous-schema-538>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-497>"
+                "x-parser-schema-id": "<anonymous-schema-537>"
               },
               "examples": [
                 {
@@ -5303,17 +5736,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportCompleted",
-                        "x-parser-schema-id": "<anonymous-schema-511>"
+                        "x-parser-schema-id": "<anonymous-schema-551>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-512>"
+                        "x-parser-schema-id": "<anonymous-schema-552>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportCompleted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-513>"
+                        "x-parser-schema-id": "<anonymous-schema-553>"
                       },
                       "data": {
                         "type": "object",
@@ -5327,32 +5760,32 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-515>"
+                            "x-parser-schema-id": "<anonymous-schema-555>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-516>"
+                            "x-parser-schema-id": "<anonymous-schema-556>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-517>"
+                            "x-parser-schema-id": "<anonymous-schema-557>"
                           },
                           "completed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order ended.",
-                            "x-parser-schema-id": "<anonymous-schema-518>"
+                            "x-parser-schema-id": "<anonymous-schema-558>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-514>"
+                        "x-parser-schema-id": "<anonymous-schema-554>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-510>"
+                    "x-parser-schema-id": "<anonymous-schema-550>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-509>"
+                "x-parser-schema-id": "<anonymous-schema-549>"
               },
               "examples": [
                 {
@@ -5406,17 +5839,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportFailed",
-                        "x-parser-schema-id": "<anonymous-schema-521>"
+                        "x-parser-schema-id": "<anonymous-schema-561>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-522>"
+                        "x-parser-schema-id": "<anonymous-schema-562>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportFailed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-523>"
+                        "x-parser-schema-id": "<anonymous-schema-563>"
                       },
                       "data": {
                         "type": "object",
@@ -5431,42 +5864,42 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-525>"
+                            "x-parser-schema-id": "<anonymous-schema-565>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-526>"
+                            "x-parser-schema-id": "<anonymous-schema-566>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-527>"
+                            "x-parser-schema-id": "<anonymous-schema-567>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Failure reason code; it drives retry-with-a-new-id versus stall.",
-                            "x-parser-schema-id": "<anonymous-schema-528>"
+                            "x-parser-schema-id": "<anonymous-schema-568>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Optional free text.",
-                            "x-parser-schema-id": "<anonymous-schema-529>"
+                            "x-parser-schema-id": "<anonymous-schema-569>"
                           },
                           "failed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order failed.",
-                            "x-parser-schema-id": "<anonymous-schema-530>"
+                            "x-parser-schema-id": "<anonymous-schema-570>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-524>"
+                        "x-parser-schema-id": "<anonymous-schema-564>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-520>"
+                    "x-parser-schema-id": "<anonymous-schema-560>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-519>"
+                "x-parser-schema-id": "<anonymous-schema-559>"
               },
               "examples": [
                 {
@@ -5529,6 +5962,10 @@
       "ProductPackLevelRetired": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[2]",
       "ProductClassified": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0]",
       "InterleavingHintIssued": "$ref:$.channels.warehouse.task-interleaving.events.publish.message",
+      "AisleAccessProfileDeclared": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[0]",
+      "LocationSlotRegistered": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[1]",
+      "LocationSlotHandlingUnitDeclared": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[2]",
+      "LocationSlotDecommissioned": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[3]",
       "WorkBatchFormed": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[10]",
       "WorkBatchCompleted": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[11]",
       "WorkBatchAbandoned": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[12]",

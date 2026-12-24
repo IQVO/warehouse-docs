@@ -207,9 +207,10 @@ route (`GET /orders/{id}/ship-to`, `POST /promises`, promise `:confirm` /
     ]))
     out.append("Derived from: `model.yaml` → `contexts[*].consumes` (network producers),\n"
                "`contexts[*].sync_calls` (network targets), `external`. The experience layer\n"
-               "(`storefront-bff`, `storefront-web`) is not a bounded context: the browser reaches\n"
-               "only the BFF under `/api/storefront` (the Storefront Edge), and the BFF composes\n"
-               "the six contexts and the network OHS routes.\n")
+               "(`storefront-bff` with `storefront-web`, and `b2b-storefront-bff` with\n"
+               "`b2b-storefront-web`) is not a bounded context: the consumer pages reach only\n"
+               "`/api/storefront`, the business pages only `/api/b2b-storefront`, and each BFF\n"
+               "composes the storefront contexts and the network OHS routes.\n")
     out.append("## Inside the storefront\n")
     out.append(mermaid_view(SF))
     out.append("Derived from: `model.yaml` → `contexts[*].publishes[*].consumers`,\n"
@@ -430,8 +431,8 @@ composable-commerce capability lists [18] minus those two.
     for f in M.get("future_contexts", []):
         out.append(f"| `{f['id']}` | {f['classification']} | {f['note']} |")
     out.append("")
-    out.append("""The experience layer (`storefront-bff`, `storefront-web`) and the
-`payment-provider-simulator` stand-in carry no domain model and are not
+    out.append("""The experience layer (`storefront-bff`, `storefront-web`, `b2b-storefront-bff`,
+`b2b-storefront-web`) and the `payment-provider-simulator` stand-in carry no domain model and are not
 bounded contexts.
 """)
     return "\n".join(out) + "\n"

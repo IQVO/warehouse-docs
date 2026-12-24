@@ -2,14 +2,14 @@
 id: components
 title: Edge and supporting components
 sidebar_label: Edge and supporting components
-description: "The three storefront repos that are not bounded contexts: storefront-bff (the only storefront edge, with an MCP server and an A2A agent built on develop), storefront-web (React SSR) and payment-provider-simulator (the external payment provider stand-in, with an MCP server for test agents). Registered in warehouse-infra; the agent surfaces as built on develop."
+description: "The five storefront repos that are not bounded contexts: storefront-bff (the consumer edge, with an MCP server and an A2A agent built on develop), storefront-web (React SSR), the b2b-storefront-bff and b2b-storefront-web pair for business buyers, and payment-provider-simulator (the external payment provider stand-in, with an MCP server for test agents). Registered in warehouse-infra; the agent surfaces as built on develop."
 slug: /components
 ---
 
 # Edge and supporting components
 
-Besides the six bounded contexts, the storefront has three repos that carry no
-domain model and therefore no ddd-crew pack. All three are **built on develop**
+Besides the six bounded contexts, the storefront has five repos that carry no
+domain model and therefore no ddd-crew pack. All five are **built on develop**
 and registered in warehouse-infra `develop` (`d12d05f`, checked 2026-12-02: an
 entry in `terraform/apps.yaml` and a `helm-values/<app>.yaml` each);
 `storefront-bff` and `payment-provider-simulator` are applied to the k3s
@@ -18,8 +18,10 @@ cluster (checked 2026-12-02: both api pods were Pending on the NotReady node
 
 | Repo | What it is | develop | Binaries | ADRs | Deployment |
 | --- | --- | --- | --- | --- | --- |
-| [`storefront-bff`](https://github.com/IQVO/storefront-bff) | Go backend-for-frontend, the only storefront edge under `/api/storefront`; MCP server and A2A agent built on develop | `623d029` | `cmd/api`, `cmd/mcp`, `cmd/a2a` | [9](/storefront/adr#storefront-bff) | released at v0.1.3 (`cmd/api` only); registered in warehouse-infra and applied to the k3s cluster (api pod Pending, checked 2026-12-02); MCP and A2A registered, switched off |
+| [`storefront-bff`](https://github.com/IQVO/storefront-bff) | Go backend-for-frontend, the consumer storefront edge under `/api/storefront`; MCP server and A2A agent built on develop | `623d029` | `cmd/api`, `cmd/mcp`, `cmd/a2a` | [9](/storefront/adr#storefront-bff) | released at v0.1.3 (`cmd/api` only); registered in warehouse-infra and applied to the k3s cluster (api pod Pending, checked 2026-12-02); MCP and A2A registered, switched off |
 | [`storefront-web`](https://github.com/IQVO/storefront-web) | React 19 + React Router 7 framework mode, SSR on Node | `161efc1` | Node server (`server/`), no Go | [5](/storefront/adr#storefront-web) | registered in warehouse-infra (cluster state not checked here) |
+| [`b2b-storefront-bff`](https://github.com/IQVO/b2b-storefront-bff) | Go backend-for-frontend, the business storefront edge under `/api/b2b-storefront` | `7f5ac37` | `cmd/api` | [9](/storefront/adr#b2b-storefront-bff) | released at v0.1.1; registered in warehouse-infra (cluster state not checked here) |
+| [`b2b-storefront-web`](https://github.com/IQVO/b2b-storefront-web) | React 19 + React Router 7 SSR on Node, for business buyers | `87416ec` | Node server (`server/`), no Go | [9](/storefront/adr#b2b-storefront-web) | registered in warehouse-infra (cluster state not checked here) |
 | [`payment-provider-simulator`](https://github.com/IQVO/payment-provider-simulator) | Go stand-in for the external payment provider customer-payments calls; MCP server for test agents built on develop | `4ab9bea` | `cmd/api`, `cmd/mcp` | [7](/storefront/adr#payment-provider-simulator) | released at v0.1.2 (`cmd/api` only); registered in warehouse-infra and applied to the k3s cluster (api pod Pending, checked 2026-12-02); MCP registered, switched off |
 
 `storefront-bff` and `payment-provider-simulator` adopted the fleet
@@ -32,7 +34,7 @@ OpenTelemetry dependency. The six context services adopted it on 2026-10-26/27
 
 ## storefront-bff
 
-The browser reaches the storefront only through this service. It has no domain
+The consumer pages reach the storefront only through this service. It has no domain
 model, no database and no Kafka producer or consumer; each route is a thin
 composition over upstream REST APIs, and upstream answers (including their RFC
 9457 problem details) are relayed unchanged. Facts from its
@@ -164,6 +166,24 @@ Lighthouse CI; Node >= 22.18.
   `/api/storefront` URLs), `lighthouse-budgets` (LCP at most 2.5 s, TBT at most 200 ms,
   CLS at most 0.1), `e2e` (Playwright journeys against the stub BFF), `guide-lint`,
   `docker-build`.
+
+## b2b-storefront-bff and b2b-storefront-web
+
+The second client of the ecosystem, for a business buyer. Both are released
+(BFF v0.1.1) and registered in warehouse-infra: Kong serves the BFF under
+`/api/b2b-storefront`, the web gateway serves the pages on their own host.
+
+- **Same contexts, no new domain.** The BFF calls the same six services as
+  `storefront-bff` (product-discovery, delivery-promise, shopping-cart, checkout,
+  customer-ordering, pricing). A business buyer is a shopper (its ADR 0002, A9).
+- **Two routes of its own** ([ADR 0008](https://github.com/IQVO/b2b-storefront-bff/blob/develop/docs/adr/0008-quick-order-and-bulk-quote.md)):
+  `POST /quick-orders` adds many lines to a cart, one call per line and not
+  atomic; `POST /bulk-quotes` answers estimates, tier charges and totals, and
+  reserves nothing.
+- **No agent surface** ([ADR 0009](https://github.com/IQVO/b2b-storefront-bff/blob/develop/docs/adr/0009-no-agent-surfaces-in-v0-1-0.md)):
+  one binary, `cmd/api`; no MCP server and no A2A agent.
+- **The web app** is a React 19 SSR app like `storefront-web`, with quick order
+  and bulk quote pages, and talks only to its BFF.
 
 ## payment-provider-simulator
 

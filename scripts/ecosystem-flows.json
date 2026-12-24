@@ -1,0 +1,3642 @@
+{
+ "snapshot": "20261224T125139Z-d1d36a41",
+ "completedAt": "2026-12-24",
+ "journeys": [
+  {
+   "id": "automated-container-transport",
+   "name": "Automated container transport",
+   "summary": "A container is brought to a station by the equipment: the storage system gives it out and a mobile robot carries it.",
+   "outcome": "The container is at the station and the transport is completed.",
+   "starter": "fulfillment execution",
+   "starterKind": "agent",
+   "stages": [
+    {
+     "name": "Request and dispatch the transport",
+     "summary": "Fulfillment Execution asks Material Flow Control for a container; Material Flow Control accepts the request and dispatches each leg to the equipment that does it. The request from Fulfillment Execution is switched off in the reference deployment.",
+     "flows": [
+      "Transport Request Intake",
+      "Leg Dispatch"
+     ]
+    },
+    {
+     "name": "Store, retrieve and carry",
+     "summary": "AS/RS Control presents or stores the container, and AMR Fleet Control assigns a robot that picks it up and drives it.",
+     "flows": [
+      "Storage Job Completion",
+      "Leg Assignment",
+      "Leg Execution"
+     ]
+    },
+    {
+     "name": "Complete the transport",
+     "summary": "Material Flow Control follows the reports of the equipment until the container arrives, or fails the transport.",
+     "flows": [
+      "Transport Execution"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "cancelLeg",
+      "cancelStorageJob",
+      "confirmPortPickup",
+      "createStorageJob",
+      "getAsrs",
+      "requestLeg"
+     ],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ContainerPickedUp",
+      "ContainerPresentedAtPort",
+      "ContainerStored",
+      "LegAssigned",
+      "LegCompleted"
+     ],
+     "calls": [
+      "cancelLeg",
+      "requestLeg"
+     ],
+     "starters": [
+      "fulfillment execution"
+     ]
+    }
+   ],
+   "systems": [
+    "Amr Fleet Control",
+    "Asrs Control",
+    "Material Flow Control"
+   ]
+  },
+  {
+   "id": "cart-to-placed-order",
+   "name": "Cart to placed order",
+   "summary": "A shopper fills a cart, sees when it can arrive, checks out at a binding price and the order is placed. The journey Order to node acceptance continues from here.",
+   "outcome": "The order is placed with a confirmed delivery promise and the cart is closed.",
+   "starter": "shopper",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Fill the cart",
+     "summary": "The shopper adds lines to the cart in Shopping Cart, which estimates the total from the prices it already holds.",
+     "flows": [
+      "Cart Building",
+      "Estimate Pricing Inputs"
+     ]
+    },
+    {
+     "name": "See when it can arrive",
+     "summary": "Shopping Cart asks Delivery Promise for delivery offers per speed tier for the items and the destination.",
+     "flows": [
+      "Delivery Quoting"
+     ]
+    },
+    {
+     "name": "Check out and place the order",
+     "summary": "Checkout gets a binding price quote from Pricing, authorises the payment and places the order in Customer Ordering, which confirms the delivery promise; the completed checkout closes the cart. Checkout and Customer Payments publish no System Assets bundle yet, so the payment step is not among these flows.",
+     "flows": [
+      "Price Quoting",
+      "Order Placement",
+      "Promise Confirmation",
+      "Cart Checkout Closure"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "shopper"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "quoteDeliveryOffers"
+     ],
+     "starters": [
+      "shopper"
+     ]
+    }
+   ],
+   "systems": [
+    "Checkout",
+    "Customer Ordering",
+    "Delivery Promise",
+    "Pricing",
+    "Shopping Cart"
+   ]
+  },
+  {
+   "id": "catalogue-item-to-storefront",
+   "name": "Catalogue item to storefront",
+   "summary": "A merchandiser adds an item to the network catalogue; its content, price and listings are published by their own owners and the storefront builds one product view from them.",
+   "outcome": "Shoppers can find the item in search, with its content, price and availability, and add it to a cart.",
+   "starter": "network merchandiser",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Create the catalogue item",
+     "summary": "A network merchandiser creates the item in Offer Availability, which announces it to the network.",
+     "flows": [
+      "Catalogue Maintenance"
+     ]
+    },
+    {
+     "name": "Take the item up in the storefront",
+     "summary": "Product Content, Pricing and Shopping Cart each keep their own copy of the item, so content and a price can be attached to it.",
+     "flows": [
+      "Catalog Item Tracking",
+      "Purchasability Tracking"
+     ]
+    },
+    {
+     "name": "Write the content, price it and list it",
+     "summary": "The content manager publishes the content, the merchandiser sets the price and the network merchandiser lists the item at a node. Three owners work independently, in any order.",
+     "flows": [
+      "Content Publication",
+      "Item Pricing",
+      "Listing Creation"
+     ]
+    },
+    {
+     "name": "Show it to shoppers",
+     "summary": "Product Discovery folds content, price and listing events into the product view that search and the product page read; Shopping Cart takes the price into its estimates.",
+     "flows": [
+      "Product View Projection",
+      "Estimate Pricing Inputs"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "CatalogItemCreated"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "content manager",
+      "merchandiser",
+      "network merchandiser"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ItemPriceChanged",
+      "ListingCreated",
+      "ListingSuppressed",
+      "ProductContentPublished"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Offer Availability",
+    "Pricing",
+    "Product Content",
+    "Product Discovery",
+    "Shopping Cart"
+   ]
+  },
+  {
+   "id": "customer-return",
+   "name": "Customer return",
+   "summary": "A shopper returns an item; the node receives and inspects it, puts sellable units back in stock, and the outcome closes the return.",
+   "outcome": "The return is completed, the item is restocked when sellable, and availability reflects it.",
+   "starter": "shopper",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Request the return",
+     "summary": "The shopper authorises a return in Customer Returns and gets a reverse label from Shipping and Tracking; the return advice is published to Vendor Connectivity for the node.",
+     "flows": [
+      "Return Authorization",
+      "Return Label Issuance",
+      "Return Advice Tracking"
+     ]
+    },
+    {
+     "name": "Receive and inspect at the node",
+     "summary": "Returns Processing polls the return advices from the Vendor API, opens a return receipt when the parcel arrives, and the inspector grades each line and decides its disposition.",
+     "flows": [
+      "Network Return Advice Intake",
+      "Return Receipt",
+      "Return Inspection",
+      "Disposition Decision"
+     ]
+    },
+    {
+     "name": "Restock and report the outcome",
+     "summary": "Two independent follow-ups of the inspection. Returns Processing stages restockable lines and Inventory Storage books them back as stock; separately, its poller reports the graded outcome on the Vendor API and Customer Returns completes the return for the shopper.",
+     "flows": [
+      "Restock Handover",
+      "Stock Receipt",
+      "Network Return Outcome Reporting",
+      "Return Outcome Completion"
+     ]
+    },
+    {
+     "name": "Update availability",
+     "summary": "Offer Availability applies the completed return to the listing's availability.",
+     "flows": [
+      "Return Restock"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "returns inspector",
+      "returns operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "pollReturnAdvices"
+     ],
+     "starters": [
+      "inventory controller",
+      "inventory operator",
+      "returns inspector",
+      "returns supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ReturnCompleted",
+      "ReturnLineStaged"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Customer Returns",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Offer Availability",
+    "Returns Processing",
+    "Shipping And Tracking",
+    "Vendor Connectivity"
+   ]
+  },
+  {
+   "id": "demand-to-capacity-plan",
+   "name": "Demand to capacity plan",
+   "summary": "Allocated orders become demand on each process path; a planner publishes whether the site can process it.",
+   "outcome": "Order Management and the inventory network know where the site is short of capacity.",
+   "starter": "capacity planner",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Collect the demand",
+     "summary": "Order Management takes in orders, allocates stock and announces the allocated lines.",
+     "flows": [
+      "Order Intake"
+     ]
+    },
+    {
+     "name": "Compare it with capacity",
+     "summary": "Warehouse Planning records the demand, and the capacity planner evaluates it against the capacity of the path as a draft plan.",
+     "flows": [
+      "Capacity Plan Evaluation"
+     ]
+    },
+    {
+     "name": "Publish the plan",
+     "summary": "The planner publishes the plan, with any shortage and bottleneck it found.",
+     "flows": [
+      "Capacity Plan Publication"
+     ]
+    },
+    {
+     "name": "Plan with it",
+     "summary": "Order Management annotates orders with the planned capacity and Network Inventory Planning takes it into its planning snapshot.",
+     "flows": [
+      "Planned Capacity Annotation",
+      "Planning Snapshot"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "OrderAllocated",
+      "OrderPartiallyAllocated"
+     ],
+     "calls": [],
+     "starters": [
+      "capacity planner"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "capacity planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "BottleneckDetected",
+      "CapacityPlanPublished",
+      "CapacityPlanSuperseded",
+      "CapacityShortageDetected"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Facility Layout",
+    "Inventory Storage",
+    "Network Inventory Planning",
+    "Order Management",
+    "Warehouse Planning"
+   ]
+  },
+  {
+   "id": "failed-delivery-return",
+   "name": "Failed delivery and return to sender",
+   "summary": "The driver cannot deliver a package; after the third failed attempt it goes back and the promise and the shopper view are closed.",
+   "outcome": "The package is on its way back, the promise is judged and the shopper knows.",
+   "starter": "delivery driver",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Attempt the delivery",
+     "summary": "The driver records each attempt. A failed package is inducted into a later wave; the third failed attempt starts its return.",
+     "flows": [
+      "Delivery Attempt Recording",
+      "Package Reinduction",
+      "Package Return"
+     ]
+    },
+    {
+     "name": "Send it back",
+     "summary": "Shipping and Tracking closes the package journey as returned to sender.",
+     "flows": [
+      "Return To Sender"
+     ]
+    },
+    {
+     "name": "Judge the promise and tell the shopper",
+     "summary": "Delivery Promise judges the promise, and Customer Ordering updates the tracking view and decides the shopper notice.",
+     "flows": [
+      "Promise Judgement",
+      "Package Journey Follow Up",
+      "Shopper Notification"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "PackageReturnInitiated"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "PackageReturned"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Last Mile Delivery",
+    "Order Sourcing",
+    "Shipping And Tracking"
+   ]
+  },
+  {
+   "id": "floor-congestion-to-offer",
+   "name": "Floor congestion to what is offered",
+   "summary": "A process path fills up; the remaining capacity reaches order promises and the availability the warehouse advertises.",
+   "outcome": "New orders are promised, and stock advertised, only as far as the floor can keep up.",
+   "starter": "supervisor",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Sense the congestion",
+     "summary": "WES Work Planning samples the backlog of a process path, publishes the capacity that is left and decides whether to throttle it or move labour.",
+     "flows": [
+      "Backlog Telemetry",
+      "Flow Balancing"
+     ]
+    },
+    {
+     "name": "Adjust the promise and the offer",
+     "summary": "Order Management calculates promises with the capacity that is left, Network Fulfillment recomputes what the node offers, and a breached backlog threshold opens an exception case.",
+     "flows": [
+      "Promise Calculation",
+      "Advertised Availability",
+      "Problem Solve Intake"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "BacklogThresholdBreached",
+      "PathCapacityChanged"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Exception Management",
+    "Fulfillment Execution",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Network Fulfillment",
+    "Order Management",
+    "Outbound Shipping",
+    "Process Path Management",
+    "Returns Processing",
+    "Vendor Connectivity",
+    "Wes Work Planning",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "held-stock-to-disposition",
+   "name": "Held stock to disposition",
+   "summary": "Received goods that need a quality check, or look suspect, are kept out of sale until someone decides what happens to them.",
+   "outcome": "The units are released for sale or disposed of, and the case closes itself.",
+   "starter": "receiving clerk",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Receive the goods",
+     "summary": "Receiving clerks receive the delivery in Inbound Receiving, by line or by carton scan.",
+     "flows": [
+      "Line Receiving",
+      "Scan Receiving"
+     ]
+    },
+    {
+     "name": "Hold the doubtful units",
+     "summary": "Inventory Storage books the held units as stock that nobody can reserve.",
+     "flows": [
+      "Held Stock"
+     ]
+    },
+    {
+     "name": "Open a case",
+     "summary": "Exception Management opens a case for the held stock.",
+     "flows": [
+      "Inventory Exception Intake",
+      "Problem Solve Intake"
+     ]
+    },
+    {
+     "name": "Decide what happens",
+     "summary": "An inventory controller releases the units or decides another disposition.",
+     "flows": [
+      "Held Stock Disposition"
+     ]
+    },
+    {
+     "name": "Settle the case",
+     "summary": "Exception Management resolves the case automatically from the decision.",
+     "flows": [
+      "Held Stock Settlement"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "ReceiptLineReceived"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "StockHeld"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "inventory controller"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "StockDispositioned",
+      "StockReleased"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Exception Management",
+    "Fulfillment Execution",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Network Fulfillment",
+    "Outbound Shipping",
+    "Returns Processing",
+    "Wes Work Planning",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "inbound-to-sellable-stock",
+   "name": "Inbound stock to sellable",
+   "summary": "A seller ships stock to a fulfilment node; the warehouse expects it, receives the truck at the gate and the dock, puts the stock away, and the received quantity becomes sellable.",
+   "outcome": "The stock is stowed in the warehouse, the receipt is reported to the seller, and the listing reflects it.",
+   "starter": "seller",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Plan and ship the inbound shipment",
+     "summary": "The seller confirms an inbound plan to a node in Seller Inbound and ships the shipment.",
+     "flows": [
+      "Inbound Planning",
+      "Inbound Shipment Dispatch"
+     ]
+    },
+    {
+     "name": "Advise the node",
+     "summary": "Vendor Connectivity exposes the shipped inbound shipment on the Vendor API; the warehouse's Network Fulfillment polls it, resolves the products and registers an ASN in Inbound Receiving.",
+     "flows": [
+      "Inbound Shipment Tracking",
+      "Inbound Shipment Intake"
+     ]
+    },
+    {
+     "name": "Expect the shipment and book a dock slot",
+     "summary": "Inbound Receiving registers the ASN, Dock Scheduling keeps a copy of it, and the dock planner books a dock appointment.",
+     "flows": [
+      "Asn Registration",
+      "Asn Copy Maintenance",
+      "Appointment Booking"
+     ]
+    },
+    {
+     "name": "Check the truck in and bring it to the door",
+     "summary": "The gate clerk checks the visit in at Yard Management, Dock Scheduling marks the appointment arrived, hostlers move the trailer to its door and dock operators start the door work.",
+     "flows": [
+      "Gate Admission",
+      "Arrival Tracking",
+      "Trailer Movement",
+      "Door Work"
+     ]
+    },
+    {
+     "name": "Receive the cartons",
+     "summary": "Inbound Receiving starts the dock-to-stock clock at check-in; receiving clerks scan the cartons in and close the receipt.",
+     "flows": [
+      "Dock To Stock Measurement",
+      "Scan Receiving",
+      "Receipt Closing"
+     ]
+    },
+    {
+     "name": "Put the stock away",
+     "summary": "Inventory Storage books the received lines as stock, links the cartons as containers and the inventory operator stows them into bins.",
+     "flows": [
+      "Stock Receipt",
+      "Container Registration",
+      "Container Stow"
+     ]
+    },
+    {
+     "name": "Report the receipt and make it sellable",
+     "summary": "Network Fulfillment reports the receipt on the Vendor API, Seller Inbound records the shipment as received, and Offer Availability updates the listing.",
+     "flows": [
+      "Inbound Receipt Return",
+      "Inbound Receipt",
+      "Received Stock Listing"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "InboundShipmentShipped"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "registerAsn"
+     ],
+     "starters": [
+      "dock planner",
+      "supplier coordinator"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "dock operator",
+      "gate clerk",
+      "hostler",
+      "yard supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "VisitCheckedIn"
+     ],
+     "calls": [],
+     "starters": [
+      "receiving clerk"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ReceiptCartonReceived",
+      "ReceiptLineReceived"
+     ],
+     "calls": [],
+     "starters": [
+      "inventory controller",
+      "inventory operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ReceiptCartonReceived"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Facility Layout",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Network Fulfillment",
+    "Node Topology",
+    "Offer Availability",
+    "Product Master",
+    "Returns Processing",
+    "Seller Inbound",
+    "Vendor Connectivity",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "labour-plan-to-shift",
+   "name": "Labour plan to committed shift",
+   "summary": "Capacity planning says how many hours a shift needs; labour planning turns them into heads per process path.",
+   "outcome": "The shift plan is committed and every planner works from the same headcount.",
+   "starter": "labor engineer",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Set the labour standards",
+     "summary": "A labour engineer defines the engineered standards in Labor Performance.",
+     "flows": [
+      "Labor Standard Definition"
+     ]
+    },
+    {
+     "name": "Plan the labour need",
+     "summary": "A capacity planner combines the workload forecast with the standards in Warehouse Planning and commits the labour plan of each process path.",
+     "flows": [
+      "Labour Requirement Planning"
+     ]
+    },
+    {
+     "name": "Propose the heads",
+     "summary": "Workforce Management keeps a copy of the requirement, and the labour planner proposes planned heads per path.",
+     "flows": [
+      "Labour Plan Copy",
+      "Shift Plan Proposal"
+     ]
+    },
+    {
+     "name": "Commit the shift plan",
+     "summary": "The labour planner commits the headcount split; Workforce Management checks it against the stations installed in Fulfillment Execution.",
+     "flows": [
+      "Shift Plan Commitment"
+     ]
+    },
+    {
+     "name": "Plan with the committed heads",
+     "summary": "WES Work Planning balances the flow with the committed heads, and Warehouse Planning registers the capacity and detects drift from the labour plan.",
+     "flows": [
+      "Labor Plan Observation",
+      "Capacity Registration",
+      "Labour Plan Drift Detection"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "LaborStandardDefined",
+      "LaborStandardRevised"
+     ],
+     "calls": [],
+     "starters": [
+      "capacity planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "LabourPlanCommitted"
+     ],
+     "calls": [],
+     "starters": [
+      "labor planner"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "labor planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ShiftPlanCommitted"
+     ],
+     "calls": [],
+     "starters": [
+      "capacity planner"
+     ]
+    }
+   ],
+   "systems": [
+    "Fulfillment Execution",
+    "Labor Performance",
+    "Warehouse Planning",
+    "Wes Work Planning",
+    "Workforce Management"
+   ]
+  },
+  {
+   "id": "missed-cutoff-to-new-promise",
+   "name": "Missed cut-off to new promise",
+   "summary": "Work misses its cut-off on the floor; the warehouse order gets a new promise and the problem case closes itself.",
+   "outcome": "The order carries a new promised cut-off and the case is resolved.",
+   "starter": "Fulfillment Execution",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Miss the cut-off",
+     "summary": "Fulfillment Execution sweeps the open tasks and reports those whose cut-off has passed; Outbound Shipping reports packages that missed their load.",
+     "flows": [
+      "Cpt Miss Detection",
+      "Missed Load Sweep"
+     ]
+    },
+    {
+     "name": "Re-promise and open a case",
+     "summary": "Order Management gives the order a new promise after a missed task cut-off, while Exception Management opens a case. Its reaction to a missed load is built, but is switched off in the reference deployment.",
+     "flows": [
+      "Order Repromise",
+      "Problem Solve Intake"
+     ]
+    },
+    {
+     "name": "Close the case",
+     "summary": "Exception Management sees the new promise and resolves the case automatically.",
+     "flows": [
+      "Auto Resolve On Correlation"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "PackageMissedLoad",
+      "TaskCPTMissed"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "OrderRepromised"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Exception Management",
+    "Fulfillment Execution",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Network Fulfillment",
+    "Order Management",
+    "Outbound Shipping",
+    "Returns Processing",
+    "Wes Work Planning",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "network-stock-transfer",
+   "name": "Network stock transfer",
+   "summary": "An inventory planner approves moving stock between sites; the origin allocates, picks and dispatches it, and the destination receives and stows it.",
+   "outcome": "The stock is stowed at the destination site and the transfer is complete.",
+   "starter": "inventory planner",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Find what to rebalance",
+     "summary": "Network Inventory Planning keeps a snapshot of demand and capacity per site, and a scheduled run proposes transfers from sites with too much stock to sites with too little.",
+     "flows": [
+      "Planning Snapshot",
+      "Scheduled Rebalance"
+     ]
+    },
+    {
+     "name": "Approve the transfer",
+     "summary": "The inventory planner approves a transfer proposal in Network Inventory Planning, which asks the origin for stock.",
+     "flows": [
+      "Transfer Approval"
+     ]
+    },
+    {
+     "name": "Allocate stock at the origin",
+     "summary": "Inventory Storage allocates the transfer stock and Network Inventory Planning records the allocation and releases the work demand.",
+     "flows": [
+      "Transfer Allocation",
+      "Transfer Origin Allocation"
+     ]
+    },
+    {
+     "name": "Release the transfer work",
+     "summary": "WES Work Planning enqueues the transfer work demand and releases it to the floor.",
+     "flows": [
+      "Transfer Work Demand",
+      "Waveless Release"
+     ]
+    },
+    {
+     "name": "Pick and dispatch",
+     "summary": "Fulfillment Execution creates and completes the transfer tasks; Network Inventory Planning tracks the pick and the dispatch.",
+     "flows": [
+      "Task Creation",
+      "Task Completion",
+      "Transfer Dispatch"
+     ]
+    },
+    {
+     "name": "Receive and stow at the destination",
+     "summary": "The destination stages the arriving transfer receipt and stows it into bins; Network Inventory Planning advances the transfer to done.",
+     "flows": [
+      "Transfer Receipt",
+      "Transfer Receipt Stow"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "inventory planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TransferAllocationRequested"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "WorkDemandReleased"
+     ],
+     "calls": [],
+     "starters": [
+      "supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "WorkReleased"
+     ],
+     "calls": [],
+     "starters": [
+      "floor associate",
+      "floor supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TransferArrived"
+     ],
+     "calls": [],
+     "starters": [
+      "inventory operator"
+     ]
+    }
+   ],
+   "systems": [
+    "Facility Layout",
+    "Fulfillment Execution",
+    "Inventory Storage",
+    "Network Inventory Planning",
+    "Order Management",
+    "Process Path Management",
+    "Warehouse Planning",
+    "Wes Work Planning"
+   ]
+  },
+  {
+   "id": "new-product-to-floor",
+   "name": "New product to the warehouse floor",
+   "summary": "Master data registers a product, measures and classifies it, and every warehouse context takes the part it needs into its own copy.",
+   "outcome": "The product can be received, stored, slotted, replenished and picked under the right handling rules.",
+   "starter": "master data steward",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Register the product",
+     "summary": "A master data steward registers the product in Product Master.",
+     "flows": [
+      "Product Registration"
+     ]
+    },
+    {
+     "name": "Measure, pack and classify it",
+     "summary": "Unit dimensions, pack levels with their GTINs and the handling classification are declared in Product Master.",
+     "flows": [
+      "Physical Profile Maintenance",
+      "Pack Level Declaration",
+      "Pack Level Measurement",
+      "Product Classification"
+     ]
+    },
+    {
+     "name": "Share it with the floor",
+     "summary": "Receiving, storage, slotting, replenishment, order routing, work planning and execution each update their own copy; none of them asks Product Master at run time.",
+     "flows": [
+      "Product Local Copy",
+      "Product Classification Sync",
+      "Local Product Copy",
+      "Pack Derived Policy",
+      "Path Selection",
+      "Product Classification Propagation",
+      "Product Reference Sync",
+      "Case Multiple Rounding"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "master data steward",
+      "measurement operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ProductClassified",
+      "ProductDimensionsDeclared",
+      "ProductMeasured",
+      "ProductPackLevelDeclared",
+      "ProductPackLevelMeasured",
+      "ProductPackLevelRetired"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Fulfillment Execution",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Network Inventory Planning",
+    "Order Management",
+    "Pick Face Replenishment",
+    "Process Path Management",
+    "Product Master",
+    "Slotting Optimization",
+    "Wes Work Planning"
+   ]
+  },
+  {
+   "id": "node-inventory-to-shopper",
+   "name": "Node inventory to shopper",
+   "summary": "The warehouse advertises what it can really sell, and the retail network turns that into the availability a shopper sees.",
+   "outcome": "The listing shows the availability the node can fulfil.",
+   "starter": "Network Fulfillment",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Advertise usable stock",
+     "summary": "On a schedule Network Fulfillment reads usable inventory from Inventory Storage, weighs it with the open process paths and their capacity, and submits an inventory feed for the node on the Vendor API.",
+     "flows": [
+      "Advertised Availability"
+     ]
+    },
+    {
+     "name": "Process the feed",
+     "summary": "Vendor Connectivity processes the submission asynchronously and applies the feed to Offer Availability.",
+     "flows": [
+      "Vendor Inventory Feed",
+      "Submission Processing"
+     ]
+    },
+    {
+     "name": "Update the listings",
+     "summary": "Offer Availability applies the feed and announces the listings whose availability changed.",
+     "flows": [
+      "Inventory Feed Application"
+     ]
+    },
+    {
+     "name": "Reach the shopper, sourcing and sellers",
+     "summary": "Product Discovery updates the product view, Order Sourcing its candidate nodes and Seller Inbound its placement advice.",
+     "flows": [
+      "Product View Projection",
+      "Read Model Maintenance",
+      "Placement Advisory"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "getTransaction",
+      "submitInventory"
+     ],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "applyInventoryFeed"
+     ],
+     "starters": [
+      "vendor connectivity"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ListingAvailabilityChanged"
+     ],
+     "calls": [],
+     "starters": [
+      "seller"
+     ]
+    }
+   ],
+   "systems": [
+    "Delivery Promise",
+    "Inventory Storage",
+    "Last Mile Delivery",
+    "Linehaul Transportation",
+    "Network Fulfillment",
+    "Node Performance",
+    "Node Topology",
+    "Offer Availability",
+    "Order Sourcing",
+    "Pricing",
+    "Process Path Management",
+    "Product Content",
+    "Product Discovery",
+    "Seller Inbound",
+    "Vendor Connectivity",
+    "Wes Work Planning"
+   ]
+  },
+  {
+   "id": "node-onboarding",
+   "name": "Fulfilment node onboarding",
+   "summary": "A new vendor joins the retail network and its node is declared, activated and wired to lanes, so orders can be promised from it.",
+   "outcome": "The node is active: departures are scheduled from it and delivery promises can use it.",
+   "starter": "network partner manager",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Onboard the vendor",
+     "summary": "The network partner manager opens the vendor account in Vendor Connectivity.",
+     "flows": [
+      "Vendor Onboarding"
+     ]
+    },
+    {
+     "name": "Register the node",
+     "summary": "The node is registered in Node Topology, by a network planner or from the vendor's own request through the Vendor API.",
+     "flows": [
+      "Vendor Node Registration",
+      "Node Registration"
+     ]
+    },
+    {
+     "name": "Declare what the node can do",
+     "summary": "The operational profile (cut-offs, handling time) is declared. The warehouse sends its own through Network Fulfillment and the Vendor API; a fulfilment centre cannot be activated without a complete one.",
+     "flows": [
+      "Node Profile Declaration",
+      "Vendor Node Profile Declaration",
+      "Operational Profile Declaration"
+     ]
+    },
+    {
+     "name": "Activate it and connect it",
+     "summary": "The network planner activates the node, opens lanes to other nodes and assigns the postal areas a delivery station serves.",
+     "flows": [
+      "Node Activation",
+      "Lane Opening",
+      "Service Area Assignment"
+     ]
+    },
+    {
+     "name": "Let the network use it",
+     "summary": "Linehaul Transportation schedules departures from the node, and Vendor Connectivity, Offer Availability, Last Mile Delivery and Delivery Promise update their own view of the network.",
+     "flows": [
+      "Pickup Planning",
+      "Vendor Node Tracking",
+      "Node Sellability",
+      "Station Tracking",
+      "Network Topology Tracking"
+     ]
+    },
+    {
+     "name": "Promise deliveries from it",
+     "summary": "Delivery Promise and Order Sourcing take the new departures into account when they quote and source.",
+     "flows": [
+      "Departure Tracking",
+      "Read Model Maintenance"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "network planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "registerNode"
+     ],
+     "starters": [
+      "network planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "declareOperationalProfile"
+     ],
+     "starters": [
+      "network planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "LaneOpened",
+      "NodeActivated",
+      "ServiceAreaAssigned"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "DepartureCancelled",
+      "DepartureScheduled",
+      "LaneClosed",
+      "LaneOpened",
+      "ListingRestored",
+      "ListingSuppressed",
+      "NodeActivated",
+      "NodeOperationalProfileDeclared",
+      "NodeRegistered",
+      "NodeRetired",
+      "NodeSuspended",
+      "RegionDefined",
+      "ServiceAreaAssigned"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Delivery Promise",
+    "Last Mile Delivery",
+    "Linehaul Transportation",
+    "Network Fulfillment",
+    "Node Performance",
+    "Node Topology",
+    "Offer Availability",
+    "Order Sourcing",
+    "Vendor Connectivity"
+   ]
+  },
+  {
+   "id": "node-performance-loop",
+   "name": "Node performance to better promises",
+   "summary": "How well a node keeps its promises is measured continuously and feeds back into who gets the next order.",
+   "outcome": "Quoting and sourcing use the measured performance of every node.",
+   "starter": "Delivery Promise",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Judge every promise",
+     "summary": "Delivery Promise judges each promise as kept or broken from the package events.",
+     "flows": [
+      "Promise Judgement"
+     ]
+    },
+    {
+     "name": "Score the node",
+     "summary": "Node Performance collects promises, handovers, acknowledgements and feeds, and a scheduler recomputes the scorecard and the fast-tier eligibility.",
+     "flows": [
+      "Promise Observation",
+      "Handover Observation",
+      "Acknowledgement And Inbound Observation",
+      "Inventory Feed Observation",
+      "Scorecard Recompute",
+      "Fast Tier Eligibility"
+     ]
+    },
+    {
+     "name": "Use the score",
+     "summary": "Delivery Promise limits the fast tier to eligible nodes and Order Sourcing weighs the scorecard when it chooses a node.",
+     "flows": [
+      "Node Scorecard Tracking",
+      "Node Tier Eligibility",
+      "Read Model Maintenance"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "PromiseBroken",
+      "PromiseKept"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "NodeScorecardUpdated",
+      "NodeTierEligibilityChanged"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Delivery Promise",
+    "Last Mile Delivery",
+    "Linehaul Transportation",
+    "Node Performance",
+    "Node Topology",
+    "Offer Availability",
+    "Order Sourcing",
+    "Shipping And Tracking",
+    "Vendor Connectivity"
+   ]
+  },
+  {
+   "id": "node-refusal-resourcing",
+   "name": "Node refusal and re-sourcing",
+   "summary": "A node rejects a purchase order or never answers it; the network excludes that node and sends the work to the next best one.",
+   "outcome": "Another node holds a purchase order for the shipment, or the shipment is declared unsourceable.",
+   "starter": "Vendor Connectivity",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Refuse or let it expire",
+     "summary": "The node rejects the purchase order on the Vendor API, or the answer deadline passes and Vendor Connectivity expires it.",
+     "flows": [
+      "Purchase Order Acknowledgement",
+      "Purchase Order Expiry"
+     ]
+    },
+    {
+     "name": "Choose another node",
+     "summary": "Order Sourcing excludes the node that refused and queues the shipment for the next best candidate, or declares it unsourceable when none is left.",
+     "flows": [
+      "Node Refusal Handling",
+      "Consolidated Release"
+     ]
+    },
+    {
+     "name": "Release it to the new node",
+     "summary": "The queue sweep releases the shipment to the new node, and Linehaul Transportation moves the volume it expects.",
+     "flows": [
+      "Node Release",
+      "Expected Volume Tracking"
+     ]
+    },
+    {
+     "name": "Issue a new purchase order",
+     "summary": "Vendor Connectivity issues a purchase order for the new node.",
+     "flows": [
+      "Purchase Order Issuance"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "PurchaseOrderExpired",
+      "PurchaseOrderRejected"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "FulfillmentReassigned"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "FulfillmentCancelled",
+      "FulfillmentReleasedToNode"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Linehaul Transportation",
+    "Order Sourcing",
+    "Shipping And Tracking",
+    "Vendor Connectivity"
+   ]
+  },
+  {
+   "id": "order-cancellation",
+   "name": "Order cancellation",
+   "summary": "A shopper cancels an order; the retail network cancels the fulfilment, withdraws the purchase order from the node, releases the promise and updates the shopper.",
+   "outcome": "The fulfilment and purchase order are cancelled, the promise capacity is released and the shopper sees the cancellation.",
+   "starter": "shopper",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Request the cancellation",
+     "summary": "The shopper asks Customer Ordering to cancel every group not yet locked; Order Sourcing cancels the fulfilment (or refuses when it is already locked).",
+     "flows": [
+      "Order Cancellation"
+     ]
+    },
+    {
+     "name": "Withdraw the purchase order",
+     "summary": "Vendor Connectivity cancels the node's purchase order and Linehaul Transportation drops the expected volume.",
+     "flows": [
+      "Purchase Order Cancellation",
+      "Expected Volume Tracking"
+     ]
+    },
+    {
+     "name": "Release the promise and update the shopper",
+     "summary": "Customer Ordering records the fulfilment as cancelled and Delivery Promise cancels the confirmed promise, freeing its capacity.",
+     "flows": [
+      "Fulfilment Follow Up",
+      "Promise Cancellation"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "FulfillmentCancelled"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "FulfillmentCancelled"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Inventory Storage",
+    "Linehaul Transportation",
+    "Order Management",
+    "Order Sourcing",
+    "Shipping And Tracking",
+    "Vendor Connectivity"
+   ]
+  },
+  {
+   "id": "order-to-node-acceptance",
+   "name": "Order to node acceptance",
+   "summary": "A shopper checks delivery options, places an order with a confirmed delivery promise, and the retail network sources it to a fulfilment node that accepts the purchase order and locks the work.",
+   "outcome": "The fulfilment is locked to a node that accepted it, linehaul capacity is booked, and the shopper's order shows it is being fulfilled.",
+   "starter": "shopper",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "See delivery options in the cart",
+     "summary": "Shopping Cart asks Delivery Promise for delivery offers per speed tier for the cart's items and destination, so the shopper sees when the order can arrive.",
+     "flows": [
+      "Delivery Quoting"
+     ]
+    },
+    {
+     "name": "Place the order and confirm the promise",
+     "summary": "The shopper places the order in Customer Ordering, which makes and confirms the delivery promise with Delivery Promise and announces the order as placed.",
+     "flows": [
+      "Order Placement",
+      "Promise Confirmation"
+     ]
+    },
+    {
+     "name": "Source the order to a node",
+     "summary": "Order Sourcing takes the placed order, picks the fulfilment node that can keep the promise and releases the fulfilment to it (or flags it unsourceable).",
+     "flows": [
+      "Node Release"
+     ]
+    },
+    {
+     "name": "Hand the purchase order to the node",
+     "summary": "Vendor Connectivity turns the release into a purchase order on the Vendor API; the warehouse's Network Fulfillment polls it, books the order into Order Management and acknowledges it.",
+     "flows": [
+      "Purchase Order Issuance",
+      "Network Demand Answering"
+     ]
+    },
+    {
+     "name": "Lock the fulfilment and book transport",
+     "summary": "The node's acceptance locks the fulfilment in Order Sourcing, and Linehaul Transportation books a departure for the locked volume.",
+     "flows": [
+      "Release Lock",
+      "Book On Lock"
+     ]
+    },
+    {
+     "name": "Update the shopper's order",
+     "summary": "Customer Ordering follows the fulfilment status (locked, shipped, unsourceable, cancelled) and keeps the shopper's order view current.",
+     "flows": [
+      "Fulfilment Follow Up"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "quoteDeliveryOffers"
+     ],
+     "starters": [
+      "shopper"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "CustomerOrderPlaced"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "FulfillmentReleasedToNode"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "getPurchaseOrder",
+      "getTransaction",
+      "listVendorNodes",
+      "pollPurchaseOrders",
+      "registerVendorNode",
+      "submitAcknowledgement"
+     ],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "FulfillmentLocked"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Linehaul Transportation",
+    "Network Fulfillment",
+    "Order Management",
+    "Order Sourcing",
+    "Shopping Cart",
+    "Vendor Connectivity"
+   ]
+  },
+  {
+   "id": "parcel-to-doorstep",
+   "name": "Parcel to doorstep",
+   "summary": "A shipped package is labelled, carried on the linehaul to a delivery station, delivered by a driver, and its delivery is confirmed to the order and the shopper.",
+   "outcome": "The package is delivered, the fulfilment is closed as delivered and the shopper is notified.",
+   "starter": "network fulfillment",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Label the package",
+     "summary": "The node requests labels through Vendor Connectivity; Shipping and Tracking issues the shipping label using the order's ship-to address from Customer Ordering.",
+     "flows": [
+      "Shipping Label Request",
+      "Label Issuing"
+     ]
+    },
+    {
+     "name": "Carry it on the linehaul",
+     "summary": "Linehaul Transportation learns the expected volume from issued labels, sort-centre operators build and dispatch the load, and receive it at the destination node.",
+     "flows": [
+      "Expected Volume Tracking",
+      "Load Building",
+      "Load Dispatch",
+      "Load Receipt"
+     ]
+    },
+    {
+     "name": "Induct at the station and start the route",
+     "summary": "Last Mile Delivery inducts the arriving packages into a delivery wave, and the station planner starts the route, putting the package out for delivery.",
+     "flows": [
+      "Package Induction",
+      "Route Start"
+     ]
+    },
+    {
+     "name": "Attempt the delivery",
+     "summary": "The delivery driver records the delivery attempt at the door.",
+     "flows": [
+      "Delivery Attempt Recording"
+     ]
+    },
+    {
+     "name": "Confirm the delivery",
+     "summary": "Shipping and Tracking folds the last-mile scans into the package journey and declares the package delivered; Order Sourcing closes the fulfilment as delivered.",
+     "flows": [
+      "Consumed Scan Folding",
+      "Delivery Confirmation"
+     ]
+    },
+    {
+     "name": "Notify the shopper",
+     "summary": "Customer Ordering turns the delivery into the shopper's notice.",
+     "flows": [
+      "Shopper Notification"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "LabelIssued"
+     ],
+     "calls": [
+      "issueLabel"
+     ],
+     "starters": [
+      "sort centre operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "LoadArrived"
+     ],
+     "calls": [],
+     "starters": [
+      "station planner"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "delivery driver"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "DeliveryAttempted"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "PackageDelivered"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Last Mile Delivery",
+    "Linehaul Transportation",
+    "Order Sourcing",
+    "Shipping And Tracking",
+    "Vendor Connectivity"
+   ]
+  },
+  {
+   "id": "pick-face-replenishment",
+   "name": "Pick face replenishment",
+   "summary": "A forward pick face runs low; the system asks for stock from reserve and the floor refills it before pickers run out.",
+   "outcome": "The pick face is full again and the request is closed.",
+   "starter": "Pick Face Replenishment",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Notice the low pick face",
+     "summary": "Pick Face Replenishment follows the stock level of every bin and requests a replenishment when a pick face falls below its policy.",
+     "flows": [
+      "Pick Face Detection"
+     ]
+    },
+    {
+     "name": "Create the work",
+     "summary": "WES Work Planning creates a replenishment work unit.",
+     "flows": [
+      "Pick Face Replenishment Work"
+     ]
+    },
+    {
+     "name": "Release the work",
+     "summary": "The work unit is released to the floor with the rest of the work.",
+     "flows": [
+      "Waveless Release"
+     ]
+    },
+    {
+     "name": "Refill the pick face",
+     "summary": "Fulfillment Execution creates the task and a floor associate completes it.",
+     "flows": [
+      "Task Creation",
+      "Task Completion"
+     ]
+    },
+    {
+     "name": "Record the move",
+     "summary": "Inventory Storage relocates the stock from reserve to the pick face.",
+     "flows": [
+      "Relocation"
+     ]
+    },
+    {
+     "name": "Close the request",
+     "summary": "Pick Face Replenishment sees the relocation and completes the request.",
+     "flows": [
+      "Replenishment Completion"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "ReplenishmentRequested"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "WorkReleased"
+     ],
+     "calls": [],
+     "starters": [
+      "floor associate",
+      "floor supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TaskCompleted"
+     ],
+     "calls": [],
+     "starters": [
+      "inventory operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "StockRelocated"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Facility Layout",
+    "Fulfillment Execution",
+    "Inventory Storage",
+    "Pick Face Replenishment",
+    "Process Path Management",
+    "Wes Work Planning"
+   ]
+  },
+  {
+   "id": "seller-suspension",
+   "name": "Seller suspension",
+   "summary": "A seller breaks the rules and is suspended; every listing of that seller stops being sellable until the seller is reinstated.",
+   "outcome": "The seller's listings are hidden from shoppers and from order sourcing, and come back on reinstatement.",
+   "starter": "seller operator",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Suspend or reinstate the seller",
+     "summary": "A seller operator suspends the seller in Seller Inbound, or reinstates them later.",
+     "flows": [
+      "Seller Suspension"
+     ]
+    },
+    {
+     "name": "Suppress or restore the listings",
+     "summary": "Offer Availability suppresses the seller's listings, or restores them on reinstatement.",
+     "flows": [
+      "Seller Sellability"
+     ]
+    },
+    {
+     "name": "Hide them from shoppers and sourcing",
+     "summary": "Product Discovery removes the listings from the product view and Order Sourcing stops counting on them.",
+     "flows": [
+      "Product View Projection",
+      "Read Model Maintenance"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "SellerReinstated",
+      "SellerSuspended"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ListingRestored",
+      "ListingSuppressed"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Delivery Promise",
+    "Last Mile Delivery",
+    "Linehaul Transportation",
+    "Node Performance",
+    "Node Topology",
+    "Offer Availability",
+    "Order Sourcing",
+    "Pricing",
+    "Product Content",
+    "Product Discovery",
+    "Seller Inbound"
+   ]
+  },
+  {
+   "id": "shift-to-measured-performance",
+   "name": "Shift to measured performance",
+   "summary": "An associate starts a shift, is assigned to a path and works; the measured rate improves the next shift plan.",
+   "outcome": "Actual performance is scored against the standard and the planned rate follows the measured one.",
+   "starter": "shift supervisor",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Start the shift",
+     "summary": "The shift supervisor starts the associate's shift in Workforce Management.",
+     "flows": [
+      "Associate Shift Start"
+     ]
+    },
+    {
+     "name": "Assign people to paths",
+     "summary": "The supervisor assigns associates to process paths and watches the staffing gap.",
+     "flows": [
+      "Labor Assignment",
+      "Staffing Gap Monitoring"
+     ]
+    },
+    {
+     "name": "Do the work",
+     "summary": "Associates claim tasks at their station and complete them in Fulfillment Execution.",
+     "flows": [
+      "Task Claiming",
+      "Task Completion"
+     ]
+    },
+    {
+     "name": "Score the work",
+     "summary": "Labor Performance scores each completed task against its engineered standard.",
+     "flows": [
+      "Task Performance Scoring"
+     ]
+    },
+    {
+     "name": "Feed the next plan",
+     "summary": "Workforce Management caches the measured rate and uses it to propose heads for the next shift.",
+     "flows": [
+      "Measured Rate Cache"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "shift supervisor"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "floor associate"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TaskCompleted"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TaskPerformanceRecorded"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Fulfillment Execution",
+    "Labor Performance",
+    "Task Interleaving",
+    "Workforce Management"
+   ]
+  },
+  {
+   "id": "silent-package-to-lost",
+   "name": "Silent package to lost package",
+   "summary": "No scan arrives for a package for too long; the network raises an exception, and declares the package lost when the silence goes on.",
+   "outcome": "The loss is visible to the shopper and the broken promise counts in the node scorecard.",
+   "starter": "Shipping And Tracking",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Notice the silence",
+     "summary": "A sweep in Shipping and Tracking raises an exception for a package with no recent scan, and later declares an in-transit package lost when nobody answers.",
+     "flows": [
+      "Exception On Silence"
+     ]
+    },
+    {
+     "name": "Revise, judge and tell the shopper",
+     "summary": "Delivery Promise puts the promise at risk and revises it, or judges it broken; Customer Ordering updates tracking and tells the shopper about a loss.",
+     "flows": [
+      "Promise Re Promising",
+      "Promise Judgement",
+      "Package Journey Follow Up",
+      "Shopper Notification"
+     ]
+    },
+    {
+     "name": "Count it in the scorecard",
+     "summary": "Node Performance records kept and broken promises for the node scorecard.",
+     "flows": [
+      "Promise Observation"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "PackageExceptionRaised",
+      "PackageLost"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "PromiseBroken",
+      "PromiseKept"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Last Mile Delivery",
+    "Linehaul Transportation",
+    "Node Performance",
+    "Order Sourcing",
+    "Shipping And Tracking"
+   ]
+  },
+  {
+   "id": "slot-plan-to-relocation",
+   "name": "Slot plan to relocated stock",
+   "summary": "Fast-moving products deserve the best pick slots; a planner approves a new slot plan and the floor moves the stock.",
+   "outcome": "The stock sits in its planned slots and the plan shows which moves are done.",
+   "starter": "slotting planner",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Learn demand, products and layout",
+     "summary": "Slotting Optimization keeps its own copy of the demand per product, the product sizes and the slots.",
+     "flows": [
+      "Local Demand Copy",
+      "Local Product Copy",
+      "Local Layout Copy"
+     ]
+    },
+    {
+     "name": "Generate a slot plan",
+     "summary": "A slotting planner generates a draft plan.",
+     "flows": [
+      "Slot Plan Generation"
+     ]
+    },
+    {
+     "name": "Approve the plan",
+     "summary": "The planner approves or rejects the draft.",
+     "flows": [
+      "Slot Plan Decision"
+     ]
+    },
+    {
+     "name": "Turn the plan into work",
+     "summary": "WES Work Planning creates one relocation work unit per move, and Pick Face Replenishment learns the new forward pick faces.",
+     "flows": [
+      "Slot Plan Relocation",
+      "Forward Assignment Sync",
+      "Slot Plan Application"
+     ]
+    },
+    {
+     "name": "Release the work",
+     "summary": "The relocation work is released to the floor with the rest of the work.",
+     "flows": [
+      "Waveless Release"
+     ]
+    },
+    {
+     "name": "Move the stock",
+     "summary": "Fulfillment Execution creates the relocation tasks and floor associates complete them.",
+     "flows": [
+      "Task Creation",
+      "Task Completion"
+     ]
+    },
+    {
+     "name": "Record the new location",
+     "summary": "Inventory Storage relocates the stock when the task is completed.",
+     "flows": [
+      "Relocation"
+     ]
+    },
+    {
+     "name": "Track the plan",
+     "summary": "Slotting Optimization marks the move as executed.",
+     "flows": [
+      "Slot Plan Execution Tracking"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "slotting planner"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "slotting planner"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "SlotPlanApproved"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "WorkReleased"
+     ],
+     "calls": [],
+     "starters": [
+      "floor associate",
+      "floor supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TaskCompleted"
+     ],
+     "calls": [],
+     "starters": [
+      "inventory operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "StockRelocated"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Facility Layout",
+    "Fulfillment Execution",
+    "Inventory Storage",
+    "Order Management",
+    "Pick Face Replenishment",
+    "Process Path Management",
+    "Product Master",
+    "Slotting Optimization",
+    "Wes Work Planning"
+   ]
+  },
+  {
+   "id": "stock-discrepancy-to-resolution",
+   "name": "Stock discrepancy to resolution",
+   "summary": "A cycle count finds a different quantity than the system; the difference is reported and someone looks for the cause.",
+   "outcome": "The missing units are out of usable stock, or the surplus is explained, and the case is resolved.",
+   "starter": "inventory controller",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Count the bin",
+     "summary": "An inventory controller records a physical count in Inventory Storage. A shortfall marks the missing units as unlocated; a surplus is only reported, never added to stock by the count.",
+     "flows": [
+      "Cycle Count"
+     ]
+    },
+    {
+     "name": "Open a case",
+     "summary": "Exception Management opens a problem-solve case from the discrepancy.",
+     "flows": [
+      "Inventory Exception Intake",
+      "Problem Solve Intake"
+     ]
+    },
+    {
+     "name": "Triage and assign it",
+     "summary": "An operator triages the case and assigns it.",
+     "flows": [
+      "Case Triage",
+      "Case Assignment"
+     ]
+    },
+    {
+     "name": "Resolve it",
+     "summary": "The operator resolves the case with its cause.",
+     "flows": [
+      "Case Resolution"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "DiscrepancyDetected",
+      "ItemUnlocated"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "operator"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "operator"
+     ]
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Exception Management",
+    "Fulfillment Execution",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Network Fulfillment",
+    "Outbound Shipping",
+    "Returns Processing",
+    "Wes Work Planning",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "task-interleaving",
+   "name": "Next task close by",
+   "summary": "After a task ends the system recommends the nearby task that saves the associate an empty walk.",
+   "outcome": "The associate claims a nearby task, and the hint is recorded as used.",
+   "starter": "floor associate",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Finish a task",
+     "summary": "A floor associate completes a task in Fulfillment Execution.",
+     "flows": [
+      "Task Completion"
+     ]
+    },
+    {
+     "name": "Recommend the next one",
+     "summary": "Task Interleaving keeps the pool of open tasks and issues a hint for the station that just finished.",
+     "flows": [
+      "Open Task Tracking",
+      "Hint Issuance"
+     ]
+    },
+    {
+     "name": "Claim the next task",
+     "summary": "Fulfillment Execution uses the hint as a tie-break when the station pulls its next task; it never overrides priority.",
+     "flows": [
+      "Task Claiming"
+     ]
+    },
+    {
+     "name": "Learn from it",
+     "summary": "Task Interleaving marks the hint as consumed when the claimed task is the one it recommended.",
+     "flows": [
+      "Hint Consumption"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "TaskCompleted"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "InterleavingHintIssued"
+     ],
+     "calls": [],
+     "starters": [
+      "floor associate"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TaskClaimed"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Fulfillment Execution",
+    "Task Interleaving"
+   ]
+  },
+  {
+   "id": "transport-disruption-repromise",
+   "name": "Transport disruption to new promise",
+   "summary": "A departure is cancelled after orders were promised on it; the network finds another way, revises the promise and tells the shopper.",
+   "outcome": "The shopper holds a revised delivery promise, or the order is cancelled when no promise can be kept.",
+   "starter": "network ops planner",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Lose the departure",
+     "summary": "A network ops planner cancels a departure, or a suspended node cancels its own; Linehaul Transportation moves the bookings to another departure or reports that it cannot.",
+     "flows": [
+      "Departure Cancellation"
+     ]
+    },
+    {
+     "name": "Rework the promise",
+     "summary": "Delivery Promise flags the promises at risk and revises each one, or declares it unkeepable.",
+     "flows": [
+      "Promise Risk Flagging",
+      "Promise Re Promising"
+     ]
+    },
+    {
+     "name": "Re-source and tell the shopper",
+     "summary": "Order Sourcing re-plans the shipment under the revised promise, Customer Ordering tells the shopper, and an order whose promise cannot be kept is cancelled.",
+     "flows": [
+      "Promise Revision",
+      "Promise Follow Up",
+      "Shopper Notification",
+      "Cancel On Unfulfillable"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "BookingFailed",
+      "BookingMoved",
+      "DepartureCancelled"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "proven",
+     "events": [
+      "PromiseAtRisk",
+      "PromiseRevised",
+      "PromiseUnkeepable"
+     ],
+     "calls": [],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Last Mile Delivery",
+    "Linehaul Transportation",
+    "Node Topology",
+    "Order Sourcing",
+    "Shipping And Tracking"
+   ]
+  },
+  {
+   "id": "truck-visit",
+   "name": "A truck visit through the yard",
+   "summary": "A carrier books a dock, arrives, is docked, worked and leaves; the dock plan and the yard stay in step by events.",
+   "outcome": "The trailer has left the site and its appointment is completed.",
+   "starter": "dock planner",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Book the dock",
+     "summary": "A dock planner books the appointment in Dock Scheduling.",
+     "flows": [
+      "Appointment Booking"
+     ]
+    },
+    {
+     "name": "Prepare for the arrival",
+     "summary": "Yard Management, Inbound Receiving and Warehouse Planning take the appointment into their own plans.",
+     "flows": [
+      "Appointment Copy",
+      "Dock Appointment Local Copy",
+      "Inbound Capacity Planning"
+     ]
+    },
+    {
+     "name": "Admit the truck",
+     "summary": "The gate clerk checks the visit in and verifies the seal, or turns the truck away.",
+     "flows": [
+      "Gate Admission",
+      "Seal Verification"
+     ]
+    },
+    {
+     "name": "Bring it to the door",
+     "summary": "Dock Scheduling marks the appointment as arrived; a hostler moves the trailer to its door and a dock operator secures it.",
+     "flows": [
+      "Arrival Tracking",
+      "Trailer Movement",
+      "Trailer Securing"
+     ]
+    },
+    {
+     "name": "Work the door",
+     "summary": "Dock operators start and complete the door work; if the trailer was docked at another door, the appointment follows it.",
+     "flows": [
+      "Door Work",
+      "Door Reassignment",
+      "Trailer Movement"
+     ]
+    },
+    {
+     "name": "Undock and leave",
+     "summary": "Undocking completes the appointment, and the gate clerk checks the visit out.",
+     "flows": [
+      "Appointment Completion",
+      "Gate Departure"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "DockAppointmentBooked"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "gate clerk"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "VisitCheckedIn"
+     ],
+     "calls": [],
+     "starters": [
+      "dock operator",
+      "gate clerk",
+      "hostler",
+      "yard supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "DockAppointmentCancelled",
+      "DockAppointmentNoShow",
+      "DockAppointmentRescheduled",
+      "ReceiptClosed",
+      "TrailerDocked"
+     ],
+     "calls": [],
+     "starters": [
+      "dock operator",
+      "gate clerk",
+      "hostler",
+      "yard supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "TrailerUndocked"
+     ],
+     "calls": [],
+     "starters": [
+      "gate clerk"
+     ]
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Inbound Receiving",
+    "Warehouse Planning",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "warehouse-order-to-shipment",
+   "name": "Warehouse order to shipment",
+   "summary": "A fulfilment node of the warehouse-systems fleet accepts a network order, allocates stock, picks, packs and loads it, and confirms the shipment back to the retail network.",
+   "outcome": "The package left the warehouse on a trailer, the retail network marked the fulfilment shipped and the shopper was told.",
+   "starter": "Network Fulfillment",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Accept the network order",
+     "summary": "Network Fulfillment polls purchase orders from the Vendor API, acknowledges them and hands each one to Order Management as a warehouse order.",
+     "flows": [
+      "Network Demand Answering"
+     ]
+    },
+    {
+     "name": "Allocate stock",
+     "summary": "Order Management receives the order, reserves usable stock in Inventory Storage and announces the order as allocated.",
+     "flows": [
+      "Order Intake"
+     ]
+    },
+    {
+     "name": "Plan and release the work",
+     "summary": "WES Work Planning turns the allocated order into work units on a process path and releases the next unit to the floor when capacity allows.",
+     "flows": [
+      "Work Intake",
+      "Waveless Release"
+     ]
+    },
+    {
+     "name": "Pick the items",
+     "summary": "Fulfillment Execution creates the pick tasks, floor associates complete them, and Inventory Storage records the stock as picked.",
+     "flows": [
+      "Task Creation",
+      "Task Completion",
+      "Pick Confirmation"
+     ]
+    },
+    {
+     "name": "Pack, weigh and manifest",
+     "summary": "Floor associates seal the package; the SLAM weigh-check labels it and manifests it for shipping (or diverts it to problem solve).",
+     "flows": [
+      "Package Sealing",
+      "Slam Weigh Check"
+     ]
+    },
+    {
+     "name": "Load the trailer and depart",
+     "summary": "Outbound Shipping plans the load, dock operators load the package on the trailer docked by Yard Management, and the trailer's departure confirms the shipment.",
+     "flows": [
+      "Load Planning",
+      "Load Execution",
+      "Ship Confirm On Departure"
+     ]
+    },
+    {
+     "name": "Confirm the shipment to the retail network",
+     "summary": "Network Fulfillment closes the network order and reports the shipment (and requests labels) on the Vendor API. Order Management can close its own order from the same event; that consumer is switched off in the reference deployment.",
+     "flows": [
+      "Shipment Confirmation"
+     ]
+    },
+    {
+     "name": "Mark the order shipped and tell the shopper",
+     "summary": "Order Sourcing marks the fulfilment shipped from the vendor's confirmation, and Customer Ordering decides the shopper notice.",
+     "flows": [
+      "Shipment Tracking",
+      "Shopper Notification"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [],
+     "calls": [
+      "cancelOrder",
+      "receiveOrder"
+     ],
+     "starters": [
+      "customer"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "OrderAllocated",
+      "OrderPartiallyAllocated"
+     ],
+     "calls": [],
+     "starters": [
+      "supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "WorkReleased"
+     ],
+     "calls": [],
+     "starters": [
+      "floor associate",
+      "floor supervisor",
+      "inventory operator"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "floor associate"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "PackageDiverted",
+      "PackageManifested"
+     ],
+     "calls": [],
+     "starters": [
+      "dock operator",
+      "load supervisor"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "ShipmentConfirmed"
+     ],
+     "calls": [],
+     "starters": [
+      "operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "VendorShipmentConfirmed"
+     ],
+     "calls": [
+      "getTransaction",
+      "requestLabel",
+      "submitShipmentConfirmation"
+     ],
+     "starters": []
+    }
+   ],
+   "systems": [
+    "Customer Ordering",
+    "Delivery Promise",
+    "Fulfillment Execution",
+    "Inventory Storage",
+    "Network Fulfillment",
+    "Network Inventory Planning",
+    "Order Management",
+    "Order Sourcing",
+    "Outbound Shipping",
+    "Process Path Management",
+    "Shipping And Tracking",
+    "Vendor Connectivity",
+    "Wes Work Planning",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "warehouse-site-setup",
+   "name": "Set up a warehouse site",
+   "summary": "A new building is laid out and its process paths are defined; the operational contexts learn both from events.",
+   "outcome": "Stock can be placed in the building and work can flow along its process paths.",
+   "starter": "facility operator",
+   "starterKind": "human",
+   "stages": [
+    {
+     "name": "Lay out the building",
+     "summary": "A facility operator registers the site, its zones, aisles and location slots, or imports the whole layout at once, in Facility Layout.",
+     "flows": [
+      "Site Registration",
+      "Zone Registration",
+      "Aisle Registration",
+      "Location Slot Registration",
+      "Facility Layout Import"
+     ]
+    },
+    {
+     "name": "Learn the layout",
+     "summary": "Storage, docks, the yard, slotting, replenishment, interleaving, shipping and capacity planning keep their own copy of the locations.",
+     "flows": [
+      "Facility Classification Sync",
+      "Door Copy Maintenance",
+      "Location Copy",
+      "Local Layout Copy",
+      "Location Geometry Tracking",
+      "Staging Location Sync",
+      "Capacity Composition"
+     ]
+    },
+    {
+     "name": "Define the process paths",
+     "summary": "A catalogue operator defines the process paths, their flows and the cut-off schedule in Process Path Management.",
+     "flows": [
+      "Process Path Definition",
+      "Process Flow Definition",
+      "Cpt Schedule Definition"
+     ]
+    },
+    {
+     "name": "Adopt the process paths",
+     "summary": "Order Management, WES Work Planning, Workforce Management, Fulfillment Execution, Dock Scheduling and Outbound Shipping take the paths and cut-offs they work with.",
+     "flows": [
+      "Path Selection",
+      "Process Path Catalogue",
+      "Process Path Catalogue Sync",
+      "Task Creation",
+      "Cpt Copy Maintenance",
+      "Cutoff Schedule Sync"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "LocationGeometryUpdated",
+      "LocationSlotRegistered",
+      "ZoneRegistered"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "catalogue operator"
+     ]
+    },
+    {
+     "status": "proven",
+     "events": [
+      "CPTScheduleChanged",
+      "ProcessPathCreated"
+     ],
+     "calls": [],
+     "starters": [
+      "floor associate",
+      "floor supervisor"
+     ]
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Facility Layout",
+    "Fulfillment Execution",
+    "Inventory Storage",
+    "Order Management",
+    "Outbound Shipping",
+    "Process Path Management",
+    "Product Master",
+    "Slotting Optimization",
+    "Task Interleaving",
+    "Warehouse Planning",
+    "Wes Work Planning",
+    "Workforce Management",
+    "Yard Management"
+   ]
+  },
+  {
+   "id": "yard-problem-to-resolution",
+   "name": "Yard problem to resolution",
+   "summary": "A truck does not show up, stays too long, is turned away or arrives with a broken seal; one case follows the problem to its end.",
+   "outcome": "The case is resolved, or escalated when its deadline passes.",
+   "starter": "Yard Management",
+   "starterKind": "system",
+   "stages": [
+    {
+     "name": "Notice the problem",
+     "summary": "Schedules detect no-shows and long dwell times, the gate clerk checks seals and turns trucks away, and the yard supervisor closes the yard check.",
+     "flows": [
+      "No Show Detection",
+      "Dwell Monitoring",
+      "Seal Verification",
+      "Gate Admission",
+      "Yard Check"
+     ]
+    },
+    {
+     "name": "Open a case",
+     "summary": "Exception Management opens a case, or adds the fact to a case that is already open.",
+     "flows": [
+      "Yard Exception Intake",
+      "Problem Solve Intake"
+     ]
+    },
+    {
+     "name": "Triage and assign it",
+     "summary": "An operator triages and assigns the case; a schedule escalates cases that run past their deadline.",
+     "flows": [
+      "Case Triage",
+      "Case Assignment",
+      "Sla Monitoring"
+     ]
+    },
+    {
+     "name": "Resolve it",
+     "summary": "The operator resolves the case.",
+     "flows": [
+      "Case Resolution"
+     ]
+    }
+   ],
+   "handoffs": [
+    {
+     "status": "proven",
+     "events": [
+      "DockAppointmentNoShow",
+      "SealExceptionRaised",
+      "TrailerDwellExceeded",
+      "VisitRejected",
+      "YardCheckClosed"
+     ],
+     "calls": [],
+     "starters": []
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "operator"
+     ]
+    },
+    {
+     "status": "manual",
+     "events": [],
+     "calls": [],
+     "starters": [
+      "operator"
+     ]
+    }
+   ],
+   "systems": [
+    "Dock Scheduling",
+    "Exception Management",
+    "Fulfillment Execution",
+    "Inbound Receiving",
+    "Inventory Storage",
+    "Network Fulfillment",
+    "Outbound Shipping",
+    "Returns Processing",
+    "Wes Work Planning",
+    "Yard Management"
+   ]
+  }
+ ],
+ "topics": [
+  {
+   "producer": "amr-fleet-control",
+   "topic": "warehouse.amr-fleet-control.events",
+   "events": {
+    "ContainerPickedUp": [
+     "material-flow-control"
+    ],
+    "DeadlockDetected": [],
+    "FleetCapacityChanged": [
+     "material-flow-control"
+    ],
+    "LegAssigned": [
+     "material-flow-control"
+    ],
+    "LegCompleted": [
+     "material-flow-control"
+    ],
+    "LegFailed": [
+     "material-flow-control"
+    ],
+    "RobotStateChanged": [],
+    "TrafficAreaClearanceStalled": [
+     "material-flow-control"
+    ],
+    "TrafficAreaClosed": [
+     "material-flow-control"
+    ],
+    "TrafficAreaClosureReverted": [
+     "material-flow-control"
+    ],
+    "TrafficAreaReopened": [
+     "material-flow-control"
+    ]
+   }
+  },
+  {
+   "producer": "asrs-control",
+   "topic": "warehouse.asrs-control.events",
+   "events": {
+    "AsrsCapacityChanged": [
+     "material-flow-control"
+    ],
+    "ContainerDisplacedAtPort": [],
+    "ContainerPresentedAtPort": [
+     "material-flow-control"
+    ],
+    "ContainerStored": [
+     "material-flow-control"
+    ],
+    "EquipmentStateChanged": [
+     "material-flow-control"
+    ],
+    "StorageJobFailed": [
+     "material-flow-control"
+    ],
+    "StoragePositionBlocked": [
+     "exception-management"
+    ],
+    "StoragePositionUnblocked": [
+     "exception-management"
+    ]
+   }
+  },
+  {
+   "producer": "dock-scheduling",
+   "topic": "warehouse.dock-scheduling.events",
+   "events": {
+    "CarrierRegistered": [
+     "yard-management"
+    ],
+    "CarrierReinstated": [
+     "yard-management"
+    ],
+    "CarrierSuspended": [
+     "yard-management"
+    ],
+    "DockAppointmentBooked": [
+     "inbound-receiving",
+     "outbound-shipping",
+     "warehouse-planning",
+     "yard-management"
+    ],
+    "DockAppointmentCancelled": [
+     "inbound-receiving",
+     "outbound-shipping",
+     "warehouse-planning",
+     "yard-management"
+    ],
+    "DockAppointmentDoorReassigned": [
+     "inbound-receiving"
+    ],
+    "DockAppointmentNoShow": [
+     "exception-management",
+     "warehouse-planning",
+     "yard-management"
+    ],
+    "DockAppointmentRescheduled": [
+     "inbound-receiving",
+     "outbound-shipping",
+     "warehouse-planning",
+     "yard-management"
+    ],
+    "DoorClosureLifted": [
+     "yard-management"
+    ],
+    "DoorClosureScheduled": [
+     "yard-management"
+    ]
+   }
+  },
+  {
+   "producer": "exception-management",
+   "topic": "warehouse.exception-management.events",
+   "events": {
+    "ExceptionAssigned": [],
+    "ExceptionAutoResolved": [],
+    "ExceptionEscalated": [],
+    "ExceptionOpened": [],
+    "ExceptionPolicyDeclared": [],
+    "ExceptionResolved": [],
+    "ExceptionTriaged": []
+   }
+  },
+  {
+   "producer": "facility-layout",
+   "topic": "warehouse.facility.events",
+   "events": {
+    "AisleAccessProfileDeclared": [
+     "fulfillment-execution"
+    ],
+    "AisleGeometryUpdated": [],
+    "AisleRegistered": [],
+    "CrossAisleRegistered": [],
+    "FacilityLayoutImported": [],
+    "FixedStructureRegistered": [],
+    "LocationGeometryUpdated": [
+     "task-interleaving"
+    ],
+    "LocationSlotDecommissioned": [
+     "dock-scheduling",
+     "fulfillment-execution",
+     "inbound-receiving",
+     "inventory-storage",
+     "pick-face-replenishment",
+     "slotting-optimization",
+     "task-interleaving",
+     "warehouse-planning",
+     "yard-management"
+    ],
+    "LocationSlotHandlingUnitDeclared": [
+     "fulfillment-execution",
+     "inventory-storage"
+    ],
+    "LocationSlotRegistered": [
+     "dock-scheduling",
+     "fulfillment-execution",
+     "inbound-receiving",
+     "inventory-storage",
+     "outbound-shipping",
+     "pick-face-replenishment",
+     "slotting-optimization",
+     "task-interleaving",
+     "warehouse-planning",
+     "yard-management"
+    ],
+    "LocationSlotReturnedToService": [
+     "inventory-storage"
+    ],
+    "LocationSlotTakenOutOfService": [
+     "inventory-storage"
+    ],
+    "LocationTypeRegistered": [],
+    "PlacementRuleDefined": [],
+    "SiteCapabilityChanged": [
+     "network-inventory-planning"
+    ],
+    "SiteRegistered": [],
+    "SiteRoleChanged": [],
+    "ZoneRegistered": [
+     "dock-scheduling",
+     "inventory-storage",
+     "outbound-shipping",
+     "pick-face-replenishment",
+     "slotting-optimization",
+     "task-interleaving",
+     "yard-management"
+    ],
+    "ZoneTrafficModeDeclared": []
+   }
+  },
+  {
+   "producer": "fulfillment-execution",
+   "topic": "warehouse.fulfillment.events",
+   "events": {
+    "PackageDiverted": [
+     "exception-management",
+     "outbound-shipping"
+    ],
+    "PackageManifested": [
+     "order-management",
+     "outbound-shipping",
+     "returns-processing"
+    ],
+    "TaskAvailable": [
+     "task-interleaving"
+    ],
+    "TaskCPTMissed": [
+     "exception-management",
+     "order-management"
+    ],
+    "TaskClaimed": [
+     "task-interleaving"
+    ],
+    "TaskCompleted": [
+     "inventory-storage",
+     "labor-performance",
+     "task-interleaving",
+     "warehouse-planning",
+     "wes-work-planning"
+    ],
+    "TaskTransportExhausted": [],
+    "TransferArrived": [
+     "network-inventory-planning"
+    ],
+    "TransferDispatched": [
+     "network-inventory-planning"
+    ],
+    "TransferPicked": [
+     "network-inventory-planning"
+    ],
+    "WeightDiscrepancyDetected": [
+     "exception-management"
+    ],
+    "WorkBatchAbandoned": [],
+    "WorkBatchCompleted": [],
+    "WorkBatchFormed": []
+   }
+  },
+  {
+   "producer": "inbound-receiving",
+   "topic": "warehouse.inbound-receiving.events",
+   "events": {
+    "ASNCancelled": [
+     "dock-scheduling",
+     "yard-management"
+    ],
+    "ASNRegistered": [
+     "dock-scheduling",
+     "yard-management"
+    ],
+    "AsnLateForArrival": [],
+    "CartonDiscrepancyRaised": [
+     "exception-management",
+     "network-fulfillment"
+    ],
+    "ReceiptCartonReceived": [
+     "inventory-storage",
+     "network-fulfillment"
+    ],
+    "ReceiptClosed": [
+     "network-fulfillment",
+     "yard-management"
+    ],
+    "ReceiptLineHeld": [
+     "inventory-storage"
+    ],
+    "ReceiptLineReceived": [
+     "inventory-storage"
+    ],
+    "ReceiptOpened": [
+     "yard-management"
+    ],
+    "ReceiptStowCompleted": [],
+    "ReceivingAdviceIssued": [],
+    "ReceivingAdviceOverdue": [],
+    "ReceivingPolicyDeclared": []
+   }
+  },
+  {
+   "producer": "inventory-storage",
+   "topic": "warehouse.inventory.events",
+   "events": {
+    "BinStockLevelChanged": [
+     "pick-face-replenishment"
+    ],
+    "CaseBroken": [],
+    "ContainerEmptied": [],
+    "ContainerRegistered": [],
+    "ContainerStowed": [
+     "inbound-receiving"
+    ],
+    "CountOverageReconciled": [],
+    "CountOverageRejected": [],
+    "DiscrepancyDetected": [
+     "exception-management"
+    ],
+    "ItemStowed": [],
+    "ItemUnlocated": [
+     "exception-management"
+    ],
+    "ReservationRevoked": [
+     "wes-work-planning"
+    ],
+    "StagedHoldShortfall": [
+     "exception-management"
+    ],
+    "StockDispositioned": [
+     "exception-management"
+    ],
+    "StockHeld": [
+     "exception-management"
+    ],
+    "StockReleased": [
+     "exception-management"
+    ],
+    "StockRelocated": [
+     "pick-face-replenishment",
+     "slotting-optimization"
+    ],
+    "StockReserved": [
+     "wes-work-planning"
+    ],
+    "ToteFilled": [],
+    "ToteRegistered": [],
+    "ToteStowed": [],
+    "TransferReceiptStaged": [
+     "network-inventory-planning"
+    ],
+    "TransferStockAllocated": [
+     "network-inventory-planning"
+    ],
+    "TransferStockAllocationRejected": [
+     "network-inventory-planning"
+    ],
+    "TransferStockAllocationReleased": [
+     "network-inventory-planning"
+    ],
+    "TransferStockStowed": [
+     "network-inventory-planning"
+    ]
+   }
+  },
+  {
+   "producer": "labor-performance",
+   "topic": "warehouse.labor-performance.events",
+   "events": {
+    "LaborStandardDefined": [
+     "warehouse-planning"
+    ],
+    "LaborStandardRevised": [
+     "warehouse-planning"
+    ],
+    "TaskPerformanceRecorded": [
+     "workforce-management"
+    ]
+   }
+  },
+  {
+   "producer": "material-flow-control",
+   "topic": "warehouse.material-flow-control.events",
+   "events": {
+    "AreaClearedForEntry": [],
+    "AreaEntryRevoked": [],
+    "AreaRestricted": [],
+    "AreaRestrictionLifted": [],
+    "AreaRestrictionStalled": [],
+    "ContainerArrivedAtStation": [
+     "fulfillment-execution"
+    ],
+    "ContainerSentToClarification": [
+     "exception-management"
+    ],
+    "SubsystemCapacityChanged": [
+     "wes-work-planning"
+    ],
+    "TransportAccepted": [
+     "fulfillment-execution"
+    ],
+    "TransportCompleted": [
+     "fulfillment-execution"
+    ],
+    "TransportFailed": [
+     "exception-management",
+     "fulfillment-execution"
+    ],
+    "TransportRejected": [
+     "fulfillment-execution"
+    ]
+   }
+  },
+  {
+   "producer": "network-fulfillment",
+   "topic": "warehouse.network-fulfillment.events",
+   "events": {
+    "AcknowledgementDeadlineAtRisk": [
+     "exception-management"
+    ],
+    "NetworkOrderAcknowledged": [],
+    "NetworkOrderReceived": [],
+    "NetworkOrderRejected": [],
+    "NetworkOrderShipmentConfirmed": [],
+    "NetworkOrderSubmitted": [],
+    "OrphanedHoldCancelled": [
+     "exception-management"
+    ]
+   }
+  },
+  {
+   "producer": "network-inventory-planning",
+   "topic": "warehouse.network-inventory-planning.events",
+   "events": {
+    "TransferAllocationReleaseRequested": [
+     "inventory-storage"
+    ],
+    "TransferAllocationRequested": [
+     "inventory-storage"
+    ],
+    "TransferPlanApproved": [],
+    "WorkDemandReleased": [
+     "wes-work-planning"
+    ]
+   }
+  },
+  {
+   "producer": "order-management",
+   "topic": "warehouse.order-management.events",
+   "events": {
+    "OrderAllocated": [
+     "returns-processing",
+     "warehouse-planning",
+     "wes-work-planning"
+    ],
+    "OrderPartiallyAllocated": [
+     "returns-processing",
+     "warehouse-planning",
+     "wes-work-planning"
+    ],
+    "OrderRepromised": [
+     "exception-management"
+    ],
+    "SiteSkuDemandChanged": [
+     "network-inventory-planning",
+     "pick-face-replenishment",
+     "slotting-optimization"
+    ]
+   }
+  },
+  {
+   "producer": "outbound-shipping",
+   "topic": "warehouse.outbound-shipping.events",
+   "events": {
+    "BillOfLadingIssued": [],
+    "BillOfLadingVoided": [],
+    "LoadCancelled": [],
+    "LoadClosed": [],
+    "LoadDoorAssigned": [],
+    "LoadDoorUnassigned": [],
+    "LoadPlanned": [],
+    "LoadReopened": [],
+    "LoadingStarted": [],
+    "PackageLoaded": [],
+    "PackageMissedLoad": [
+     "exception-management",
+     "order-management"
+    ],
+    "PackageStaged": [],
+    "PackageUnloaded": [],
+    "ShipmentConfirmed": [
+     "network-fulfillment",
+     "order-management"
+    ]
+   }
+  },
+  {
+   "producer": "pick-face-replenishment",
+   "topic": "warehouse.pick-face-replenishment.events",
+   "events": {
+    "ReplenishmentCancelled": [
+     "wes-work-planning"
+    ],
+    "ReplenishmentCompleted": [],
+    "ReplenishmentRequested": [
+     "wes-work-planning"
+    ]
+   }
+  },
+  {
+   "producer": "process-path-management",
+   "topic": "warehouse.process-path-management.events",
+   "events": {
+    "CPTScheduleChanged": [
+     "dock-scheduling",
+     "network-fulfillment",
+     "order-management",
+     "outbound-shipping"
+    ],
+    "ProcessFlowDefined": [
+     "warehouse-planning"
+    ],
+    "ProcessFlowRetired": [
+     "warehouse-planning"
+    ],
+    "ProcessFlowRevised": [
+     "warehouse-planning"
+    ],
+    "ProcessPathCreated": [
+     "fulfillment-execution",
+     "network-fulfillment",
+     "order-management",
+     "wes-work-planning",
+     "workforce-management"
+    ],
+    "ProcessPathDeactivated": [
+     "fulfillment-execution",
+     "network-fulfillment",
+     "order-management",
+     "wes-work-planning",
+     "workforce-management"
+    ],
+    "ProcessPathUpdated": [
+     "fulfillment-execution",
+     "network-fulfillment",
+     "order-management",
+     "wes-work-planning",
+     "workforce-management"
+    ]
+   }
+  },
+  {
+   "producer": "product-master",
+   "topic": "warehouse.product-master.events",
+   "events": {
+    "ProductClassified": [
+     "fulfillment-execution",
+     "inventory-storage",
+     "order-management",
+     "returns-processing",
+     "slotting-optimization",
+     "wes-work-planning"
+    ],
+    "ProductDescriptionChanged": [],
+    "ProductDimensionsDeclared": [
+     "slotting-optimization"
+    ],
+    "ProductMeasured": [
+     "slotting-optimization"
+    ],
+    "ProductPackLevelDeclared": [
+     "fulfillment-execution",
+     "inbound-receiving",
+     "inventory-storage",
+     "network-inventory-planning",
+     "pick-face-replenishment",
+     "slotting-optimization",
+     "wes-work-planning"
+    ],
+    "ProductPackLevelMeasured": [
+     "slotting-optimization",
+     "wes-work-planning"
+    ],
+    "ProductPackLevelRetired": [
+     "fulfillment-execution",
+     "inbound-receiving",
+     "inventory-storage",
+     "network-inventory-planning",
+     "pick-face-replenishment",
+     "slotting-optimization",
+     "wes-work-planning"
+    ],
+    "ProductRegistered": [
+     "inbound-receiving"
+    ]
+   }
+  },
+  {
+   "producer": "returns-processing",
+   "topic": "warehouse.returns-processing.events",
+   "events": {
+    "DispositionDecided": [],
+    "ReturnAuthorizationClosed": [],
+    "ReturnAuthorizationReceived": [],
+    "ReturnAuthorizationRejected": [],
+    "ReturnAuthorized": [],
+    "ReturnLineInspected": [],
+    "ReturnLineStaged": [
+     "inventory-storage"
+    ],
+    "ReturnReceiptOpened": [],
+    "UnexpectedReturnReceived": [
+     "exception-management"
+    ]
+   }
+  },
+  {
+   "producer": "slotting-optimization",
+   "topic": "warehouse.slotting-optimization.events",
+   "events": {
+    "SlotPlanApproved": [
+     "inventory-storage",
+     "pick-face-replenishment",
+     "wes-work-planning"
+    ],
+    "SlotPlanGenerated": [],
+    "SlotPlanRejected": []
+   }
+  },
+  {
+   "producer": "task-interleaving",
+   "topic": "warehouse.task-interleaving.events",
+   "events": {
+    "InterleavingHintIssued": [
+     "fulfillment-execution"
+    ]
+   }
+  },
+  {
+   "producer": "warehouse-planning",
+   "topic": "warehouse.warehouse-planning.events",
+   "events": {
+    "BottleneckDetected": [
+     "order-management"
+    ],
+    "CapacityPlanCreated": [
+     "order-management"
+    ],
+    "CapacityPlanPublished": [
+     "network-inventory-planning",
+     "order-management"
+    ],
+    "CapacityPlanSuperseded": [
+     "order-management"
+    ],
+    "CapacityShortageDetected": [
+     "order-management"
+    ],
+    "LabourPlanCommitted": [
+     "workforce-management"
+    ],
+    "LabourPlanDriftDetected": [],
+    "ProcessCapacityChanged": [],
+    "ProcessCapacityRegistered": [],
+    "WorkloadForecastReceived": []
+   }
+  },
+  {
+   "producer": "wes-work-planning",
+   "topic": "warehouse.work-planning.events",
+   "events": {
+    "BacklogThresholdBreached": [
+     "exception-management"
+    ],
+    "LaborReassignmentFlagged": [],
+    "PathCapacityChanged": [
+     "network-fulfillment",
+     "order-management"
+    ],
+    "PathThrottled": [],
+    "RateDeviationDetected": [],
+    "WorkReleased": [
+     "fulfillment-execution"
+    ],
+    "WorkUnitCompleted": [],
+    "WorkUnitCreated": [
+     "order-management"
+    ]
+   }
+  },
+  {
+   "producer": "workforce-management",
+   "topic": "warehouse.workforce.events",
+   "events": {
+    "AssociateShiftEnded": [],
+    "AssociateShiftStarted": [],
+    "ShiftPlanCommitted": [
+     "warehouse-planning",
+     "wes-work-planning"
+    ]
+   }
+  },
+  {
+   "producer": "yard-management",
+   "topic": "warehouse.yard-management.events",
+   "events": {
+    "DoorWorkCompleted": [
+     "outbound-shipping"
+    ],
+    "InspectionCompleted": [],
+    "InspectionFailed": [],
+    "SealExceptionRaised": [
+     "exception-management"
+    ],
+    "TrailerDeparted": [
+     "outbound-shipping"
+    ],
+    "TrailerDisplacementUnresolved": [],
+    "TrailerDocked": [
+     "dock-scheduling",
+     "outbound-shipping"
+    ],
+    "TrailerDwellExceeded": [
+     "exception-management"
+    ],
+    "TrailerSecured": [],
+    "TrailerSecuringReleased": [],
+    "TrailerUndocked": [
+     "dock-scheduling"
+    ],
+    "VisitCheckedIn": [
+     "dock-scheduling",
+     "inbound-receiving"
+    ],
+    "VisitRejected": [
+     "dock-scheduling",
+     "exception-management"
+    ],
+    "YardCheckClosed": [
+     "exception-management"
+    ]
+   }
+  }
+ ]
+}

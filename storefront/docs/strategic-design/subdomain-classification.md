@@ -56,7 +56,7 @@ Future contexts named by the model but not built in this phase:
 | `identity` | Generic | Sign-in and credentials; deferred by D4 (no auth). Revisit only if auth is re-adopted for the storefront edge. |
 | `reviews-recommendations` | Supporting (candidate) | Reviews and recommendations; later (plan section 7). |
 
-The experience layer (`storefront-bff`, `storefront-web`) and the
-`payment-provider-simulator` stand-in carry no domain model and are not
+The experience layer (`storefront-bff`, `storefront-web`, `b2b-storefront-bff`,
+`b2b-storefront-web`) and the `payment-provider-simulator` stand-in carry no domain model and are not
 bounded contexts.
 
