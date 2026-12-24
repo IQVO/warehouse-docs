@@ -2181,6 +2181,315 @@
           ]
         }
       }
+    },
+    "warehouse.workforce-scheduling.events": {
+      "description": "workforce-scheduling's integration topic (its ADR 0009; the\n`QualificationTopic` constant in\n`internal/adapters/inbound/kafka/qualification_consumer.go`), CONSUMED by\nthis service, not published: `source=/warehouse/workforce-scheduling`,\nkey and `subject` = the associate id. This service acts ONLY on\n`QualificationGranted` and `QualificationRevoked` (ADR 0047) and commits\npast every other type on the topic (`ShiftScheduled`, `ShiftCancelled`).\nThe consumer runs in `cmd/workforce` only, on the STABLE, shared consumer\ngroup of the OPTIONAL `QUALIFICATION_CONSUMER_GROUP` (unset = the\nconsumer is off), starting a new group at the earliest offset;\n`cmd/mcp` and `cmd/a2a` read the copy and never consume. This channel\nmirrors workforce-scheduling's own apis/asyncapi.yaml read-only, which is\npinned in `contracts/pinned.json`.\n",
+      "subscribe": {
+        "operationId": "consumeWorkforceSchedulingEvents",
+        "summary": "Keep the local copy of the associates' qualifications current.",
+        "description": "Upsert `associate_qualifications` (one row per `associate_id` and\n`qualification`, the name compared byte for byte: never trimmed,\nnever case-folded, never normalised) only when the message's\n`version` is greater than the one held FOR THAT NAME; an equal or lower\nversion is a no-op. `version` belongs to the producer's whole work\nprofile, so a lower-versioned grant of another name is still news and\nthe versions received are not consecutive. A `QualificationRevoked`\nthat arrives before its grant is stored as a tombstone at its version:\na later grant of a lower or equal version is refused, a higher one\ngrants again. A qualification expires by its dates: nothing is\npublished when `valid_until` passes, and the AssignLabor gate compares\nthe window (both ends inclusive; `valid_until` absent = does not\nexpire) with the UTC day of its clock, an interim limit until the\ngate takes the shift's local date (ADR 0047). The claim on the\nCloudEvents `id` and the upsert commit in one transaction, so a\nredelivery is a no-op. A message that is not a valid CloudEvents 1.0\nevent or that breaks the contract (a `dataschema` other than the v1\nURN of its own type, a subject that is not the associate id, a name or\nan associate id that is not 1-64 bytes of text without a control\ncharacter or U+FFFD, a version outside 1..2147483647, a grant without\na valid `valid_from`, an inverted window) is dead-lettered at once to\n`warehouse.workforce-scheduling.events.dlq`, counted as poison and\ncommitted past. A failure that is not the message's fault (the\ndatabase is unreachable) is retried with a capped backoff and the\noffset stays uncommitted: it is never dead-lettered. Read by the AssignLabor gate\n(POST /associates/{id}/assignments), which accepts the union of this\ncopy and the deprecated certification list.\n",
+        "tags": [
+          {
+            "name": "workforce-scheduling",
+            "description": "Consumed from the workforce-scheduling bounded context."
+          }
+        ],
+        "message": {
+          "oneOf": [
+            {
+              "name": "QualificationGranted",
+              "title": "Qualification Granted (from workforce-scheduling, consumed)",
+              "summary": "A qualification was granted to an associate, or its window was renewed.",
+              "description": "CONSUMED, not produced (ADR 0047). Pinned by workforce-scheduling's\napis/asyncapi.yaml: type\n`com.warehouse.wms.workforce-scheduling.associate.QualificationGranted`\n(the producer's subdomain segment is `wms`),\n`source=/warehouse/workforce-scheduling`, subject and Kafka key = the\nassociate id, dataschema\n`urn:warehouse:workforce-scheduling:events:QualificationGranted:v1`.\nThe full window of one qualification and the `version` of the\nassociate's work profile after the command.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "workforce-scheduling",
+                  "description": "Consumed from workforce-scheduling."
+                }
+              ],
+              "payload": {
+                "type": "object",
+                "description": "CloudEvents 1.0 envelope of workforce-scheduling's QualificationGranted, as consumed\nhere (not composed from CloudEventBase, whose `source` is this\nservice's own). Snake_case data, pinned by workforce-scheduling's\napis/asyncapi.yaml.\n",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "dataschema",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "enum": [
+                      "1.0"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-175>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "CloudEvents id; the consumer's claim (dedupe) key.",
+                    "x-parser-schema-id": "<anonymous-schema-176>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "/warehouse/workforce-scheduling"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-177>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.workforce-scheduling.associate.QualificationGranted",
+                    "x-parser-schema-id": "<anonymous-schema-178>"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The associate id (also the Kafka key).",
+                    "x-parser-schema-id": "<anonymous-schema-179>"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-180>"
+                  },
+                  "datacontenttype": {
+                    "type": "string",
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-181>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:workforce-scheduling:events:QualificationGranted:v1",
+                    "x-parser-schema-id": "<anonymous-schema-182>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "associate_id",
+                      "qualification",
+                      "valid_from",
+                      "version",
+                      "occurred_at"
+                    ],
+                    "properties": {
+                      "associate_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "The opaque id of the associate; equal to the subject.",
+                        "x-parser-schema-id": "<anonymous-schema-184>"
+                      },
+                      "qualification": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "The qualification name, the certification string of this context. Compared byte for byte, case included; never trimmed or folded.",
+                        "x-parser-schema-id": "<anonymous-schema-185>"
+                      },
+                      "valid_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The first valid day, YYYY-MM-DD, inclusive.",
+                        "x-parser-schema-id": "<anonymous-schema-186>"
+                      },
+                      "valid_until": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The last valid day, YYYY-MM-DD, inclusive. Absent when the qualification does not expire.",
+                        "x-parser-schema-id": "<anonymous-schema-187>"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "description": "The version of the producer's work profile after the command; the copy applies it only when greater than the one held for that name.",
+                        "x-parser-schema-id": "<anonymous-schema-188>"
+                      },
+                      "occurred_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Not kept by this service.",
+                        "x-parser-schema-id": "<anonymous-schema-189>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-183>"
+                  }
+                },
+                "x-parser-schema-id": "QualificationGrantedEvent"
+              },
+              "examples": [
+                {
+                  "name": "granted",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e04",
+                    "source": "/warehouse/workforce-scheduling",
+                    "type": "com.warehouse.wms.workforce-scheduling.associate.QualificationGranted",
+                    "subject": "EMP-1042",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-scheduling:events:QualificationGranted:v1",
+                    "time": "2026-12-01T13:00:00Z",
+                    "data": {
+                      "associate_id": "EMP-1042",
+                      "qualification": "forklift",
+                      "valid_from": "2026-12-01",
+                      "valid_until": "2027-11-30",
+                      "version": 2,
+                      "occurred_at": "2026-12-01T13:00:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "QualificationRevoked",
+              "title": "Qualification Revoked (from workforce-scheduling, consumed)",
+              "summary": "A qualification was taken away from an associate.",
+              "description": "CONSUMED, not produced (ADR 0047). Pinned by workforce-scheduling's\napis/asyncapi.yaml: type\n`com.warehouse.wms.workforce-scheduling.associate.QualificationRevoked`,\n`source=/warehouse/workforce-scheduling`, subject and Kafka key = the\nassociate id, dataschema\n`urn:warehouse:workforce-scheduling:events:QualificationRevoked:v1`.\nIt carries no window; revoked or expired, the qualification is removed.\nWhen it arrives before its grant it is kept as a tombstone.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "workforce-scheduling",
+                  "description": "Consumed from workforce-scheduling."
+                }
+              ],
+              "payload": {
+                "type": "object",
+                "description": "CloudEvents 1.0 envelope of workforce-scheduling's QualificationRevoked, as consumed\nhere (not composed from CloudEventBase, whose `source` is this\nservice's own). Snake_case data, pinned by workforce-scheduling's\napis/asyncapi.yaml.\n",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "dataschema",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "enum": [
+                      "1.0"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-190>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "CloudEvents id; the consumer's claim (dedupe) key.",
+                    "x-parser-schema-id": "<anonymous-schema-191>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "/warehouse/workforce-scheduling"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-192>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.workforce-scheduling.associate.QualificationRevoked",
+                    "x-parser-schema-id": "<anonymous-schema-193>"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The associate id (also the Kafka key).",
+                    "x-parser-schema-id": "<anonymous-schema-194>"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-195>"
+                  },
+                  "datacontenttype": {
+                    "type": "string",
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-196>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:workforce-scheduling:events:QualificationRevoked:v1",
+                    "x-parser-schema-id": "<anonymous-schema-197>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "associate_id",
+                      "qualification",
+                      "version",
+                      "occurred_at"
+                    ],
+                    "properties": {
+                      "associate_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "The opaque id of the associate; equal to the subject.",
+                        "x-parser-schema-id": "<anonymous-schema-199>"
+                      },
+                      "qualification": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "The qualification name, the certification string of this context. Compared byte for byte, case included; never trimmed or folded.",
+                        "x-parser-schema-id": "<anonymous-schema-200>"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "description": "The version of the producer's work profile after the command; the copy applies it only when greater than the one held for that name.",
+                        "x-parser-schema-id": "<anonymous-schema-201>"
+                      },
+                      "occurred_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Not kept by this service.",
+                        "x-parser-schema-id": "<anonymous-schema-202>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-198>"
+                  }
+                },
+                "x-parser-schema-id": "QualificationRevokedEvent"
+              },
+              "examples": [
+                {
+                  "name": "revoked",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e07",
+                    "source": "/warehouse/workforce-scheduling",
+                    "type": "com.warehouse.wms.workforce-scheduling.associate.QualificationRevoked",
+                    "subject": "EMP-1042",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-scheduling:events:QualificationRevoked:v1",
+                    "time": "2026-12-01T16:00:00Z",
+                    "data": {
+                      "associate_id": "EMP-1042",
+                      "qualification": "Pick-Ünï",
+                      "version": 5,
+                      "occurred_at": "2026-12-01T16:00:00Z"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
   },
   "components": {
@@ -2202,7 +2511,9 @@
       "ProcessPathCreated": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[0]",
       "ProcessPathUpdated": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[1]",
       "ProcessPathDeactivated": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[2]",
-      "LabourPlanCommitted": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message"
+      "LabourPlanCommitted": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message",
+      "QualificationGranted": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[0]",
+      "QualificationRevoked": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[1]"
     },
     "schemas": {
       "CloudEventBase": "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[0].payload.allOf[0]",
@@ -2224,7 +2535,9 @@
       "ProcessPathCreatedEvent": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[0].payload",
       "ProcessPathUpdatedEvent": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[1].payload",
       "ProcessPathDeactivatedEvent": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[2].payload",
-      "LabourPlanCommittedEvent": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.payload"
+      "LabourPlanCommittedEvent": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.payload",
+      "QualificationGrantedEvent": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[0].payload",
+      "QualificationRevokedEvent": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[1].payload"
     }
   },
   "x-parser-spec-parsed": true,

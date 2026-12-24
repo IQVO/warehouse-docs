@@ -13,6 +13,7 @@ typecheck: ## tsc over docusaurus.config.ts, the sidebars and src/ (needs `make 
 gen-check: ## every generated page matches its model / registry (offline, stdlib + node)
 	node scripts/gen-alert-catalogue.mjs --check
 	python3 scripts/capability-map/generate.py --check
+	python3 scripts/gen-ecosystem-flows.py --check
 	python3 scripts/a2a-cards.py --check-page
 	python3 scripts/test_agent_catalogue.py
 	python3 scripts/agent-catalogue.py --check-page

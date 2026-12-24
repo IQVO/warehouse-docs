@@ -149,6 +149,7 @@ function contextCategory(ctx: string, hasAsyncNarrative: boolean) {
 const sidebars: SidebarsConfig = {
   strategicSidebar: [
     "overview",
+    "strategic-design/ecosystem-journeys",
     {
       type: "category",
       label: "Strategic Design",

@@ -59,9 +59,11 @@ server (`cmd/mcp`, registered in warehouse-infra and switched off) and a
 read-only A2A agent (`cmd/a2a`, deployed; see the [A2A agents](/architecture/a2a-agents)
 page). Every context page has a *Service and operations* section.
 
-The experience layer — `storefront-bff` (Go, the only storefront edge under
-`/api/storefront`, no database and no Kafka) and `storefront-web` (React 19,
-React Router 7 SSR) — carries no domain model. `payment-provider-simulator`
+The experience layer carries no domain model. It has two clients over the same
+contexts: `storefront-bff` (Go, `/api/storefront`) with `storefront-web` for
+consumers, and `b2b-storefront-bff` (Go, `/api/b2b-storefront`) with
+`b2b-storefront-web` for business buyers. The BFFs have no database and no Kafka;
+the web apps are React 19 with React Router 7 SSR. `payment-provider-simulator`
 stands in for the external payment provider with deterministic test tokens.
 See [Edge and supporting components](/storefront/components).
 

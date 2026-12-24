@@ -23,9 +23,12 @@ references. All twenty have an entry in the application registry of
 `warehouse-infra` `develop` (`terraform/apps.yaml`), `returns-processing` and
 `exception-management` since 2026-10-22. The twentieth, `outbound-shipping`
 (released as `v0.1.0` on 2026-11-11, Helm chart merged), was registered and
-image-pinned there by PR 205 and is **not applied**: it has no pod in the k3s
-cluster. That is the wiring in `warehouse-infra` `develop`; whether a given
+image-pinned there by PR 205, and has run on the k3s cluster since 2026-11-12.
+That is the wiring in `warehouse-infra` `develop`; whether a given
 cluster has applied a context is not something most pages here record.
+
+**New here?** Read the [Ecosystem Journeys](/strategic-design/ecosystem-journeys) first: short end-to-end
+stories, from a shopper's cart to a truck leaving the yard, across every context.
 
 No single repository's docs site can show the **strategic** picture: the
 context map, the core-domain classification, the shared ubiquitous language,
@@ -63,7 +66,7 @@ organization.
 | [`outbound-shipping`](/contexts/outbound-shipping) | Supporting | `wms` |
 
 The newest context on this site is `outbound-shipping` (`wms`, Supporting;
-released `v0.1.0`, registered in `warehouse-infra`, not applied): trailer load planning, staging, loading, the
+released `v0.1.0`, running on k3s since 2026-11-12): trailer load planning, staging, loading, the
 bill of lading and the ship-confirm on the trailer's physical departure, which
 hands `order-management` the `ShipmentConfirmed` and `PackageMissedLoad` facts.
 Before it came `returns-processing` and

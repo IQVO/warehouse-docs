@@ -66,7 +66,7 @@ family from the operational one; `fulfillment-execution` adds a fifth,
 `cmd/sweep`, the entrypoint of its two sweep CronJobs.
 `warehouse-ops-agent` is one binary with no database. The nineteenth domain
 context, `outbound-shipping`, is released as `v0.1.0` with two binaries and one
-database and is registered in `warehouse-infra` `develop` (PR 205) but not applied. All twenty are
+database, is registered in `warehouse-infra` `develop` (PR 205) and has run on k3s since 2026-11-12. All twenty are
 registered in `warehouse-infra` `develop`, `returns-processing` and
 `exception-management` since 2026-10-22 and `outbound-shipping` since 2026-11-11. That is
 [Containers](/architecture/containers).
