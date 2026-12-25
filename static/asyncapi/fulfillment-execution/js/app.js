@@ -5368,6 +5368,416 @@
         }
       }
     },
+    "warehouse.equipment-management.events": {
+      "description": "equipment-management's integration topic (key and `subject` = the unit id for every unit, session and inspection event). This service applies three of its six types into its local equipment copy (ADR 0074), under the consumer group from `EQUIPMENT_CONSUMER_GROUP`, only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on` (default `off`, no consumer starts). Every other type on the topic is ignored and committed past.",
+      "publish": {
+        "operationId": "receiveEquipmentEvents",
+        "summary": "Receive who is signed on to which unit, and the status of each unit, from equipment-management (ADR 0074).",
+        "description": "EquipmentSignedOn stores an open session (its capabilities are a snapshot, so no copy of the equipment type is needed) and the unit status it carries; EquipmentSignedOff ends the session, whatever the reason, and stores the unit status it carries; EquipmentAvailabilityChanged stores the unit status. Rows are keyed by `session_id`, so a person signing on to the same unit tomorrow is a new session. A status is stored only when its `version` is not lower than the stored one (the events of one command share their version). The CloudEvents `id` claim (`processed_events`) and the writes commit in ONE transaction; the offset is committed afterwards (at-least-once). A message that is not a valid CloudEvent, or whose payload breaks the contract, is logged at WARN and skipped. The copy is read at claim time to add the capabilities of the equipment the occupant of a station signed on to (ADR 0072); nothing here calls equipment-management.",
+        "tags": [
+          {
+            "name": "consumed"
+          }
+        ],
+        "message": {
+          "oneOf": [
+            {
+              "name": "EquipmentSignedOn",
+              "title": "EquipmentSignedOn",
+              "summary": "An associate signed on to a unit of equipment (consumed).",
+              "description": "Published by equipment-management on `warehouse.equipment-management.events` (its AsyncAPI is the source of truth); consumed here into the local equipment copy (ADR 0074). Kafka key and `subject` = the unit id. Stores an open session and the unit status and version the event carries. It is followed by EquipmentAvailabilityChanged (IN_USE) at the same version.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.equipment-management.session.EquipmentSignedOn",
+                        "x-parser-schema-id": "<anonymous-schema-518>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/equipment-management",
+                        "x-parser-schema-id": "<anonymous-schema-519>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:equipment-management:events:EquipmentSignedOn:v1",
+                        "x-parser-schema-id": "<anonymous-schema-520>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "session_id",
+                          "unit_id",
+                          "site",
+                          "associate_id",
+                          "capabilities",
+                          "started_at",
+                          "unit_status",
+                          "version"
+                        ],
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "description": "New for every sign-on; the key of the session row.",
+                            "x-parser-schema-id": "<anonymous-schema-522>"
+                          },
+                          "unit_id": {
+                            "type": "string",
+                            "description": "The unit (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-523>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The site code of the unit.",
+                            "x-parser-schema-id": "<anonymous-schema-524>"
+                          },
+                          "associate_id": {
+                            "type": "string",
+                            "description": "An opaque id, the same the floor client sends as the station occupant.",
+                            "x-parser-schema-id": "<anonymous-schema-525>"
+                          },
+                          "station_id": {
+                            "type": "string",
+                            "description": "OPTIONAL. The station the associate signed on at; a session without one grants nothing at any station.",
+                            "x-parser-schema-id": "<anonymous-schema-526>"
+                          },
+                          "capabilities": {
+                            "type": "array",
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "x-parser-schema-id": "<anonymous-schema-528>"
+                            },
+                            "description": "The snapshot the unit held at sign-on, as published (`access:LIFT_HIGH`, `hu:pallet`, `equip:reach-truck`). The grammar is the capability vocabulary owner's and is not pinned by a pattern in the producer's spec, so the decoder validates it (ADR 0074 decision 8) - access takes one upper-case class, hu and equip are lower case of a-z 0-9 and hyphen - and skips a message with a grant outside it. Nothing is translated.",
+                            "x-parser-schema-id": "<anonymous-schema-527>"
+                          },
+                          "started_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the session started.",
+                            "x-parser-schema-id": "<anonymous-schema-529>"
+                          },
+                          "unit_status": {
+                            "type": "string",
+                            "description": "The status of the unit after the command (AVAILABLE, IN_USE, AWAITING_INSPECTION, OUT_OF_SERVICE, CHARGING; a token added later is stored and grants nothing).",
+                            "x-parser-schema-id": "<anonymous-schema-530>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The version of the UNIT after the command. A status is stored only when its version is not lower than the stored one; an equal version is a duplicate-safe fact.",
+                            "x-parser-schema-id": "<anonymous-schema-531>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-521>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-517>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-516>"
+              },
+              "examples": [
+                {
+                  "name": "equipmentSignedOn",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e07",
+                    "source": "/warehouse/equipment-management",
+                    "type": "com.warehouse.wms.equipment-management.session.EquipmentSignedOn",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                    "time": "2026-12-23T10:00:07Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:equipment-management:events:EquipmentSignedOn:v1",
+                    "data": {
+                      "session_id": "0194f3c2-7b1a-7c3e-aa5d-000000000001",
+                      "unit_id": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                      "site": "WH1",
+                      "associate_id": "A-100",
+                      "station_id": "S-12",
+                      "capabilities": [
+                        "access:LIFT_HIGH",
+                        "equip:reach-truck",
+                        "hu:pallet"
+                      ],
+                      "started_at": "2026-12-23T10:00:07Z",
+                      "unit_status": "IN_USE",
+                      "version": 3
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "EquipmentSignedOff",
+              "title": "EquipmentSignedOff",
+              "summary": "A session of an associate on a unit ended, whatever the reason (consumed).",
+              "description": "Published by equipment-management on `warehouse.equipment-management.events`; consumed here to end the session (ADR 0074). Kafka key and `subject` = the unit id. Published for every end of a session, including a unit taken out of service, so a status is never read as a sign-off. A sign-off applied before its sign-on leaves the session ended.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.equipment-management.session.EquipmentSignedOff",
+                        "x-parser-schema-id": "<anonymous-schema-534>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/equipment-management",
+                        "x-parser-schema-id": "<anonymous-schema-535>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:equipment-management:events:EquipmentSignedOff:v1",
+                        "x-parser-schema-id": "<anonymous-schema-536>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "session_id",
+                          "unit_id",
+                          "site",
+                          "associate_id",
+                          "ended_at",
+                          "unit_status",
+                          "version"
+                        ],
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "description": "The session that ended; found by id, never by unit and associate.",
+                            "x-parser-schema-id": "<anonymous-schema-538>"
+                          },
+                          "unit_id": {
+                            "type": "string",
+                            "description": "The unit (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-539>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The site code of the unit.",
+                            "x-parser-schema-id": "<anonymous-schema-540>"
+                          },
+                          "associate_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-541>"
+                          },
+                          "station_id": {
+                            "type": "string",
+                            "description": "OPTIONAL.",
+                            "x-parser-schema-id": "<anonymous-schema-542>"
+                          },
+                          "ended_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the session ended. The first end of a session wins.",
+                            "x-parser-schema-id": "<anonymous-schema-543>"
+                          },
+                          "reason_code": {
+                            "type": "string",
+                            "description": "Why (OPERATOR, SUPERVISOR, SESSION_EXPIRED, LICENCE_REVOKED, LICENCE_EXPIRED, UNIT_OUT_OF_SERVICE). Not used here.",
+                            "x-parser-schema-id": "<anonymous-schema-544>"
+                          },
+                          "unit_status": {
+                            "type": "string",
+                            "description": "The status of the unit after the command.",
+                            "x-parser-schema-id": "<anonymous-schema-545>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The version of the UNIT after the command. A status is stored only when its version is not lower than the stored one; an equal version is a duplicate-safe fact.",
+                            "x-parser-schema-id": "<anonymous-schema-546>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-537>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-533>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-532>"
+              },
+              "examples": [
+                {
+                  "name": "equipmentSignedOff",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e09",
+                    "source": "/warehouse/equipment-management",
+                    "type": "com.warehouse.wms.equipment-management.session.EquipmentSignedOff",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                    "time": "2026-12-23T10:00:08Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:equipment-management:events:EquipmentSignedOff:v1",
+                    "data": {
+                      "session_id": "0194f3c2-7b1a-7c3e-aa5d-000000000001",
+                      "unit_id": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                      "site": "WH1",
+                      "associate_id": "A-100",
+                      "station_id": "S-12",
+                      "ended_at": "2026-12-23T10:00:08Z",
+                      "reason_code": "OPERATOR",
+                      "unit_status": "AVAILABLE",
+                      "version": 4
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "EquipmentAvailabilityChanged",
+              "title": "EquipmentAvailabilityChanged",
+              "summary": "A unit of equipment moved from one availability status to another (consumed).",
+              "description": "Published by equipment-management on `warehouse.equipment-management.events`; consumed here to keep the status and version of a unit (ADR 0074). Kafka key and `subject` = the unit id. The instant of the fact is the CloudEvents `time`. The events of one command carry the SAME version.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged",
+                        "x-parser-schema-id": "<anonymous-schema-549>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/equipment-management",
+                        "x-parser-schema-id": "<anonymous-schema-550>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1",
+                        "x-parser-schema-id": "<anonymous-schema-551>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "unit_id",
+                          "site",
+                          "status",
+                          "version"
+                        ],
+                        "properties": {
+                          "unit_id": {
+                            "type": "string",
+                            "description": "The unit (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-553>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The site code of the unit.",
+                            "x-parser-schema-id": "<anonymous-schema-554>"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "The status of the unit after the command. Only AVAILABLE and IN_USE lend the capabilities of the unit's open sessions.",
+                            "x-parser-schema-id": "<anonymous-schema-555>"
+                          },
+                          "previous_status": {
+                            "type": "string",
+                            "description": "Not used here.",
+                            "x-parser-schema-id": "<anonymous-schema-556>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The version of the UNIT after the command. A status is stored only when its version is not lower than the stored one; an equal version is a duplicate-safe fact.",
+                            "x-parser-schema-id": "<anonymous-schema-557>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-552>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-548>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-547>"
+              },
+              "examples": [
+                {
+                  "name": "equipmentAvailabilityChanged",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e06",
+                    "source": "/warehouse/equipment-management",
+                    "type": "com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                    "time": "2026-12-23T10:00:10Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1",
+                    "data": {
+                      "unit_id": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                      "site": "WH1",
+                      "status": "OUT_OF_SERVICE",
+                      "previous_status": "IN_USE",
+                      "reason_code": "DEFECT_REPORTED",
+                      "version": 6
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
     "warehouse.material-flow-control.events": {
       "description": "material-flow-control's integration topic (key and `subject` = the transport order id, or the transport request id for TransportRejected). This service consumes exactly five of its types (TransportAccepted, TransportRejected, ContainerArrivedAtStation, TransportCompleted, TransportFailed) under the consumer group from `MATERIAL_FLOW_CONTROL_CONSUMER_GROUP` (default `fulfillment-execution.material-flow-control-events`), only when `MATERIAL_FLOW_CONTROL_MODE=http` (default `off`, no consumer starts). ContainerSentToClarification and SubsystemCapacityChanged, and every other type on the topic, are committed past with a log line. A fact for a transport request id this service never issued is an explicit logged skip, never a dead letter.",
       "publish": {
@@ -5408,17 +5818,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportAccepted",
-                        "x-parser-schema-id": "<anonymous-schema-518>"
+                        "x-parser-schema-id": "<anonymous-schema-560>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-519>"
+                        "x-parser-schema-id": "<anonymous-schema-561>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportAccepted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-520>"
+                        "x-parser-schema-id": "<anonymous-schema-562>"
                       },
                       "data": {
                         "type": "object",
@@ -5432,32 +5842,32 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-522>"
+                            "x-parser-schema-id": "<anonymous-schema-564>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-523>"
+                            "x-parser-schema-id": "<anonymous-schema-565>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-524>"
+                            "x-parser-schema-id": "<anonymous-schema-566>"
                           },
                           "accepted_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order was created.",
-                            "x-parser-schema-id": "<anonymous-schema-525>"
+                            "x-parser-schema-id": "<anonymous-schema-567>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-521>"
+                        "x-parser-schema-id": "<anonymous-schema-563>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-517>"
+                    "x-parser-schema-id": "<anonymous-schema-559>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-516>"
+                "x-parser-schema-id": "<anonymous-schema-558>"
               },
               "examples": [
                 {
@@ -5511,17 +5921,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportrequest.TransportRejected",
-                        "x-parser-schema-id": "<anonymous-schema-528>"
+                        "x-parser-schema-id": "<anonymous-schema-570>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-529>"
+                        "x-parser-schema-id": "<anonymous-schema-571>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportRejected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-530>"
+                        "x-parser-schema-id": "<anonymous-schema-572>"
                       },
                       "data": {
                         "type": "object",
@@ -5535,37 +5945,37 @@
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-532>"
+                            "x-parser-schema-id": "<anonymous-schema-574>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-533>"
+                            "x-parser-schema-id": "<anonymous-schema-575>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Refusal reason, one of UNKNOWN_CONTAINER, CONTAINER_BUSY, DESTINATION_UNREACHABLE or SUBSYSTEM_UNAVAILABLE (an unknown code stalls the task, failing closed).",
-                            "x-parser-schema-id": "<anonymous-schema-534>"
+                            "x-parser-schema-id": "<anonymous-schema-576>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Optional free text.",
-                            "x-parser-schema-id": "<anonymous-schema-535>"
+                            "x-parser-schema-id": "<anonymous-schema-577>"
                           },
                           "rejected_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the request was refused.",
-                            "x-parser-schema-id": "<anonymous-schema-536>"
+                            "x-parser-schema-id": "<anonymous-schema-578>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-531>"
+                        "x-parser-schema-id": "<anonymous-schema-573>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-527>"
+                    "x-parser-schema-id": "<anonymous-schema-569>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-526>"
+                "x-parser-schema-id": "<anonymous-schema-568>"
               },
               "examples": [
                 {
@@ -5619,17 +6029,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.ContainerArrivedAtStation",
-                        "x-parser-schema-id": "<anonymous-schema-539>"
+                        "x-parser-schema-id": "<anonymous-schema-581>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-540>"
+                        "x-parser-schema-id": "<anonymous-schema-582>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:ContainerArrivedAtStation:v1",
-                        "x-parser-schema-id": "<anonymous-schema-541>"
+                        "x-parser-schema-id": "<anonymous-schema-583>"
                       },
                       "data": {
                         "type": "object",
@@ -5645,42 +6055,42 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-543>"
+                            "x-parser-schema-id": "<anonymous-schema-585>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-544>"
+                            "x-parser-schema-id": "<anonymous-schema-586>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-545>"
+                            "x-parser-schema-id": "<anonymous-schema-587>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "Station the container arrived at.",
-                            "x-parser-schema-id": "<anonymous-schema-546>"
+                            "x-parser-schema-id": "<anonymous-schema-588>"
                           },
                           "queue_position": {
                             "type": "integer",
                             "description": "1-based position among the station occupants; must be >= 1.",
-                            "x-parser-schema-id": "<anonymous-schema-547>"
+                            "x-parser-schema-id": "<anonymous-schema-589>"
                           },
                           "arrived_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the container was admitted.",
-                            "x-parser-schema-id": "<anonymous-schema-548>"
+                            "x-parser-schema-id": "<anonymous-schema-590>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-542>"
+                        "x-parser-schema-id": "<anonymous-schema-584>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-538>"
+                    "x-parser-schema-id": "<anonymous-schema-580>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-537>"
+                "x-parser-schema-id": "<anonymous-schema-579>"
               },
               "examples": [
                 {
@@ -5736,17 +6146,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportCompleted",
-                        "x-parser-schema-id": "<anonymous-schema-551>"
+                        "x-parser-schema-id": "<anonymous-schema-593>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-552>"
+                        "x-parser-schema-id": "<anonymous-schema-594>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportCompleted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-553>"
+                        "x-parser-schema-id": "<anonymous-schema-595>"
                       },
                       "data": {
                         "type": "object",
@@ -5760,32 +6170,32 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-555>"
+                            "x-parser-schema-id": "<anonymous-schema-597>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-556>"
+                            "x-parser-schema-id": "<anonymous-schema-598>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-557>"
+                            "x-parser-schema-id": "<anonymous-schema-599>"
                           },
                           "completed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order ended.",
-                            "x-parser-schema-id": "<anonymous-schema-558>"
+                            "x-parser-schema-id": "<anonymous-schema-600>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-554>"
+                        "x-parser-schema-id": "<anonymous-schema-596>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-550>"
+                    "x-parser-schema-id": "<anonymous-schema-592>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-549>"
+                "x-parser-schema-id": "<anonymous-schema-591>"
               },
               "examples": [
                 {
@@ -5839,17 +6249,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportFailed",
-                        "x-parser-schema-id": "<anonymous-schema-561>"
+                        "x-parser-schema-id": "<anonymous-schema-603>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-562>"
+                        "x-parser-schema-id": "<anonymous-schema-604>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportFailed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-563>"
+                        "x-parser-schema-id": "<anonymous-schema-605>"
                       },
                       "data": {
                         "type": "object",
@@ -5864,42 +6274,42 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-565>"
+                            "x-parser-schema-id": "<anonymous-schema-607>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-566>"
+                            "x-parser-schema-id": "<anonymous-schema-608>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-567>"
+                            "x-parser-schema-id": "<anonymous-schema-609>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Failure reason code; it drives retry-with-a-new-id versus stall.",
-                            "x-parser-schema-id": "<anonymous-schema-568>"
+                            "x-parser-schema-id": "<anonymous-schema-610>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Optional free text.",
-                            "x-parser-schema-id": "<anonymous-schema-569>"
+                            "x-parser-schema-id": "<anonymous-schema-611>"
                           },
                           "failed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order failed.",
-                            "x-parser-schema-id": "<anonymous-schema-570>"
+                            "x-parser-schema-id": "<anonymous-schema-612>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-564>"
+                        "x-parser-schema-id": "<anonymous-schema-606>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-560>"
+                    "x-parser-schema-id": "<anonymous-schema-602>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-559>"
+                "x-parser-schema-id": "<anonymous-schema-601>"
               },
               "examples": [
                 {
@@ -5966,6 +6376,9 @@
       "LocationSlotRegistered": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[1]",
       "LocationSlotHandlingUnitDeclared": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[2]",
       "LocationSlotDecommissioned": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[3]",
+      "EquipmentSignedOn": "$ref:$.channels.warehouse.equipment-management.events.publish.message.oneOf[0]",
+      "EquipmentSignedOff": "$ref:$.channels.warehouse.equipment-management.events.publish.message.oneOf[1]",
+      "EquipmentAvailabilityChanged": "$ref:$.channels.warehouse.equipment-management.events.publish.message.oneOf[2]",
       "WorkBatchFormed": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[10]",
       "WorkBatchCompleted": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[11]",
       "WorkBatchAbandoned": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[12]",
