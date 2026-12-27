@@ -4,7 +4,7 @@
   "info": {
     "title": "WES Work Planning & Release — Domain Events",
     "version": "1.0.0",
-    "description": "Asynchronous event contract for the **Work Planning & Release** bounded\ncontext, the core domain of the WES (Warehouse Execution System)\nsubdomain. This service is the \"conductor\" of the distribution centre: it\nturns a shift's charge (volume due by each CPT) into a committed plan\n(rate x heads per process path), releases work continuously and\nwaveless-ly into per-path work pools, and performs flow balancing\n(Drum-Buffer-Rope, with CPT as the drum) from live buffer telemetry. It\nsits downstream of WMS planning/inventory and upstream of WCS equipment\ncontrol.\n\n## Message format\n\nEvery message this service produces or consumes on Kafka is a\n**CloudEvents 1.0 structured-mode** JSON document (mandatory fleet\nstandard, ADR-0027 — there is no flat envelope, no dual-write/dual-read\nand no envelope toggle): the CloudEvents context attributes and the\nevent-specific `data` payload travel together in a single JSON body, and\nevery produced Kafka message carries the header\n`content-type: application/cloudevents+json; charset=UTF-8` next to the\nW3C `traceparent`/`tracestate` headers. All of `specversion` (`1.0`),\n`id`, `source` (always `/warehouse/wes-work-planning`), `type`,\n`subject` (the aggregate instance id), `time` (domain occurred-at, UTC),\n`datacontenttype` (`application/json`) and `dataschema`\n(`urn:warehouse:wes-work-planning:<events|analytics>:<EventName>:v1`) are\nrequired. `data` is described per message below.\n\n## `type` naming convention\n\nThe CloudEvents `type` attribute follows a reverse-DNS dotted convention\nshared by every bounded context in this program:\n\n```\ncom.warehouse.<subdomain>.<bounded-context>.<entity>.<EventName>\n```\n\nAll segments are lowercase except the final PascalCase event name, which\nmatches the past-tense domain event name used in the code. For this\nservice the subdomain is `wes` and the bounded context is\n`work-planning`, so for example:\n\n```\ncom.warehouse.wes.work-planning.workunit.WorkReleased\ncom.warehouse.wes.work-planning.workpool.PathCapacityChanged\ncom.warehouse.wes.work-planning.workpool.PathBacklogObserved\n```\n\nThe `entity` segment names the aggregate (or aggregate cluster) that\nraises the event: `workpool` for the WorkPool aggregate and the flow\nbalancing decisions taken against it, and `workunit` for the WorkUnit\naggregate.\n\n## Retired types\n\nADR-0049 handed the charge forecast and the shift plan to\nwarehouse-planning (its ADR 0023), so these three types are no longer\npublished on either channel and leave this contract:\n\n```\ncom.warehouse.wes.work-planning.charge.ChargeForecastReceived\ncom.warehouse.wes.work-planning.plan.ShiftPlanCommitted\ncom.warehouse.wes.work-planning.pathplan.PathPlanDriftDetected\n```\n\nBoth topics still hold them in their history; a consumer replaying it\nmust ignore them like any unknown `type` (this service's own analytics\nprojector acknowledges them without projecting).\n\n## Catalog completeness vs. what is actually published\n\nThis document is the **complete catalog** of the past-tense domain events\ndeclared by this bounded context (see `internal/domain/shared/events.go`),\nso that it is a usable reference for the whole domain model. Not every\ncatalogued event is emitted onto Kafka today: the outbound adapter\n(`internal/adapters/outbound/kafka/publisher.go`) only sees the events\nthat application use cases actually hand to `EventPublisher.Publish`. Any\nmessage that is not wired to the outbound adapter says so explicitly in\nits own `description`. Every raised event is written to the transactional\noutbox in the same transaction as the aggregate change and relayed to both\nKafka topics (ADR-0014); there is no log-only publisher\n(`EVENT_PUBLISHER` accepts only `kafka`, ADR-0044).\n\n## What this service consumes from other bounded contexts\n\nWork Planning is unusual in this program in that it is both a producer\nand a consumer of integration events. Those inbound streams are **not**\npart of this channel and are owned by their own bounded contexts; they\nare listed here only for orientation. Consumers dispatch on these exact\nCloudEvents `type` strings (never a short name or suffix match):\n\n```\ncom.warehouse.wes.workforce-management.shiftplan.ShiftPlanCommitted\ncom.warehouse.wms.inventory-storage.reservation.StockReserved\ncom.warehouse.wms.inventory-storage.reservation.ReservationRevoked\ncom.warehouse.wes.fulfillment-execution.task.TaskCompleted\ncom.warehouse.wes.order-management.order.OrderAllocated\ncom.warehouse.wes.order-management.order.OrderPartiallyAllocated\ncom.warehouse.wes.network-inventory-planning.workdemand.WorkDemandReleased\ncom.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved\ncom.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested\ncom.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled\ncom.warehouse.wms.product-master.product.ProductClassified\ncom.warehouse.wms.product-master.product.ProductPackLevelDeclared\ncom.warehouse.wms.product-master.product.ProductPackLevelRetired\ncom.warehouse.wms.product-master.product.ProductPackLevelMeasured\ncom.warehouse.wes.process-path-management.processpath.ProcessPathCreated\ncom.warehouse.wes.process-path-management.processpath.ProcessPathUpdated\ncom.warehouse.wes.process-path-management.processpath.ProcessPathDeactivated\n```\n\nA message that is not a valid CloudEvents 1.0 event (including the\nretired flat envelope) is dead-lettered to `<topic>.dlq` by the main\nconsumer, or skipped with a WARN log by the catalogue and analytics\nconsumers — never parsed as a legacy shape. This service also consumes\n`ShiftPlanCommitted` from workforce-management on\n`warehouse.workforce.events` (projected into the read-only\n`LaborPlanObserved` view, a pure projection: since ADR-0049 this context\nholds no shift plan of its own), `StockReserved` and `ReservationRevoked` from inventory-storage on\n`warehouse.inventory.events` (projected into the SKU-keyed\n`UsableInventoryObserved` view), `TaskCompleted` from\nfulfillment-execution on `warehouse.fulfillment.events` (fed into the\n`RecordCompletion` use case to close the execution feedback loop),\n`OrderAllocated`/`OrderPartiallyAllocated` from order-management on\n`warehouse.order-management.events` (fed into the existing\n`EnqueueWorkUnit` use case, once per order line — the event-choreography\nreplacement for order-management's former synchronous call to\n`POST /paths/{pathId}/work-units`; deliberately fire-and-forget, with no\nreply event published back), and `WorkDemandReleased` from\nnetwork-inventory-planning on\n`warehouse.network-inventory-planning.events` (fed into the existing\n`EnqueueWorkUnit` use case, one work unit per released transfer demand\nleg under the deterministic id `demand_id` — see ADR-0033; also\nfire-and-forget), and `ProductClassified` from product-master on\n`warehouse.product-master.events` (applied to this context's local\nclassification copy, version-guarded, by a dedicated consumer under\n`PRODUCT_CLASSIFICATION_CONSUMER_GROUP`; the copy is what the\n`WorkReleased` encoder reads for its hazmat/fragile hints — see\nADR-0035), `SlotPlanApproved` from slotting-optimization on\n`warehouse.slotting-optimization.events` (one `RELOCATE` work unit per\nmove on path `RELOCATE`, older plans' unreleased moves cancelled — see\nADR-0040), `ReplenishmentRequested` and `ReplenishmentCancelled` from\npick-face-replenishment on `warehouse.pick-face-replenishment.events` (one\n`REPLENISH` work unit per request on path `REPLENISH`, cancelled while\nstill Pending — see ADR-0042), and `ProductPackLevelDeclared`,\n`ProductPackLevelRetired` and `ProductPackLevelMeasured` from\nproduct-master on `warehouse.product-master.events` (applied to the local\npack-level copy under `PACK_VIEW_CONSUMER_GROUP` — see ADR-0045). All\nconsumer paths are idempotent under\nat-least-once redelivery: the CloudEvents `id` is recorded as processed\nin the SAME transaction as the event's effect (ADR-0028), so a failed\nattempt is retried and, once retries are exhausted, dead-lettered to\n`<topic>.dlq` — never acknowledged as already processed. A `TaskCompleted`\nwhose `work_unit_id` names a work unit this context never planned (e.g.\na PACK task fulfillment-execution created during rebin consolidation,\nwhich carries the order id) is a deliberate, INFO-logged skip: it is\nmarked processed and neither retried nor dead-lettered. So is a\n`TaskCompleted` with a NEW event id for a work unit that is already\ncompleted (`TaskCompletedAlreadyCompleted`, ADR-0043): a stale fact,\nmarked processed, neither retried nor dead-lettered.\n",
+    "description": "Asynchronous event contract for the **Work Planning & Release** bounded\ncontext, the core domain of the WES (Warehouse Execution System)\nsubdomain. This service is the \"conductor\" of the distribution centre: it\nturns a shift's charge (volume due by each CPT) into a committed plan\n(rate x heads per process path), releases work continuously and\nwaveless-ly into per-path work pools, and performs flow balancing\n(Drum-Buffer-Rope, with CPT as the drum) from live buffer telemetry. It\nsits downstream of WMS planning/inventory and upstream of WCS equipment\ncontrol.\n\n## Message format\n\nEvery message this service produces or consumes on Kafka is a\n**CloudEvents 1.0 structured-mode** JSON document (mandatory fleet\nstandard, ADR-0027 — there is no flat envelope, no dual-write/dual-read\nand no envelope toggle): the CloudEvents context attributes and the\nevent-specific `data` payload travel together in a single JSON body, and\nevery produced Kafka message carries the header\n`content-type: application/cloudevents+json; charset=UTF-8` next to the\nW3C `traceparent`/`tracestate` headers. All of `specversion` (`1.0`),\n`id`, `source` (always `/warehouse/wes-work-planning`), `type`,\n`subject` (the aggregate instance id), `time` (domain occurred-at, UTC),\n`datacontenttype` (`application/json`) and `dataschema`\n(`urn:warehouse:wes-work-planning:<events|analytics>:<EventName>:v1`) are\nrequired. `data` is described per message below.\n\n## `type` naming convention\n\nThe CloudEvents `type` attribute follows a reverse-DNS dotted convention\nshared by every bounded context in this program:\n\n```\ncom.warehouse.<subdomain>.<bounded-context>.<entity>.<EventName>\n```\n\nAll segments are lowercase except the final PascalCase event name, which\nmatches the past-tense domain event name used in the code. For this\nservice the subdomain is `wes` and the bounded context is\n`work-planning`, so for example:\n\n```\ncom.warehouse.wes.work-planning.workunit.WorkReleased\ncom.warehouse.wes.work-planning.workpool.PathCapacityChanged\ncom.warehouse.wes.work-planning.workpool.PathBacklogObserved\n```\n\nThe `entity` segment names the aggregate (or aggregate cluster) that\nraises the event: `workpool` for the WorkPool aggregate and the flow\nbalancing decisions taken against it, and `workunit` for the WorkUnit\naggregate.\n\n## Retired types\n\nADR-0049 handed the charge forecast and the shift plan to\nwarehouse-planning (its ADR 0023), so these three types are no longer\npublished on either channel and leave this contract:\n\n```\ncom.warehouse.wes.work-planning.charge.ChargeForecastReceived\ncom.warehouse.wes.work-planning.plan.ShiftPlanCommitted\ncom.warehouse.wes.work-planning.pathplan.PathPlanDriftDetected\n```\n\nBoth topics still hold them in their history; a consumer replaying it\nmust ignore them like any unknown `type` (this service's own analytics\nprojector acknowledges them without projecting).\n\n## Catalog completeness vs. what is actually published\n\nThis document is the **complete catalog** of the past-tense domain events\ndeclared by this bounded context (see `internal/domain/shared/events.go`),\nso that it is a usable reference for the whole domain model. Not every\ncatalogued event is emitted onto Kafka today: the outbound adapter\n(`internal/adapters/outbound/kafka/publisher.go`) only sees the events\nthat application use cases actually hand to `EventPublisher.Publish`. Any\nmessage that is not wired to the outbound adapter says so explicitly in\nits own `description`. Every raised event is written to the transactional\noutbox in the same transaction as the aggregate change and relayed to both\nKafka topics (ADR-0014); there is no log-only publisher\n(`EVENT_PUBLISHER` accepts only `kafka`, ADR-0044).\n\n## What this service consumes from other bounded contexts\n\nWork Planning is unusual in this program in that it is both a producer\nand a consumer of integration events. Those inbound streams are **not**\npart of this channel and are owned by their own bounded contexts; they\nare listed here only for orientation. Consumers dispatch on these exact\nCloudEvents `type` strings (never a short name or suffix match):\n\n```\ncom.warehouse.wes.workforce-management.shiftplan.ShiftPlanCommitted\ncom.warehouse.wms.inventory-storage.reservation.StockReserved\ncom.warehouse.wms.inventory-storage.reservation.ReservationRevoked\ncom.warehouse.wes.fulfillment-execution.task.TaskCompleted\ncom.warehouse.wes.order-management.order.OrderAllocated\ncom.warehouse.wes.order-management.order.OrderPartiallyAllocated\ncom.warehouse.wes.network-inventory-planning.workdemand.WorkDemandReleased\ncom.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved\ncom.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested\ncom.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled\ncom.warehouse.wms.product-master.product.ProductClassified\ncom.warehouse.wms.product-master.product.ProductPackLevelDeclared\ncom.warehouse.wms.product-master.product.ProductPackLevelRetired\ncom.warehouse.wms.product-master.product.ProductPackLevelMeasured\ncom.warehouse.wes.process-path-management.processpath.ProcessPathCreated\ncom.warehouse.wes.process-path-management.processpath.ProcessPathUpdated\ncom.warehouse.wes.process-path-management.processpath.ProcessPathDeactivated\n```\n\nA message that is not a valid CloudEvents 1.0 event (including the\nretired flat envelope) is dead-lettered to `<topic>.dlq` by the main\nconsumer, or skipped with a WARN log by the catalogue and analytics\nconsumers — never parsed as a legacy shape. This service also consumes\n`ShiftPlanCommitted` from workforce-management on\n`warehouse.workforce.events` (projected into the read-only\n`LaborPlanObserved` view, a pure projection: since ADR-0049 this context\nholds no shift plan of its own), `StockReserved` and `ReservationRevoked` from inventory-storage on\n`warehouse.inventory.events` (projected into the SKU-keyed\n`UsableInventoryObserved` view), `TaskCompleted` from\nfulfillment-execution on `warehouse.fulfillment.events` (fed into the\n`RecordCompletion` use case to close the execution feedback loop),\n`OrderAllocated`/`OrderPartiallyAllocated` from order-management on\n`warehouse.order-management.events` (fed into the existing\n`EnqueueWorkUnit` use case, once per order line — the event-choreography\nreplacement for order-management's former synchronous call to\n`POST /paths/{pathId}/work-units`; deliberately fire-and-forget, with no\nreply event published back), and `WorkDemandReleased` from\nnetwork-inventory-planning on\n`warehouse.network-inventory-planning.events` (fed into the existing\n`EnqueueWorkUnit` use case, one work unit per released transfer demand\nleg under the deterministic id `demand_id` — see ADR-0033; also\nfire-and-forget), and `ProductClassified` from product-master on\n`warehouse.product-master.events` (applied to this context's local\nclassification copy, version-guarded, by a dedicated consumer under\n`PRODUCT_CLASSIFICATION_CONSUMER_GROUP`; the copy is what the\n`WorkReleased` encoder reads for its hazmat/fragile hints — see\nADR-0035), `SlotPlanApproved` from slotting-optimization on\n`warehouse.slotting-optimization.events` (one `RELOCATE` work unit per\nmove on path `RELOCATE`, older plans' unreleased moves cancelled — see\nADR-0040), `ReplenishmentRequested`, `ReplenishmentCancelled` and\n`ReplenishmentPriorityRaised` (ADR-0061) from\npick-face-replenishment on `warehouse.pick-face-replenishment.events` (one\n`REPLENISH` work unit per request on path `REPLENISH`, cancelled while\nstill Pending — see ADR-0042), and `ProductPackLevelDeclared`,\n`ProductPackLevelRetired` and `ProductPackLevelMeasured` from\nproduct-master on `warehouse.product-master.events` (applied to the local\npack-level copy under `PACK_VIEW_CONSUMER_GROUP` — see ADR-0045). All\nconsumer paths are idempotent under\nat-least-once redelivery: the CloudEvents `id` is recorded as processed\nin the SAME transaction as the event's effect (ADR-0028), so a failed\nattempt is retried and, once retries are exhausted, dead-lettered to\n`<topic>.dlq` — never acknowledged as already processed. A `TaskCompleted`\nwhose `work_unit_id` names a work unit this context never planned (e.g.\na PACK task fulfillment-execution created during rebin consolidation,\nwhich carries the order id) is a deliberate, INFO-logged skip: it is\nmarked processed and neither retried nor dead-lettered. So is a\n`TaskCompleted` with a NEW event id for a work unit that is already\ncompleted (`TaskCompletedAlreadyCompleted`, ADR-0043): a stale fact,\nmarked processed, neither retried nor dead-lettered.\n",
     "contact": {
       "name": "WES Work Planning Team",
       "url": "https://warehouse-systems.internal/teams/wes-work-planning",
@@ -3138,11 +3138,11 @@
       }
     },
     "warehouse.pick-face-replenishment.events": {
-      "description": "pick-face-replenishment's integration topic, CONSUMED by this service (owned by that bounded context; listed here read-only for orientation, mirroring its own apis/asyncapi.yaml). Key = the request id. This service consumes only ReplenishmentRequested and ReplenishmentCancelled and ignores ReplenishmentCompleted and every other type (ADR-0042).",
+      "description": "pick-face-replenishment's integration topic, CONSUMED by this service (owned by that bounded context; listed here read-only for orientation, mirroring its own apis/asyncapi.yaml). Key = the request id. This service consumes only ReplenishmentRequested, ReplenishmentCancelled and ReplenishmentPriorityRaised and ignores ReplenishmentCompleted and every other type (ADR-0042, ADR-0061).",
       "publish": {
         "operationId": "consumeReplenishmentEvents",
         "summary": "Consume replenishment requests and plan them as REPLENISH work.",
-        "description": "A dedicated consumer reads this topic under the stable consumer group `REPLENISHMENT_CONSUMER_GROUP` (`REPLENISHMENT_MODE` unset or `kafka`; `permissive`/`off` are boot errors, ADR-0044) with its own `warehouse.pick-face-replenishment.events.dlq`. Each ReplenishmentRequested becomes exactly ONE REPLENISH work unit (id `replenish-<request_id>`, ref = request_id, path REPLENISH, released with the additive `replenishment` object of WorkReleased); a redelivery of the same CloudEvents `id`, or a second DIFFERENT event for an already-planned request id, is a no-op. ReplenishmentCancelled cancels the request's unit only while it is still Pending (not yet released); released or completed work runs to completion, and a cancellation for an unknown request is a no-op. The CloudEvents `id` is claimed in the same transaction as the effect. Invalid CloudEvents (including the retired flat envelope) are WARN-logged and skipped; a payload that can never be applied is dead-lettered at once, any other failure is retried and then dead-lettered; a message interrupted by shutdown is never dead-lettered, and the offset is committed only after success.",
+        "description": "A dedicated consumer reads this topic under the stable consumer group `REPLENISHMENT_CONSUMER_GROUP` (`REPLENISHMENT_MODE` unset or `kafka`; `permissive`/`off` are boot errors, ADR-0044) with its own `warehouse.pick-face-replenishment.events.dlq`. Each ReplenishmentRequested becomes exactly ONE REPLENISH work unit (id `replenish-<request_id>`, ref = request_id, path REPLENISH, released with the additive `replenishment` object of WorkReleased); a redelivery of the same CloudEvents `id`, or a second DIFFERENT event for an already-planned request id, is a no-op. ReplenishmentCancelled cancels the request's unit only while it is still Pending (not yet released); released or completed work runs to completion, and a cancellation for an unknown request is a no-op. ReplenishmentPriorityRaised makes a still-Pending unit URGENT and moves its CPT to min(current, event time + urgent horizon); anything else is left unchanged (ADR-0061). The CloudEvents `id` is claimed in the same transaction as the effect. Invalid CloudEvents (including the retired flat envelope) are WARN-logged and skipped; a payload that can never be applied is dead-lettered at once, any other failure is retried and then dead-lettered; a message interrupted by shutdown is never dead-lettered, and the offset is committed only after success.",
         "message": {
           "oneOf": [
             {
@@ -3380,6 +3380,99 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "ReplenishmentPriorityRaised",
+              "title": "Replenishment Priority Raised (consumed)",
+              "summary": "pick-face-replenishment made an open replenishment request urgent.",
+              "description": "CONSUMED from `warehouse.pick-face-replenishment.events` — this entry mirrors the producer's own contract (ReplenishmentPriorityRaisedEvent) read-only and is NOT published by this service. The still-Pending unit of `request_id` moves forward (ADR-0061).",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "work-planning"
+                }
+              ],
+              "payload": {
+                "title": "ReplenishmentPriorityRaised CloudEvent (consumed)",
+                "description": "Mirror of pick-face-replenishment's ReplenishmentPriorityRaisedEvent (read-only).",
+                "allOf": [
+                  "$ref:$.channels.warehouse.work-planning.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised",
+                        "x-parser-schema-id": "<anonymous-schema-287>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:pick-face-replenishment:events:ReplenishmentPriorityRaised:v1",
+                        "x-parser-schema-id": "<anonymous-schema-288>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "request_id",
+                          "priority"
+                        ],
+                        "properties": {
+                          "request_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-290>"
+                          },
+                          "site_id": {
+                            "type": "string",
+                            "description": "Ignored by this service.",
+                            "x-parser-schema-id": "<anonymous-schema-291>"
+                          },
+                          "sku": {
+                            "type": "string",
+                            "description": "Ignored by this service.",
+                            "x-parser-schema-id": "<anonymous-schema-292>"
+                          },
+                          "priority": {
+                            "type": "string",
+                            "enum": [
+                              "URGENT"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-293>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-289>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-286>"
+                  }
+                ],
+                "x-parser-schema-id": "ReplenishmentPriorityRaisedEvent"
+              },
+              "examples": [
+                {
+                  "name": "replenishmentPriorityRaised",
+                  "summary": "The pick face emptied while its request was still open.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d",
+                    "source": "/warehouse/pick-face-replenishment",
+                    "type": "com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised",
+                    "subject": "repl-3b0e8d2a-7c41-4f6a-9d15-2a8b6c4e1f07",
+                    "time": "2026-10-17T09:45:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:pick-face-replenishment:events:ReplenishmentPriorityRaised:v1",
+                    "data": {
+                      "request_id": "repl-3b0e8d2a-7c41-4f6a-9d15-2a8b6c4e1f07",
+                      "site_id": "WH1",
+                      "sku": "SKU-1",
+                      "priority": "URGENT"
+                    }
+                  }
+                }
+              ]
             }
           ]
         }
@@ -3421,13 +3514,13 @@
                         "type": "string",
                         "description": "Fixed event type (the producer's own).",
                         "const": "com.warehouse.wms.product-master.product.ProductClassified",
-                        "x-parser-schema-id": "<anonymous-schema-287>"
+                        "x-parser-schema-id": "<anonymous-schema-295>"
                       },
                       "dataschema": {
                         "type": "string",
                         "description": "The producer's payload schema id. Overrides CloudEventBase's pattern (which only admits THIS repo's own urns): a consumed event carries the PRODUCER's urn.",
                         "const": "urn:warehouse:product-master:events:ProductClassified:v1",
-                        "x-parser-schema-id": "<anonymous-schema-288>"
+                        "x-parser-schema-id": "<anonymous-schema-296>"
                       },
                       "data": {
                         "type": "object",
@@ -3442,7 +3535,7 @@
                           "sku": {
                             "type": "string",
                             "description": "The classified SKU (also the Kafka key and the CloudEvents subject).",
-                            "x-parser-schema-id": "<anonymous-schema-290>"
+                            "x-parser-schema-id": "<anonymous-schema-298>"
                           },
                           "handling_tags": {
                             "type": "array",
@@ -3457,9 +3550,9 @@
                                 "Oversized",
                                 "HighValue"
                               ],
-                              "x-parser-schema-id": "<anonymous-schema-292>"
+                              "x-parser-schema-id": "<anonymous-schema-300>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-291>"
+                            "x-parser-schema-id": "<anonymous-schema-299>"
                           },
                           "temperature_class": {
                             "type": "string",
@@ -3469,14 +3562,14 @@
                               "Chilled",
                               "Frozen"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-293>"
+                            "x-parser-schema-id": "<anonymous-schema-301>"
                           },
                           "dot_hazard_class": {
                             "type": "integer",
                             "description": "OPTIONAL. Present only with Hazmat. Stored, not surfaced.",
                             "minimum": 1,
                             "maximum": 9,
-                            "x-parser-schema-id": "<anonymous-schema-294>"
+                            "x-parser-schema-id": "<anonymous-schema-302>"
                           },
                           "classification_source": {
                             "type": "string",
@@ -3485,19 +3578,19 @@
                               "native",
                               "legacy-import"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-295>"
+                            "x-parser-schema-id": "<anonymous-schema-303>"
                           },
                           "version": {
                             "type": "integer",
                             "description": "The producer's aggregate version after the change. The local copy applies a message only when this is greater than the stored version.",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-296>"
+                            "x-parser-schema-id": "<anonymous-schema-304>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-289>"
+                        "x-parser-schema-id": "<anonymous-schema-297>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-286>"
+                    "x-parser-schema-id": "<anonymous-schema-294>"
                   }
                 ],
                 "x-parser-schema-id": "ProductClassifiedEvent"
@@ -3557,12 +3650,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.product-master.product.ProductPackLevelDeclared",
-                        "x-parser-schema-id": "<anonymous-schema-298>"
+                        "x-parser-schema-id": "<anonymous-schema-306>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:product-master:events:ProductPackLevelDeclared:v1",
-                        "x-parser-schema-id": "<anonymous-schema-299>"
+                        "x-parser-schema-id": "<anonymous-schema-307>"
                       },
                       "data": {
                         "type": "object",
@@ -3579,55 +3672,55 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-301>"
+                            "x-parser-schema-id": "<anonymous-schema-309>"
                           },
                           "level": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-302>"
+                            "x-parser-schema-id": "<anonymous-schema-310>"
                           },
                           "gtin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-303>"
+                            "x-parser-schema-id": "<anonymous-schema-311>"
                           },
                           "child_gtin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-304>"
+                            "x-parser-schema-id": "<anonymous-schema-312>"
                           },
                           "qty_of_child": {
                             "type": "integer",
                             "minimum": 2,
                             "description": "Absent for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-305>"
+                            "x-parser-schema-id": "<anonymous-schema-313>"
                           },
                           "units_per_pack": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Direct factor to eaches; 1 for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-306>"
+                            "x-parser-schema-id": "<anonymous-schema-314>"
                           },
                           "is_orderable": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-307>"
+                            "x-parser-schema-id": "<anonymous-schema-315>"
                           },
                           "is_despatch_unit": {
                             "type": "boolean",
-                            "x-parser-schema-id": "<anonymous-schema-308>"
+                            "x-parser-schema-id": "<anonymous-schema-316>"
                           },
                           "effective_from": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-309>"
+                            "x-parser-schema-id": "<anonymous-schema-317>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-310>"
+                            "x-parser-schema-id": "<anonymous-schema-318>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-300>"
+                        "x-parser-schema-id": "<anonymous-schema-308>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-297>"
+                    "x-parser-schema-id": "<anonymous-schema-305>"
                   }
                 ],
                 "x-parser-schema-id": "ProductPackLevelDeclaredEvent"
@@ -3660,12 +3753,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.product-master.product.ProductPackLevelRetired",
-                        "x-parser-schema-id": "<anonymous-schema-312>"
+                        "x-parser-schema-id": "<anonymous-schema-320>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:product-master:events:ProductPackLevelRetired:v1",
-                        "x-parser-schema-id": "<anonymous-schema-313>"
+                        "x-parser-schema-id": "<anonymous-schema-321>"
                       },
                       "data": {
                         "type": "object",
@@ -3680,35 +3773,35 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-315>"
+                            "x-parser-schema-id": "<anonymous-schema-323>"
                           },
                           "level": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-316>"
+                            "x-parser-schema-id": "<anonymous-schema-324>"
                           },
                           "gtin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-317>"
+                            "x-parser-schema-id": "<anonymous-schema-325>"
                           },
                           "effective_to": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-318>"
+                            "x-parser-schema-id": "<anonymous-schema-326>"
                           },
                           "reason": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-319>"
+                            "x-parser-schema-id": "<anonymous-schema-327>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-320>"
+                            "x-parser-schema-id": "<anonymous-schema-328>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-314>"
+                        "x-parser-schema-id": "<anonymous-schema-322>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-311>"
+                    "x-parser-schema-id": "<anonymous-schema-319>"
                   }
                 ],
                 "x-parser-schema-id": "ProductPackLevelRetiredEvent"
@@ -3741,12 +3834,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.product-master.product.ProductPackLevelMeasured",
-                        "x-parser-schema-id": "<anonymous-schema-322>"
+                        "x-parser-schema-id": "<anonymous-schema-330>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:product-master:events:ProductPackLevelMeasured:v1",
-                        "x-parser-schema-id": "<anonymous-schema-323>"
+                        "x-parser-schema-id": "<anonymous-schema-331>"
                       },
                       "data": {
                         "type": "object",
@@ -3761,15 +3854,15 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-325>"
+                            "x-parser-schema-id": "<anonymous-schema-333>"
                           },
                           "level": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-326>"
+                            "x-parser-schema-id": "<anonymous-schema-334>"
                           },
                           "gtin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-327>"
+                            "x-parser-schema-id": "<anonymous-schema-335>"
                           },
                           "dims": {
                             "type": "object",
@@ -3784,49 +3877,49 @@
                                 "type": "integer",
                                 "minimum": 1,
                                 "maximum": 20000,
-                                "x-parser-schema-id": "<anonymous-schema-329>"
+                                "x-parser-schema-id": "<anonymous-schema-337>"
                               },
                               "width_mm": {
                                 "type": "integer",
                                 "minimum": 1,
                                 "maximum": 20000,
-                                "x-parser-schema-id": "<anonymous-schema-330>"
+                                "x-parser-schema-id": "<anonymous-schema-338>"
                               },
                               "height_mm": {
                                 "type": "integer",
                                 "minimum": 1,
                                 "maximum": 20000,
-                                "x-parser-schema-id": "<anonymous-schema-331>"
+                                "x-parser-schema-id": "<anonymous-schema-339>"
                               },
                               "weight_g": {
                                 "type": "integer",
                                 "minimum": 1,
                                 "maximum": 2000000,
-                                "x-parser-schema-id": "<anonymous-schema-332>"
+                                "x-parser-schema-id": "<anonymous-schema-340>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-328>"
+                            "x-parser-schema-id": "<anonymous-schema-336>"
                           },
                           "measured_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-333>"
+                            "x-parser-schema-id": "<anonymous-schema-341>"
                           },
                           "device_id": {
                             "type": "string",
                             "description": "Omitted for a manual measurement.",
-                            "x-parser-schema-id": "<anonymous-schema-334>"
+                            "x-parser-schema-id": "<anonymous-schema-342>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-335>"
+                            "x-parser-schema-id": "<anonymous-schema-343>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-324>"
+                        "x-parser-schema-id": "<anonymous-schema-332>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-321>"
+                    "x-parser-schema-id": "<anonymous-schema-329>"
                   }
                 ],
                 "x-parser-schema-id": "ProductPackLevelMeasuredEvent"
@@ -3870,12 +3963,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.inventory-storage.reservation.StockReserved",
-                        "x-parser-schema-id": "<anonymous-schema-337>"
+                        "x-parser-schema-id": "<anonymous-schema-345>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:inventory-storage:events:StockReserved:v1",
-                        "x-parser-schema-id": "<anonymous-schema-338>"
+                        "x-parser-schema-id": "<anonymous-schema-346>"
                       },
                       "data": {
                         "type": "object",
@@ -3889,24 +3982,24 @@
                           "sku": {
                             "type": "string",
                             "description": "The stock keeping unit the quantity was reserved against.",
-                            "x-parser-schema-id": "<anonymous-schema-340>"
+                            "x-parser-schema-id": "<anonymous-schema-348>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Quantity bound to the demand; decrements usable inventory.",
-                            "x-parser-schema-id": "<anonymous-schema-341>"
+                            "x-parser-schema-id": "<anonymous-schema-349>"
                           },
                           "demand_ref": {
                             "type": "string",
                             "description": "Opaque reference to the demand the reservation serves.",
-                            "x-parser-schema-id": "<anonymous-schema-342>"
+                            "x-parser-schema-id": "<anonymous-schema-350>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-339>"
+                        "x-parser-schema-id": "<anonymous-schema-347>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-336>"
+                    "x-parser-schema-id": "<anonymous-schema-344>"
                   }
                 ],
                 "x-parser-schema-id": "StockReservedEvent"
@@ -3959,12 +4052,12 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.inventory-storage.reservation.ReservationRevoked",
-                        "x-parser-schema-id": "<anonymous-schema-344>"
+                        "x-parser-schema-id": "<anonymous-schema-352>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:inventory-storage:events:ReservationRevoked:v1",
-                        "x-parser-schema-id": "<anonymous-schema-345>"
+                        "x-parser-schema-id": "<anonymous-schema-353>"
                       },
                       "data": {
                         "type": "object",
@@ -3978,24 +4071,24 @@
                           "sku": {
                             "type": "string",
                             "description": "The stock keeping unit whose quantity returns to usable.",
-                            "x-parser-schema-id": "<anonymous-schema-347>"
+                            "x-parser-schema-id": "<anonymous-schema-355>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Quantity released back into usable inventory.",
-                            "x-parser-schema-id": "<anonymous-schema-348>"
+                            "x-parser-schema-id": "<anonymous-schema-356>"
                           },
                           "demand_ref": {
                             "type": "string",
                             "description": "The demand reference the revoked reservation was serving.",
-                            "x-parser-schema-id": "<anonymous-schema-349>"
+                            "x-parser-schema-id": "<anonymous-schema-357>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-346>"
+                        "x-parser-schema-id": "<anonymous-schema-354>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-343>"
+                    "x-parser-schema-id": "<anonymous-schema-351>"
                   }
                 ],
                 "x-parser-schema-id": "ReservationRevokedEvent"
@@ -4053,20 +4146,20 @@
                   "specversion": {
                     "type": "string",
                     "const": "1.0",
-                    "x-parser-schema-id": "<anonymous-schema-350>"
+                    "x-parser-schema-id": "<anonymous-schema-358>"
                   },
                   "id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-351>"
+                    "x-parser-schema-id": "<anonymous-schema-359>"
                   },
                   "source": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-352>"
+                    "x-parser-schema-id": "<anonymous-schema-360>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.material-flow-control.subsystemcapacity.SubsystemCapacityChanged",
-                    "x-parser-schema-id": "<anonymous-schema-353>"
+                    "x-parser-schema-id": "<anonymous-schema-361>"
                   },
                   "data": {
                     "type": "object",
@@ -4091,11 +4184,11 @@
                           "ASRS",
                           "STATION"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-355>"
+                        "x-parser-schema-id": "<anonymous-schema-363>"
                       },
                       "subsystem_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-356>"
+                        "x-parser-schema-id": "<anonymous-schema-364>"
                       },
                       "status": {
                         "type": "string",
@@ -4104,50 +4197,50 @@
                           "DEGRADED",
                           "UNAVAILABLE"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-357>"
+                        "x-parser-schema-id": "<anonymous-schema-365>"
                       },
                       "units_total": {
                         "type": "integer",
                         "minimum": 0,
-                        "x-parser-schema-id": "<anonymous-schema-358>"
+                        "x-parser-schema-id": "<anonymous-schema-366>"
                       },
                       "units_available": {
                         "type": "integer",
                         "minimum": 0,
-                        "x-parser-schema-id": "<anonymous-schema-359>"
+                        "x-parser-schema-id": "<anonymous-schema-367>"
                       },
                       "open_work": {
                         "type": "integer",
                         "minimum": 0,
-                        "x-parser-schema-id": "<anonymous-schema-360>"
+                        "x-parser-schema-id": "<anonymous-schema-368>"
                       },
                       "capacity_per_hour": {
                         "type": "integer",
                         "minimum": 0,
-                        "x-parser-schema-id": "<anonymous-schema-361>"
+                        "x-parser-schema-id": "<anonymous-schema-369>"
                       },
                       "buffer_limit": {
                         "type": "integer",
                         "minimum": 0,
-                        "x-parser-schema-id": "<anonymous-schema-362>"
+                        "x-parser-schema-id": "<anonymous-schema-370>"
                       },
                       "occupied": {
                         "type": "integer",
                         "minimum": 0,
-                        "x-parser-schema-id": "<anonymous-schema-363>"
+                        "x-parser-schema-id": "<anonymous-schema-371>"
                       },
                       "queue_depth": {
                         "type": "integer",
                         "minimum": 0,
-                        "x-parser-schema-id": "<anonymous-schema-364>"
+                        "x-parser-schema-id": "<anonymous-schema-372>"
                       },
                       "measured_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-365>"
+                        "x-parser-schema-id": "<anonymous-schema-373>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-354>"
+                    "x-parser-schema-id": "<anonymous-schema-362>"
                   }
                 },
                 "x-parser-schema-id": "SubsystemCapacityChangedEvent"
@@ -4168,6 +4261,7 @@
       "ReservationRevoked": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[1]",
       "ReplenishmentRequested": "$ref:$.channels.warehouse.pick-face-replenishment.events.publish.message.oneOf[0]",
       "ReplenishmentCancelled": "$ref:$.channels.warehouse.pick-face-replenishment.events.publish.message.oneOf[1]",
+      "ReplenishmentPriorityRaised": "$ref:$.channels.warehouse.pick-face-replenishment.events.publish.message.oneOf[2]",
       "ProductClassified": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0]",
       "WorkforceShiftPlanCommitted": "$ref:$.channels.warehouse.workforce.events.publish.message",
       "TaskCompleted": "$ref:$.channels.warehouse.fulfillment.events.publish.message",
@@ -4206,6 +4300,7 @@
       "ReservationRevokedEvent": "$ref:$.channels.warehouse.inventory.events.publish.message.oneOf[1].payload",
       "ReplenishmentRequestedEvent": "$ref:$.channels.warehouse.pick-face-replenishment.events.publish.message.oneOf[0].payload",
       "ReplenishmentCancelledEvent": "$ref:$.channels.warehouse.pick-face-replenishment.events.publish.message.oneOf[1].payload",
+      "ReplenishmentPriorityRaisedEvent": "$ref:$.channels.warehouse.pick-face-replenishment.events.publish.message.oneOf[2].payload",
       "ProductClassifiedEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0].payload",
       "WorkforceShiftPlanCommittedEvent": "$ref:$.channels.warehouse.workforce.events.publish.message.payload",
       "TaskCompletedEvent": "$ref:$.channels.warehouse.fulfillment.events.publish.message.payload",

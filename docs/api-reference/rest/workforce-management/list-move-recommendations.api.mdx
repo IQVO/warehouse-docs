@@ -1,0 +1,70 @@
+---
+id: list-move-recommendations
+title: "List the labour move recommendations of a site's shift"
+description: "Recommended moves of a number of heads from one process path to another (ADR 0049), oldest first, with their current status. Heads only: nobody is named. Empty unless MOVE_RECOMMENDATIONS_ENABLED, and empty for a site or shift with none."
+sidebar_label: "List the labour move recommendations of a site's shift"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: api-reference/rest/workforce-management/workforce-management-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"List the labour move recommendations of a site's shift"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/sites/{siteCode}/shifts/{shiftId}/move-recommendations"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Recommended moves of a number of heads from one process path to another (ADR 0049), oldest first, with their current status. Heads only: nobody is named. Empty unless MOVE_RECOMMENDATIONS_ENABLED, and empty for a site or shift with none.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  parameters={[{"name":"siteCode","in":"path","required":true,"description":"The canonical Site code (the facility-layout Site code, e.g. WH1). It is both the plan lookup key AND the associate scope: activeHeads counts only assignments whose associate has an active (not-ended) shift at that site (ADR 0034, ADR 0035). The key is the resource identity and is used exactly as given (never trimmed); it is not required to be a canonical facility-layout code, because plans written under a legacy buildingId are read here too (ADR 0035). It is never validated against facility-layout: a key with no plan is 404.","schema":{"type":"string","minLength":1},"example":"WH1"},{"name":"shiftId","in":"path","required":true,"description":"The shift (within the site) whose committed plan to read.","schema":{"type":"string","minLength":1},"example":"shift-1"},{"name":"limit","in":"query","required":false,"description":"Page size, 1-500 (default 100). Empty or repeated is 400 invalid-limit.","schema":{"type":"integer","minimum":1,"maximum":500,"default":100}},{"name":"cursor","in":"query","required":false,"description":"Opaque page token from the previous page's nextCursor; repeat the same filters. Undecodable or repeated is 400 invalid-cursor. Any other undeclared query parameter is 400 unknown-query-parameter.","schema":{"type":"string"}}]}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  title={"Body"}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  responses={{"200":{"description":"One page of recommendations.","content":{"application/json":{"schema":{"type":"object","required":["items"],"properties":{"items":{"type":"array","items":{"type":"object","required":["recommendationId","siteCode","shiftId","fromPathId","toPathId","heads","status","cutoffAt","createdAt","expiresAt"],"properties":{"recommendationId":{"type":"string"},"siteCode":{"type":"string"},"shiftId":{"type":"string"},"fromPathId":{"type":"string","description":"Canonical donor path id."},"toPathId":{"type":"string","description":"Canonical receiver path id."},"heads":{"type":"integer","minimum":1,"description":"Number of people to move."},"status":{"type":"string","enum":["PROPOSED","ACCEPTED","DISMISSED","EXPIRED"]},"cutoffAt":{"type":"string","format":"date-time","description":"The receiver's earliest at-risk cutoff."},"createdAt":{"type":"string","format":"date-time"},"expiresAt":{"type":"string","format":"date-time"},"decidedAt":{"type":"string","format":"date-time","description":"When a supervisor accepted or dismissed it."}},"title":"MoveRecommendation"}},"nextCursor":{"type":"string","description":"Opaque cursor of the next page; absent on the last page."}},"title":"MoveRecommendationPage"},"example":{"items":[{"recommendationId":"9b2c","siteCode":"WH1","shiftId":"shift-1","fromPathId":"PICK","toPathId":"PACK","heads":2,"status":"PROPOSED","cutoffAt":"2026-12-26T13:00:00Z","createdAt":"2026-12-26T12:00:00Z","expiresAt":"2026-12-26T12:10:00Z"}]}}}},"400":{"description":"Malformed JSON body, or a required field was missing/empty (empty-associate-id, empty-path-id, empty-certification, missing-building-id -- neither siteCode nor its deprecated alias buildingId was sent --, missing-shift-id, missing-charge, unknown-path-id -- a pathId the process-path catalogue does not declare --, or malformed-request-body). The two staffing-gap list routes also answer 400 for a bad paging query: invalid-limit (not an integer 1-500, empty or repeated), invalid-cursor (undecodable or repeated) and unknown-query-parameter (any query parameter other than limit, cursor and, on the deprecated route, siteCode). On every POST a missing Idempotency-Key header is also a 400 (idempotency-key-required) and a malformed one (not 1-128 printable ASCII starting and ending with a visible character) a 400 (idempotency-key-invalid).","headers":{"Deprecation":{"description":"`true` when the route that answered is deprecated; absent otherwise. POST /associates/{id}/certifications carries it on EVERY response, errors included: qualifications are owned by workforce-scheduling now (ADR 0047). The shared error responses below declare it because a deprecated route answers them too.","schema":{"type":"string","enum":["true"]}}},"content":{"application/problem+json":{"schema":{"type":"object","description":"RFC 7807 (https://www.rfc-editor.org/rfc/rfc7807) Problem Details for HTTP APIs. Used for every error response in this service, with Content-Type: application/problem+json.","required":["type","title","status","detail"],"properties":{"type":{"type":"string","format":"uri","description":"A URI identifying the error CATEGORY (not this specific occurrence). Does not need to resolve to a real page.","example":"https://errors.workforce-management.warehouse-systems.dev/associate-shift-ended"},"title":{"type":"string","description":"Fixed, category-level human-readable summary.","example":"Associate shift has already ended"},"status":{"type":"integer","format":"int32","description":"The HTTP status code, duplicated here per RFC 7807.","example":409},"detail":{"type":"string","description":"The specific error message for this occurrence.","example":"associate shift has already ended"},"instance":{"type":"string","description":"The request path that produced this error.","example":"/associates/assoc-1/certifications"}},"title":"Problem"},"example":{"type":"https://errors.workforce-management.warehouse-systems.dev/empty-certification","title":"Certification must not be empty","status":400,"detail":"certification must not be empty","instance":"/associates/assoc-1/shift-starts"}}}},"500":{"description":"Unclassified failure (e.g. a persistence or event-publish error) — internal-error.","headers":{"Deprecation":{"description":"`true` when the route that answered is deprecated; absent otherwise. POST /associates/{id}/certifications carries it on EVERY response, errors included: qualifications are owned by workforce-scheduling now (ADR 0047). The shared error responses below declare it because a deprecated route answers them too.","schema":{"type":"string","enum":["true"]}}},"content":{"application/problem+json":{"schema":{"type":"object","description":"RFC 7807 (https://www.rfc-editor.org/rfc/rfc7807) Problem Details for HTTP APIs. Used for every error response in this service, with Content-Type: application/problem+json.","required":["type","title","status","detail"],"properties":{"type":{"type":"string","format":"uri","description":"A URI identifying the error CATEGORY (not this specific occurrence). Does not need to resolve to a real page.","example":"https://errors.workforce-management.warehouse-systems.dev/associate-shift-ended"},"title":{"type":"string","description":"Fixed, category-level human-readable summary.","example":"Associate shift has already ended"},"status":{"type":"integer","format":"int32","description":"The HTTP status code, duplicated here per RFC 7807.","example":409},"detail":{"type":"string","description":"The specific error message for this occurrence.","example":"associate shift has already ended"},"instance":{"type":"string","description":"The request path that produced this error.","example":"/associates/assoc-1/certifications"}},"title":"Problem"},"example":{"type":"https://errors.workforce-management.warehouse-systems.dev/internal-error","title":"Internal server error","status":500,"detail":"connection refused","instance":"/shift-plans"}}}}}}
+>
+  
+</StatusCodes>
+
+
+      
