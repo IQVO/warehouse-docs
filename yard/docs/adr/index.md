@@ -7,7 +7,7 @@ description: "Design decisions of the yard domain (YD-0001 to YD-0005, mirrored 
 
 # ADRs
 
-The design decisions of the yard domain (YD), then the implementation ADRs of the two built services. Each service ADR lives in its own repo; the tables below (dock-scheduling 16, yard-management 21) copy the Status from the ADR body (first sentence) and link the file on `develop`. ADR bodies are immutable; read them in their repo.
+The design decisions of the yard domain (YD), then the implementation ADRs of the two built services. Each service ADR lives in its own repo; the tables below (dock-scheduling 19, yard-management 24) copy the Status from the ADR body (first sentence) and link the file on `develop`. ADR bodies are immutable; read them in their repo.
 
 ## Yard design decisions (YD)
 
@@ -39,6 +39,9 @@ The design decisions of the yard domain (YD), then the implementation ADRs of th
 | [0014](https://github.com/IQVO/dock-scheduling/blob/develop/docs/adr/0014-idempotency-replay-classes.md) | Every problem type has a replay class; a retryable refusal is not stored under the Idempotency-Key | Accepted (2026-11-21). |
 | [0015](https://github.com/IQVO/dock-scheduling/blob/develop/docs/adr/0015-a2a-inbound-adapter.md) | A2A inbound adapter: two goal-shaped skills over the MCP use cases | Accepted (2026-12-02). |
 | [0016](https://github.com/IQVO/dock-scheduling/blob/develop/docs/adr/0016-agent-planning-and-attribution.md) | Agent planning: attributed appointment facts, a stored reschedule plan, a late-arrival policy and a dock briefing | Accepted (2026-12-02). |
+| [0017](https://github.com/IQVO/dock-scheduling/blob/develop/docs/adr/0017-a-retired-door-rehomes-its-appointments.md) | A retired door rehomes its future appointments | Accepted (2026-12-13). |
+| [0018](https://github.com/IQVO/dock-scheduling/blob/develop/docs/adr/0018-consumer-groups-wait-for-their-topics-before-joining.md) | Consumer groups wait for their topics before joining | Accepted (2026-12-13). |
+| [0019](https://github.com/IQVO/dock-scheduling/blob/develop/docs/adr/0019-fleet-observability-standard-v2.md) | Observability: the fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## yard-management
 
@@ -65,3 +68,6 @@ The design decisions of the yard domain (YD), then the implementation ADRs of th
 | [0019](https://github.com/IQVO/yard-management/blob/develop/docs/adr/0019-idempotency-replay-classes.md) | Every problem type has a replay class; a retryable refusal is not stored under the Idempotency-Key | Accepted (2026-11-18). |
 | [0020](https://github.com/IQVO/yard-management/blob/develop/docs/adr/0020-a2a-inbound-adapter.md) | A2A inbound adapter | Accepted (2026-12-02). |
 | [0021](https://github.com/IQVO/yard-management/blob/develop/docs/adr/0021-agent-features-next-door-pickup-plan-gaps-time-on-site.md) | Agent features: next-door recommendation, pickup preparation plan, gate-record gaps and time-on-site check | Accepted (2026-12-02). |
+| [0022](https://github.com/IQVO/yard-management/blob/develop/docs/adr/0022-relocate-a-trailer-whose-place-closes-or-retires.md) | a trailer at a door that closes or a slot that retires is relocated, or flagged | Accepted. |
+| [0023](https://github.com/IQVO/yard-management/blob/develop/docs/adr/0023-consumer-groups-wait-for-their-topics-before-joining.md) | consumer groups wait for their topics before joining | Accepted. |
+| [0024](https://github.com/IQVO/yard-management/blob/develop/docs/adr/0024-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
