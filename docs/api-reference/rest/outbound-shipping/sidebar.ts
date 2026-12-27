@@ -8,6 +8,34 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "Pallets",
+      link: {
+        type: "doc",
+        id: "api-reference/rest/outbound-shipping/pallets",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/put-pallet-policy",
+          label: "Set a site's pallet policy",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/build-pallet-plan",
+          label: "Build the pallet plan of a load",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/get-latest-pallet-plan",
+          label: "Read the latest pallet plan of a load",
+          className: "api-method get",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "Packages",
       link: {
         type: "doc",
@@ -99,6 +127,62 @@ const sidebar: SidebarsConfig = {
           id: "api-reference/rest/outbound-shipping/get-bill-of-lading",
           label: "Read one bill of lading",
           className: "api-method get",
+        },
+      ],
+    },
+    {
+      type: "category",
+      label: "Shipping units",
+      link: {
+        type: "doc",
+        id: "api-reference/rest/outbound-shipping/shipping-units",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/assign-package-sscc",
+          label: "Assign the SSCC of a package",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/list-despatch-advices",
+          label: "List the despatch advices of a load",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/complete-despatch-advices",
+          label: "Complete the incomplete despatch advices of a load",
+          className: "api-method post",
+        },
+      ],
+    },
+    {
+      type: "category",
+      label: "Receivers",
+      link: {
+        type: "doc",
+        id: "api-reference/rest/outbound-shipping/receivers",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/get-receiver-profile",
+          label: "Read a receiver profile",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/put-receiver-profile",
+          label: "Create or replace a receiver profile",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/outbound-shipping/put-shipping-instructions",
+          label: "Name the receiver of a source order",
+          className: "api-method put",
         },
       ],
     },

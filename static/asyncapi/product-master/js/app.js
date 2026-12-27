@@ -3,7 +3,7 @@
   "asyncapi": "2.6.0",
   "info": {
     "title": "product-master Domain Events",
-    "version": "1.1.0",
+    "version": "1.3.0",
     "contact": {
       "name": "product-master maintainers",
       "url": "https://github.com/IQVO/product-master",
@@ -12,7 +12,7 @@
     "license": {
       "name": "UNLICENSED"
     },
-    "description": "Event catalog for the **product-master** bounded context (WMS subdomain):\nSKU-level product master data, i.e. handling classification, the\nphysical profile and the packaging hierarchy with GS1 GTINs (ADR 0001,\nADR 0002, ADR 0011).\n\n**Published.** The `Product` aggregate raises eight events, published to\n`warehouse.product-master.events` through a **transactional outbox**: the\nproduct row and its already-encoded events are written in ONE database\ntransaction and a relay drains them to Kafka (at-least-once; the CloudEvents\n`id` is stored with the outbox row, so a retry republishes the same `id`).\nA change that alters nothing raises no event.\n\n**Packaging hierarchy (ADR 0011).** Three events carry the pack levels\n(`EACH | INNER | CASE | PALLET`) of a SKU. They are additive and\nintegration-only (NOT written to the analytics stream). A GTIN is always\nthe 14-digit zero-left-padded string. Eaches are the ledger unit: `qty_of_child`\nand `units_per_pack` are the only pack quantities, a bare quantity never\nchanges meaning. `units_per_pack` is the direct factor to eaches. Once a\nlevel is active its quantities never change: a new content quantity is a\nnew GTIN at that level (declaring it end-dates the old level with a\n`ProductPackLevelRetired`, reason `superseded`, in the same transaction,\none `version` apart). An end-dated level is kept: resolve a GTIN of an\nin-flight ASN from your local copy, which must keep retired levels.\nDates and timestamps are RFC 3339 UTC.\n\n**Local copies, not lookups.** Sibling contexts (inventory-storage,\norder-management, wes-work-planning, fulfillment-execution) keep a local\ncopy keyed by SKU. Every payload carries the aggregate `version` after the\nchange; apply a message only when its `version` is greater than the stored\none. Payloads are full-state per concern (classification, physical profile),\nso a consumer overwrites, it never merges.\n\n**Analytics (ADR 0006).** The same five events are ALSO written, in the\nsame transaction, to `warehouse.product-master.analytics` with the same\n`type` and the same `id` per occurrence, `dataschema`\n`urn:warehouse:product-master:analytics:<EventName>:v1` and payloads equal\nto the integration payloads. Only this service's `product-projector`\nconsumes it; it is not an integration contract.\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0009); consumers may extract them, and must not require\nthem.\n`specversion`, `id`, `source` (`/warehouse/product-master`), `type`,\n`subject` (the SKU), `time`, `datacontenttype` (`application/json`) and\n`dataschema` (`urn:warehouse:product-master:events:<EventName>:v1`) are all\nrequired. Kafka key = the SKU. Type =\n`com.warehouse.wms.product-master.product.<EventName>`. A breaking payload\nchange is a new `.v2` type, never a mutation.\n"
+    "description": "Event catalog for the **product-master** bounded context (WMS subdomain):\nSKU-level product master data, i.e. handling classification, the\nphysical profile and the packaging hierarchy with GS1 GTINs (ADR 0001,\nADR 0002, ADR 0011).\n\n**Published.** The `Product` aggregate raises ten events, published to\n`warehouse.product-master.events` through a **transactional outbox**: the\nproduct row and its already-encoded events are written in ONE database\ntransaction and a relay drains them to Kafka (at-least-once; the CloudEvents\n`id` is stored with the outbox row, so a retry republishes the same `id`).\nA change that alters nothing raises no event.\n\n**Packaging hierarchy (ADR 0011).** Three events carry the pack levels\n(`EACH | INNER | CASE | PALLET`) of a SKU. They are additive and\nintegration-only (NOT written to the analytics stream). A GTIN is always\nthe 14-digit zero-left-padded string. Eaches are the ledger unit: `qty_of_child`\nand `units_per_pack` are the only pack quantities, a bare quantity never\nchanges meaning. `units_per_pack` is the direct factor to eaches. Once a\nlevel is active its quantities never change: a new content quantity is a\nnew GTIN at that level (declaring it end-dates the old level with a\n`ProductPackLevelRetired`, reason `superseded`, in the same transaction,\none `version` apart). An end-dated level is kept: resolve a GTIN of an\nin-flight ASN from your local copy, which must keep retired levels.\nDates and timestamps are RFC 3339 UTC.\n\n**Stacking (ADR 0019).** `ProductStackingDeclared` carries how an active\n`INNER` or `CASE` level may be placed and how much it may carry. It is\nadditive and integration-only. It applies to the level's active GTIN:\ndrop it when that level receives `ProductPackLevelRetired`. A level with\nno declaration has none of these events; consumers apply their own\nconservative default.\n\n**Shelf life (ADR 0020).** `ProductShelfLifeDeclared` carries the whole\nshelf-life rule of the product every time it changes. It is additive and\nintegration-only. A product that never declared a rule has none of these\nevents; treat it like a declared `NONE`, as undated. This context holds no\nstock and no dates: enforcing the minimums is the consumers' job.\n\n**Local copies, not lookups.** Sibling contexts (inventory-storage,\norder-management, wes-work-planning, fulfillment-execution) keep a local\ncopy keyed by SKU. Every payload carries the aggregate `version` after the\nchange; apply a message only when its `version` is greater than the stored\none. Payloads are full-state per concern (classification, physical profile),\nso a consumer overwrites, it never merges.\n\n**Analytics (ADR 0006).** The same five events are ALSO written, in the\nsame transaction, to `warehouse.product-master.analytics` with the same\n`type` and the same `id` per occurrence, `dataschema`\n`urn:warehouse:product-master:analytics:<EventName>:v1` and payloads equal\nto the integration payloads. Only this service's `product-projector`\nconsumes it; it is not an integration contract.\n\n**Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka\nheader `content-type: application/cloudevents+json; charset=UTF-8`.\nOptional W3C trace-context headers (`traceparent`, and `tracestate` /\n`baggage` when present) carry the trace of the request that wrote the\noutbox row (ADR 0009); consumers may extract them, and must not require\nthem.\n`specversion`, `id`, `source` (`/warehouse/product-master`), `type`,\n`subject` (the SKU), `time`, `datacontenttype` (`application/json`) and\n`dataschema` (`urn:warehouse:product-master:events:<EventName>:v1`) are all\nrequired. Kafka key = the SKU. Type =\n`com.warehouse.wms.product-master.product.<EventName>`. A breaking payload\nchange is a new `.v2` type, never a mutation.\n"
   },
   "servers": {
     "production": {
@@ -914,6 +914,221 @@
                   }
                 }
               ]
+            },
+            {
+              "x-no-consumer-reason": "New fact (ADR 0019); outbound-shipping is the intended consumer (EP-17)",
+              "name": "ProductStackingDeclared",
+              "title": "Product stacking declared",
+              "summary": "Stackability and orientation of an INNER or CASE pack level were set or changed.",
+              "description": "`type` = `com.warehouse.wms.product-master.product.ProductStackingDeclared`;\nsubject and key = the SKU. Full-state replacement for `(sku, level)`\n(ADR 0019). It belongs to the level's active definition: a\n`ProductPackLevelRetired` for the level ends it (also when the reason\nis `superseded`).\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "product"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "sku",
+                          "level",
+                          "orientation",
+                          "max_load_on_top_g",
+                          "version"
+                        ],
+                        "properties": {
+                          "sku": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-68>"
+                          },
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "INNER",
+                              "CASE"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-69>"
+                          },
+                          "orientation": {
+                            "type": "string",
+                            "enum": [
+                              "ANY",
+                              "UPRIGHT"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-70>"
+                          },
+                          "max_load_on_top_g": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000000,
+                            "description": "Weight the pack may carry, in grams. 0 means nothing on top.",
+                            "x-parser-schema-id": "<anonymous-schema-71>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-72>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-67>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-66>"
+                  }
+                ],
+                "x-parser-schema-id": "ProductStackingDeclaredEvent"
+              },
+              "examples": [
+                {
+                  "name": "uprightCase",
+                  "summary": "A case of SKU-1 stays upright and carries 20 kg.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+                    "source": "/warehouse/product-master",
+                    "type": "com.warehouse.wms.product-master.product.ProductStackingDeclared",
+                    "subject": "SKU-1",
+                    "time": "2026-10-06T21:05:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:product-master:events:ProductStackingDeclared:v1",
+                    "data": {
+                      "sku": "SKU-1",
+                      "level": "CASE",
+                      "orientation": "UPRIGHT",
+                      "max_load_on_top_g": 20000,
+                      "version": 6
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "x-no-consumer-reason": "New fact (ADR 0020); inventory-storage and inbound-receiving are the intended consumers",
+              "name": "ProductShelfLifeDeclared",
+              "title": "Product shelf life declared",
+              "summary": "The shelf-life rule of a product was set or changed.",
+              "description": "`type` = `com.warehouse.wms.product-master.product.ProductShelfLifeDeclared`;\nsubject and key = the SKU. Full-state replacement for the SKU\n(ADR 0020). `date_basis` `NONE` means the product is not\ndate-controlled. `total_shelf_life_days` is omitted when not given;\nthe two minimums are always present.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "product"
+                }
+              ],
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "sku",
+                          "date_basis",
+                          "min_days_at_receipt",
+                          "min_days_at_ship",
+                          "version"
+                        ],
+                        "properties": {
+                          "sku": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-75>"
+                          },
+                          "date_basis": {
+                            "type": "string",
+                            "enum": [
+                              "EXPIRY",
+                              "BEST_BEFORE",
+                              "NONE"
+                            ],
+                            "x-parser-schema-id": "<anonymous-schema-76>"
+                          },
+                          "total_shelf_life_days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 36500,
+                            "description": "Days from production to the date. Omitted when not given and always with NONE.",
+                            "x-parser-schema-id": "<anonymous-schema-77>"
+                          },
+                          "min_days_at_receipt": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 36500,
+                            "description": "Days that must remain when goods arrive. At most total_shelf_life_days when given.",
+                            "x-parser-schema-id": "<anonymous-schema-78>"
+                          },
+                          "min_days_at_ship": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 36500,
+                            "description": "Days that must remain when goods leave. At most min_days_at_receipt.",
+                            "x-parser-schema-id": "<anonymous-schema-79>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "x-parser-schema-id": "<anonymous-schema-80>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-74>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-73>"
+                  }
+                ],
+                "x-parser-schema-id": "ProductShelfLifeDeclaredEvent"
+              },
+              "examples": [
+                {
+                  "name": "bestBefore",
+                  "summary": "SKU-1 needs 180 days at receipt and 30 at ship.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "d5e6f7a8-b9c0-4d1e-8f2a-3b4c5d6e7f80",
+                    "source": "/warehouse/product-master",
+                    "type": "com.warehouse.wms.product-master.product.ProductShelfLifeDeclared",
+                    "subject": "SKU-1",
+                    "time": "2026-10-06T21:06:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:product-master:events:ProductShelfLifeDeclared:v1",
+                    "data": {
+                      "sku": "SKU-1",
+                      "date_basis": "BEST_BEFORE",
+                      "total_shelf_life_days": 365,
+                      "min_days_at_receipt": 180,
+                      "min_days_at_ship": 30,
+                      "version": 7
+                    }
+                  }
+                },
+                {
+                  "name": "notDateControlled",
+                  "summary": "SKU-2 is declared as not date-controlled.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "e6f7a8b9-c0d1-4e2f-9a3b-4c5d6e7f8091",
+                    "source": "/warehouse/product-master",
+                    "type": "com.warehouse.wms.product-master.product.ProductShelfLifeDeclared",
+                    "subject": "SKU-2",
+                    "time": "2026-10-06T21:07:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:product-master:events:ProductShelfLifeDeclared:v1",
+                    "data": {
+                      "sku": "SKU-2",
+                      "date_basis": "NONE",
+                      "min_days_at_receipt": 0,
+                      "min_days_at_ship": 0,
+                      "version": 2
+                    }
+                  }
+                }
+              ]
             }
           ]
         }
@@ -1162,6 +1377,8 @@
       "ProductPackLevelDeclared": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[5]",
       "ProductPackLevelRetired": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[6]",
       "ProductPackLevelMeasured": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[7]",
+      "ProductStackingDeclared": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[8]",
+      "ProductShelfLifeDeclared": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[9]",
       "ProductRegisteredAnalytics": "$ref:$.channels.warehouse.product-master.analytics.subscribe.message.oneOf[0]",
       "ProductDescriptionChangedAnalytics": "$ref:$.channels.warehouse.product-master.analytics.subscribe.message.oneOf[1]",
       "ProductClassifiedAnalytics": "$ref:$.channels.warehouse.product-master.analytics.subscribe.message.oneOf[2]",
@@ -1182,6 +1399,8 @@
       "PackDimensions": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[5].payload.allOf[1].properties.data.properties.dims",
       "ProductPackLevelDeclaredEvent": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[5].payload",
       "ProductPackLevelRetiredEvent": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[6].payload",
+      "ProductStackingDeclaredEvent": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[8].payload",
+      "ProductShelfLifeDeclaredEvent": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[9].payload",
       "ProductPackLevelMeasuredEvent": "$ref:$.channels.warehouse.product-master.events.subscribe.message.oneOf[7].payload"
     }
   },
