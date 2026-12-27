@@ -156,21 +156,21 @@ window, unexpected return, staged line, local copy.
 | --- | --- |
 | Coverage gate 90 % on `internal/domain` + `internal/application` | `make coverage`, CI `test` job |
 | Mutation thresholds 95/95 on every domain package (measured 100/100) | `.gremlins.yaml`, `mutation-fast` CI job |
-| 15 BDD scenarios: RMA → receipt → inspect → disposition → staged, and the unexpected path | `features/*.feature` |
+| 127 executed BDD scenarios (109 definitions in 15 files): RMA → receipt → inspect → disposition → staged, the unexpected path, the documented rules | `features/*.feature` |
 | Golden exact-JSON per published type | `internal/adapters/outbound/kafka/testdata/` |
 | Catalogue fitness: every AsyncAPI type has an ADR 0004 line | `internal/architecture/catalogue_fitness_test.go` |
 | Hexagonal fitness: no memory adapters in `cmd/**`, no auth, no flat envelope, relay attempt cap | `internal/architecture/*` |
 
-The service exports **no runtime metrics today** (the spec declares no `/metrics` route — see
-[Observability](/contexts/returns-processing/observability)); the verification above is build-time gates, not
-runtime signals.
+The verification above is build-time gates, not runtime signals. The runtime signals (OTLP traces and
+metrics, trace-correlated logs, the `returns.authorizations.decided` counter) are described in
+[Observability](/contexts/returns-processing/observability) and [ADR 0011](https://iqvo.github.io/returns-processing/docs/adr/0011-adopt-the-fleet-observability-standard).
 
 ## Open questions
 
 - Shipped-quantity check per line — waits on order-management adding `quantity` to its released
   line (additive producer change, asked separately; roadmap).
-- Restock loop closure — waits on inventory-storage promoting `ItemStowed` to its integration
-  topic; until then a staged line's stow is invisible here (roadmap).
-- Analytics mirror + read side — its own later decision (ADR 0004 records it as planned).
-- Runtime metrics: none exported; `GET /metrics` was dropped from `apis/openapi.yaml` (ADR 0009) so
-  the contract matches the binary. Add the route back to the spec only together with the handler.
+- Restock loop closure — inventory-storage already publishes `ItemStowed` on its integration topic
+  (its ADR 0043); this service has no consumer for it yet, so a staged line's stow is invisible
+  here (roadmap).
+- Trace context across Kafka: not propagated (the `outbox` table has no `headers` column; adding one
+  is a migration, deferred by ADR 0011). `GET /metrics` stays undeclared: metrics are pushed over OTLP.

@@ -1,7 +1,7 @@
 ---
+id: entity-relationship
 title: Entity-Relationship Diagram
 sidebar_label: ER Diagram
-sidebar_position: 8
 description: "Final Postgres schema of order-management (OLTP and analytics databases) after every golang-migrate migration, with real foreign keys only and a table-to-aggregate mapping."
 ---
 

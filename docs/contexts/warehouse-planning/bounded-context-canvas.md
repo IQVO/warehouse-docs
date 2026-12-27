@@ -2,7 +2,6 @@
 id: bounded-context-canvas
 title: Bounded context canvas
 sidebar_label: Bounded context canvas
-sidebar_position: 12
 ---
 
 # Bounded context canvas
@@ -181,7 +180,7 @@ Consequences; ADR 0023).
 | `order-management` | `OrderPartiallyAllocated` | Event | Kafka `warehouse.order-management.events`, `com.warehouse.wes.order-management.order.OrderPartiallyAllocated` | Upstream OHS + PL; ACL (always on) |
 | Operator / `warehouse-console` remote | Register process capacity constraint | Command | REST `POST /process-capacities`; MCP `register_process_capacity_constraint` | This context is the OHS |
 | Operator / remote | Get effective process capacity | Query | REST `GET /process-capacities`; MCP `get_effective_process_capacity` | OHS |
-| Operator | Declare a process flow | Command | process-path-management `PUT /process-flows/{flowId}`; consumed here as the `process_flows` copy (ADR 0025; the local `POST /process-paths` answers `410 process-path-moved` since stage 2) | ACL |
+| Operator | Declare a process flow | Command | process-path-management `PUT /process-flows/{flowId}`; consumed here as the `process_flows` copy (ADR 0025; the local `POST /process-paths` route is removed — one release of 410 shipped in v2.0.4) | ACL |
 | `process-path-management` | Record process flow | Command (event-fed) | Kafka `ProcessFlowDefined/Revised/Retired` on `warehouse.process-path-management.events` -> the `process_flows` copy, applied only when its `version` is greater (ADR 0025) | ACL |
 | `warehouse-console` remote | List process paths | Query | REST `GET /process-paths` (each item `source: flow\|local`) and `GET /process-paths/{id}` | OHS |
 | Operator / remote / `warehouse-ops-agent` | Get process path capacity | Query | REST `GET /process-paths/{id}/capacity`; MCP `get_process_path_capacity` | OHS (the agent is a Customer of the MCP tool) |
@@ -274,7 +273,7 @@ heads**, **Heads source**, **Committed heads**, **Labour plan drift**.
 - Site = building id = the first dash-separated segment of a facility zone id.
 - An order is attributed to the site its event names (`site_id`,
   order-management ADR 0050), or to the fallback site `DEMAND_SITE_ID` when it
-  names none (ADR 0021). Task completions carry no site and always use it.
+  names none (ADR 0021). A task completion is attributed the same way: its event's optional `site_id`, else the fallback (ADR 0028).
 - The WorkloadProfile factors are supplied on each request (no persistence).
 - The labour plan drift matches site and shift exactly as sent on both sides
   (the path code is canonical, trimmed and upper case), and relies on the per-key order of workforce-management's topic (no

@@ -61,7 +61,7 @@ flowchart LR
         direction TB
         purpose["<b>Purpose</b><br/>Own the inbound dock workflow up to, not including, stock<br/>placement: the ASN, the dock appointment and the counted<br/>receipt with its discrepancies. Publish every accepted<br/>change so inventory-storage books Good units without a<br/>call."]:::card
         roles["<b>Domain roles</b><br/>- Execution context (document-level)<br/>- Specification context (the ASN)<br/>- Gateway / Open Host Service<br/>- Own analytics read side"]:::card
-        rules["<b>Business decisions it enforces</b><br/>- A receipt opens against a snapshot of a Registered or<br/>Receiving ASN<br/>- Over-receipt is accepted and shown as an Over discrepancy<br/>- A door window is half-open, at most 4 h, never overlapping<br/>on one door<br/>- At most one open receipt per ASN<br/>- Only Good units go to inventory-storage; Damaged units are<br/>counted, not booked<br/>- Every difference is reported; no tolerance policy in v1"]:::card
+        rules["<b>Business decisions it enforces</b><br/>- A receipt opens against a snapshot of a Registered or<br/>Receiving ASN<br/>- Over-receipt is accepted and shown as an Over discrepancy<br/>- A door window is half-open, at most 4 h, never overlapping<br/>on one door<br/>- At most one open receipt per ASN<br/>- Good units go to inventory-storage; a later hold of<br/>Good units is published as ReceiptLineHeld (ADR 0029)<br/>- Every difference is reported; no tolerance policy in v1"]:::card
         purpose ~~~ roles ~~~ rules
     end
     in0 -->|"cmd - REST<br/>Register ASN, Cancel ASN, Book<br/>dock appointment, Check in,<br/>Cancel appointment, Open<br/>receipt, Receive a quantity<br/>against a line, Close receipt"| BC
@@ -108,7 +108,7 @@ flowchart LR
     BC ==>|"evt - Kafka<br/>warehouse.inbound-receiving.events<br/>ReceiptCartonReceived,<br/>CartonDiscrepancyRaised,<br/>ReceiptClosed"| out3
     BC ==>|"evt - Kafka<br/>warehouse.inbound-receiving.events<br/>CartonDiscrepancyRaised"| out4
     BC ==>|"evt - Kafka<br/>warehouse.inbound-receiving.events<br/>ReceiptStowCompleted"| out5
-    BC ==>|"evt - Kafka<br/>warehouse.inbound-receiving.analytics<br/>all eight events (analytics<br/>copy)"| out6
+    BC ==>|"evt - Kafka<br/>warehouse.inbound-receiving.analytics<br/>all eleven events (analytics<br/>copy)"| out6
     linkStyle 0 stroke:#e8590c,stroke-width:2.5px
     linkStyle 1 stroke:#e8590c,stroke-width:2.5px
     linkStyle 2 stroke:#e8590c,stroke-width:2.5px
@@ -188,13 +188,13 @@ outbox and the relay in `cmd/api`.
 
 | Collaborator | Message | Type | Channel | Relationship |
 | --- | --- | --- | --- | --- |
-| `inventory-storage` | `ReceiptLineReceived`, `ReceiptCartonReceived` | Event | Kafka `warehouse.inbound-receiving.events`, `com.warehouse.wms.inbound-receiving.receipt.*` | This context upstream, OHS + Published Language; inventory-storage books `condition=Good` only (its ADR 0037) and links the carton identity (its ADR 0045) |
+| `inventory-storage` | `ReceiptLineReceived`, `ReceiptCartonReceived` | Event | Kafka `warehouse.inbound-receiving.events`, `com.warehouse.wms.inbound-receiving.receipt.*` | This context upstream, OHS + Published Language; inventory-storage books `condition=Good` as stock (its ADR 0037) and `Damaged` as held stock (its ADR 0052), and links the carton identity (its ADR 0045) |
 | `yard-management` | `ASNRegistered`, `ASNCancelled`, `ReceiptOpened`, `ReceiptClosed` | Event | same topic, `...asn.*` and `...receipt.*` | OHS + PL; group `INBOUND_RECEIVING_CONSUMER_GROUP` |
 | `dock-scheduling` | `ASNRegistered`, `ASNCancelled` | Event | same topic, `...asn.*` | OHS + PL; group `ASN_CONSUMER_GROUP` |
 | `network-fulfillment` | `ReceiptCartonReceived`, `CartonDiscrepancyRaised`, `ReceiptClosed` | Event | same topic, `...receipt.*` | OHS + PL; group `INBOUND_RECEIPT_CONSUMER_GROUP` |
 | `exception-management` | `CartonDiscrepancyRaised` | Event | same topic, `...receipt.CartonDiscrepancyRaised` | OHS + PL; group `CARTON_DISCREPANCY_CONSUMER_GROUP` |
 | none today | `ReceiptStowCompleted` | Event | same topic, `...receipt.ReceiptStowCompleted` | OHS + PL |
-| this context's own `inbound-projector` | all eight events, same `type` and `id` (it folds six of them plus the four historical `dockappointment` types and ignores the two carton types) | Event | Kafka `warehouse.inbound-receiving.analytics` (DLQ `.dlq`), `dataschema=urn:warehouse:inbound-receiving:analytics:<EventName>:v1` | internal data stream, not an integration contract (ADR 0006) |
+| this context's own `inbound-projector` | all eleven events, same `type` and `id` (it folds eight of them plus the four historical `dockappointment` types and ignores the two carton types and the overdue alarm) | Event | Kafka `warehouse.inbound-receiving.analytics` (DLQ `.dlq`), `dataschema=urn:warehouse:inbound-receiving:analytics:<EventName>:v1` | internal data stream, not an integration contract (ADR 0006) |
 
 The four `dockappointment.DockAppointment*` types are not an outbound message any more: ADR 0022 retired them and no sibling's dispatch code reads them. The full list with payloads is on [Domain events](/contexts/inbound-receiving/domain-events).
 
@@ -218,8 +218,11 @@ Over / Damaged), **Walk-in**, **Snapshot**, **Local copy**, **Version**.
 5. Check-in is allowed from 30 minutes before the window starts until it ends
    (ADR 0002).
 6. At most one open receipt per ASN (ADR 0002).
-7. Only `Good` units are handed to `inventory-storage`; `Damaged` units are
-   recorded and counted in the discrepancies but not booked, and stow stays an
+7. Good units are handed to `inventory-storage` by `ReceiptLineReceived`; Good
+   units later declared held (`QC_PENDING` or `SUSPECT`) are announced by
+   `ReceiptLineHeld`, one event per hold (ADR 0029). `Damaged` units are
+   recorded and counted in the discrepancies; inventory-storage books them as
+   held stock (inventory-storage ADR 0052). Stow stays an
    RF action there (ADR 0003).
 8. Every difference is reported; there is no tolerance policy in v1 (ADR 0002).
 9. SKU and door checks always read the local copies (`PRODUCT_MODE` /
@@ -229,7 +232,7 @@ Over / Damaged), **Walk-in**, **Snapshot**, **Local copy**, **Version**.
 
 - ASNs arrive through the REST API already structured: no EDI parsing, purchase
   orders or supplier master data here (ADR 0001).
-- Consumers of the receipt events can rely on per-ASN order: all eight published
+- Consumers of the receipt events can rely on per-ASN order: all eleven published
   types are keyed by `asn_number` (`asnRow` and `receiptRow` in the encoder). The
   four retired `dockappointment` types were keyed by `appointment_id`, so their
   order relative to receipt events was never guaranteed (ADR 0004).
@@ -260,9 +263,12 @@ Over / Damaged), **Walk-in**, **Snapshot**, **Local copy**, **Version**.
 ## Open Questions
 
 - None about the `warehouse-planning` edge: it is built (warehouse-planning ADR
-  0017). The one limit that remains on the Kafka side is the kafka-go behaviour
-  of [ADR 0011](https://iqvo.github.io/inbound-receiving/docs/adr/0011-postgres-and-kafka-are-the-only-runtime): a group
-  consumer started before its topic exists does not pick the topic up later (see
-  [Troubleshooting](/contexts/inbound-receiving/troubleshooting)).
-- A tolerance policy for over-receipt, and a quarantine flow for Damaged units,
-  are later, separately decided changes (ADR 0002, ADR 0001).
+  0017). The kafka-go limit of
+  [ADR 0011](https://iqvo.github.io/inbound-receiving/docs/adr/0011-postgres-and-kafka-are-the-only-runtime), a group
+  consumer started before its topic exists never picking it up, is closed by
+  [ADR 0028](https://iqvo.github.io/inbound-receiving/docs/adr/0028-consumer-groups-wait-for-their-topics-before-joining)
+  (see [Troubleshooting](/contexts/inbound-receiving/troubleshooting)).
+- A tolerance policy for over-receipt is a later, separately decided change
+  (ADR 0002, ADR 0001). The quarantine gap is closed: inventory-storage books
+  Damaged units as held stock (inventory-storage ADR 0052) and receiving holds
+  are published as `ReceiptLineHeld` (ADR 0029).

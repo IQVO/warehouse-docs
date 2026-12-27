@@ -39,10 +39,11 @@ Source: `cmd/network-inventory-planning/main.go`, `internal/adapters/outbound/te
 | `PLANNING_MAX_STALENESS` | `10m` | no | Freshness budget of every fact in the fail-closed planning snapshot (simulation, approval, scheduled rebalance). Must be a positive Go duration; anything else **fails the boot**. | `config.maxStaleness` |
 | `TRANSFER_PICK_PATH_ID` | none | for approval | Process path id carried by the pick-leg `WorkDemandReleased` (ADR 0005). Unset: approval answers 503 `config-incomplete`. | `config.transferPickPathId` |
 | `TRANSFER_PICK_CPT_OFFSET` | `2h` | no | CPT horizon of the pick demand (release time + offset). An invalid or non-positive value is logged at WARN and the default is used. | `config.transferPickCptOffset` |
-| `TRANSFER_DISPATCH_PATH_ID` | none | for the dispatch leg | Path id of the dispatch-leg demand. Unset: a `TransferPicked` fact still moves the transfer to `PICKED`, but no dispatch demand is released (logged, committed past). | `config.transferDispatchPathId` |
+| `TRANSFER_DISPATCH_PATH_ID` | none | for the dispatch leg | Path id of the dispatch-leg demand. Unset: a `TransferPicked` fact still moves the transfer to `PICKED`, but no dispatch demand is released (logged, committed past). The transfer is marked dispatch-withheld, and the sweep releases the demand once this is set (ADR 0026). | `config.transferDispatchPathId` |
 | `TRANSFER_DISPATCH_CPT_OFFSET` | `3h` | no | CPT horizon of the dispatch demand. Invalid → WARN and default. | `config.transferDispatchCptOffset` |
+| `DISPATCH_RELEASE_SWEEP_INTERVAL` | `1m` | no | Tick of the withheld-dispatch release sweep ([ADR 0026](https://github.com/IQVO/network-inventory-planning/blob/develop/docs/docs/adr/0026-withheld-dispatch-is-released-later.md)). It releases the dispatch demand of `PICKED` transfers picked while the dispatch leg was unset, at most 100 per tick. `0` disables it. An unparsable or negative value disables it with an ERROR log. Also off without an outbox or without a configured dispatch leg. | `config.dispatchReleaseSweepInterval` |
 | `NIP_HEALTH_CHECK_INTERVAL` | `5m` | no | Tick of the saga-health (stuck transfer) check (ADR 0007). `0` disables it. An unparsable or negative value disables the check with an ERROR log (the process still starts). Also off when there is no outbox (no `KAFKA_BROKERS`). | not rendered; use `extraEnv` |
-| `NIP_STUCK_THRESHOLDS` | `ALLOCATING=1h,PICKED=24h,IN_TRANSIT=72h` (every other non-terminal state 24h) | no | Comma-separated `STATE=DURATION` overrides merged over the defaults. An unknown state, bad duration or non-positive value disables the check with an ERROR log. | not rendered; use `extraEnv` |
+| `NIP_STUCK_THRESHOLDS` | `ALLOCATING=1h,RELEASING=1h,PICKED=24h,IN_TRANSIT=72h` (every other non-terminal state 24h) | no | Comma-separated `STATE=DURATION` overrides merged over the defaults. An unknown state, bad duration or non-positive value disables the check with an ERROR log. | not rendered; use `extraEnv` |
 | `NIP_REBALANCE_SCHEDULE` | none (off) | no | Interval of the observe-only scheduled rebalance. Unset or `0` = off; invalid = off with an ERROR log. Needs the outbox. | not rendered; use `extraEnv` |
 | `SERVICE_VERSION` | `dev` | no | `service.version` resource attribute of traces and metrics. | image tag or `Chart.AppVersion` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC endpoint (insecure) for traces and metrics (ADR 0012). Export never blocks startup. | `otel.endpoint` (rendered when `otel.enabled`, default `otel-collector.observability.svc.cluster.local:4317`) |
@@ -122,7 +123,8 @@ The reports pool opens every connection with
 | `frontend.enabled` | `false` | Renders the `nip_mfe` console remote (nginx) Deployment and Service. |
 | `autoscaling.enabled`, `analytics.projector.autoscaling.enabled`, `analytics.reports.autoscaling.enabled` | `false` | HPAs (max 3, 2 and 3 replicas). |
 | `ingress.enabled` / `gatewayApi.enabled` | `false` | Edge routing of the REST API, switched on by warehouse-infra. |
-| `otel.enabled` | `true` | Renders `OTEL_EXPORTER_OTLP_ENDPOINT`. |
+| `otel.enabled` | `true` | Renders `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` on every Go component. |
+| `otel.serviceName` | `""` | `OTEL_SERVICE_NAME` base (default `network-inventory-planning`); non-API components append their suffix. |
 
 See the [Runbook](/contexts/network-inventory-planning/runbook) for what each Deployment runs and how it is
 probed.

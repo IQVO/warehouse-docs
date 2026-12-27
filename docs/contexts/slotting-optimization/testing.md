@@ -19,8 +19,8 @@ read side, ADR 0006, and the real-only runtime, ADR 0011).
 ```mermaid
 flowchart TB
     arch["Architecture fitness: internal/architecture (24 tests, arch-go + AST)"]
-    mut["Mutation: gremlins on internal/domain/slotplan and internal/domain/planning (efficacy and mutant coverage at least 99 %)"]
-    bdd["BDD: 5 features, 50 Scenario / Scenario Outline blocks, real router + real consumers over in-memory adapters"]
+    mut["Mutation: gremlins on internal/domain/slotplan, packlevel and planning, one run each (efficacy and mutant coverage above 99 %)"]
+    bdd["BDD: 10 features, 148 Scenario / Scenario Outline blocks (290 executed), real router + real consumers over in-memory adapters"]
     integ["Integration: 21 files in 10 packages tagged integration, testcontainers Postgres 16 and Kafka"]
     unit["Unit: domain, use cases with fakes, HTTP handlers through httptest, consumers with fake readers"]
     unit --> integ --> bdd
@@ -40,7 +40,7 @@ Source: `Makefile`, `.github/workflows/ci.yml`, `features/*.feature`,
 | `make bdd` | `go test ./... -run TestFeatures -v` | nothing | `check-all` |
 | `make arch-test` | `go test ./internal/architecture/... -v` | nothing | `check-all` |
 | `make integration` | `go test -tags=integration ./... -race -count=1` | Docker only | neither |
-| `make mutation` | `gremlins unleash` on `./internal/domain/slotplan`, then `./internal/domain/planning` | gremlins `v0.6.0` | neither |
+| `make mutation` | `gremlins unleash` on each package of `MUTATION_FAST_PKGS`: `./internal/domain/slotplan`, `./internal/domain/packlevel`, `./internal/domain/planning` | gremlins `v0.6.0` | neither |
 | `make mutation-full` | `gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30` | gremlins | neither |
 | `make lint` | `golangci-lint run ./...` (complexity limits in `.golangci.yml`) | golangci-lint `v2.14.0` | both |
 | `make vuln` | `govulncheck ./...` | govulncheck | neither |
@@ -120,7 +120,20 @@ in CI with no explicit package list to keep in sync.
 real chi router over HTTP and feed the local copies through the real
 consumers' `HandleMessage` with raw CloudEvents, over the in-memory adapters
 wired the way `cmd/api` wires them, with a fixed clock (2026-10-08 12:00 UTC)
-and sequential plan ids. Strict mode: an undefined step fails.
+and sequential plan ids. Strict mode: an undefined step fails. The execution
+ledger is wired into the unit of work and `GetPlan`, and the real `StockRelocated`
+consumer runs with a recording metrics port and a dead-letter stub, so the
+execution progress of `GET /slot-plans/{id}` and the relocation outcomes are
+reachable from the suite. The `*_rules.feature` files pin the rules the
+context documentation and ADR 0010 state, one rule per scenario with boundaries
+as Outline rows; their steps are in `steps_rules_test.go`.
+
+The runner executes **290 scenarios** once every Outline Examples row is
+expanded (the `N scenarios` line of
+`go test . -run TestFeatures -count=1 -v`); the table counts definitions
+(`^[[:space:]]*Scenario` in `features/`). BDD-only statement coverage over
+`./internal/...` (`go test . -run TestFeatures -count=1 -coverpkg=./internal/...`)
+is 58.0 %.
 
 | Feature file | Scenario / Scenario Outline blocks |
 | --- | --- |
@@ -129,7 +142,12 @@ and sequential plan ids. Strict mode: an undefined step fails.
 | `features/approve_and_reject.feature` | 10 |
 | `features/plan_decisions_and_events.feature` | 20 |
 | `features/velocity_and_listing.feature` | 5 |
-| **Total** | **50** (7 of them are outlines with example tables) |
+| `features/planning_policy_rules.feature` | 16: ABC class edges, ordering, one SKU per slot, capacity fit, hazmat and temperature, stickiness |
+| `features/local_copies_rules.feature` | 30: demand window, product and physical versions, layout upserts, invalid payloads |
+| `features/plan_lifecycle_rules.feature` | 29: state machine, reasons, list filters and paging, NUL and body-size guards |
+| `features/relocation_execution_rules.feature` | 18: move reference, quantities, duplicates, unmatched reasons, poison payloads |
+| `features/relocation_matching_rules.feature` | 5: bins per move kind without a reference |
+| **Total** | **148** (34 of them outlines with example tables) |
 
 ## Mutation testing
 
@@ -137,6 +155,21 @@ and sequential plan ids. Strict mode: an undefined step fails.
 `efficacy: 99` and `mutant-coverage: 99` (gremlins fails at or below the
 threshold). Measured on 2026-10-08: `internal/domain/slotplan` 72 killed / 0
 lived, `internal/domain/planning` 46 killed / 0 lived, both 100 %.
+`make mutation` and the `mutation-fast` job run gremlins once per package of
+the Makefile's `MUTATION_FAST_PKGS` (`slotplan`, `packlevel`, `planning`);
+`MUTATION.md` has the current per-package numbers, `packlevel` included.
+
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and
+lists its property tests, following the fleet rule
+`.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestSlotPlanLifecycleModelProp`, `TestPackLevelViewModelProp`,
+`TestSlottingServiceModelProp`) each run random command sequences against an
+independent model and check every return, error, event and invariant, with a
+`...Coverage` twin that fails when an action never ran; they are what
+`mutation-fast` measures. `make prop` runs every property test at 1000 checks
+per property (only the packages that import rapid).
 
 ## Architecture fitness tests
 
@@ -153,7 +186,7 @@ lived, `internal/domain/planning` 46 killed / 0 lived, both 100 %.
 | `TestKafkaConsumerGroupNeverHardcodedInline` | group ids come from the environment |
 | `TestKafkaIntegrationTestsUseTestcontainers`, `TestPostgresIntegrationTestsUseTestcontainers`, `TestPostgresIntegrationSensorFailsOnBadFixtures` | integration tests boot real containers and never skip |
 | `TestNoEventEnvelopeToggleOrFlatEnvelope`, `TestCloudEventsOnly` | CloudEvents 1.0 only, built in one package |
-| `TestReplayConsumersSetCommitInterval` | a reader whose `GroupID` is a per-run unique group must set `CommitInterval` (no such reader exists here; the four api consumers and the projector use env-provided groups and synchronous commits) |
+| `TestReplayConsumersSetCommitInterval` | a reader whose `GroupID` is a per-run unique group must set `CommitInterval` (no such reader exists here; the five api consumers and the projector use env-provided groups and synchronous commits) |
 | `TestEventCatalogueMatchesContract`, `TestEventCatalogueDetector` | the published types match `apis/asyncapi.yaml` |
 | `TestKafkaWritersSetRequiredAcks`, `TestKafkaWriterAcksSensorBites` | Every kafka-go `Writer` composite literal in a non-test file under `internal/` or `cmd/` sets `RequiredAcks` (the import alias is resolved per file). kafka-go defaults it to `RequireNone` (acks=0): the broker never confirms the write, so a broker blip silently drops the message while `WriteMessages` returns nil. The twin proves the sensor flags a bad fixture under any alias. |
 | `TestDeadLetterCallsGuardCancellation` (+ `TestDeadLetterShutdownSensorBites`, `kafka_dlq_shutdown_fitness_test.go`) | Every function in a non-test file under `internal/adapters/inbound/kafka` that sends to the dead-letter topic must reference `ctx.Err()` (any context-named value) or `context.Canceled` in its own body, or carry a `//dlq:deterministic <reason>` comment on the call line or the line above it. A handler that fails because the process is stopping must not dead-letter a good message and commit past it (network-fulfillment #89); a guard in the caller does not count. The sensor test proves the detector flags the pre-fix shape. |
@@ -170,8 +203,8 @@ AsyncAPI document.
 
 ## Evals
 
-`EVALS.md` records the harness evaluations (`tools/harness_eval.py`,
-`tools/harness_eval2.py`): agent runs against inventory-storage and
+`EVALS.md` records the harness evaluations (run with warehouse-harness-template's
+`tools/harness_eval.py` and `tools/harness_eval2.py`): agent runs against inventory-storage and
 fulfillment-execution comparing guided and unguided agents. They are not
 tests of this service and do not run in CI.
 
@@ -188,7 +221,7 @@ into them, weekly schedule, manual dispatch):
 | `test` | `go build`, `go vet`, then `make coverage` (`go test ./... -race` with the Makefile's coverage scope, domain and application, and the 90 % gate) | blocking |
 | `bdd` | `go test ./... -run TestFeatures -v` | blocking |
 | `integration` | `go test -tags=integration ./... -race -count=1` (testcontainers on the runner's Docker) | blocking |
-| `mutation-fast` | gremlins on `slotplan` and `planning` | blocking |
+| `mutation-fast` | `make mutation`: gremlins on `slotplan`, `packlevel` and `planning`, one run each | blocking |
 | `mutation` | gremlins on `./internal/domain` | skipped (schedule and dispatch only); opens or closes a `harness:red` issue |
 | `drift` | deadcode, `go mod tidy -diff`, coverage-quality report | skipped (schedule and dispatch only), advisory |
 | `api-lint` | Spectral on both specs | blocking |

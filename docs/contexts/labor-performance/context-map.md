@@ -1,4 +1,5 @@
 ---
+id: context-map
 title: Context Map
 sidebar_label: Context Map
 description: Labor Performance's relationships — a Conformist Kafka customer of fulfillment-execution, a Kafka supplier to workforce-management, and an Open Host Service read by the console and the ops agent. It makes no outbound REST or MCP call to any sibling.

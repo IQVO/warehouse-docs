@@ -19,23 +19,36 @@ flows down; one lane per aggregate.
 
 ```mermaid
 flowchart TB
-    subgraph SOURCES["Facts consumed (pink) - six consumer groups"]
+    subgraph SOURCES["Facts consumed (pink) - 23 types, twelve pinned consumer groups"]
         direction LR
         F1["TaskCPTMissed<br/>(re-fires each sweep)"]
         F2["PackageDiverted"]
         F3["WeightDiscrepancyDetected"]
         F4["BacklogThresholdBreached"]
-        F5["AcknowledgementDeadlineAtRisk"]
+        F5["AcknowledgementDeadlineAtRisk<br/>(OVERDUE escalates)"]
         F6["OrphanedHoldCancelled"]
         F7["UnexpectedReturnReceived"]
         F8["DiscrepancyDetected"]
         F9["ItemUnlocated"]
+        F18["StagedHoldShortfall<br/>(one case per receipt line)"]
+        F19["StoragePositionBlocked<br/>(one case per block)"]
+        H2["StoragePositionUnblocked<br/>(closes the block's case)"]
+        F10["CartonDiscrepancyRaised<br/>(routed by kind)"]
+        F11["StockHeld<br/>(one case per held unit)"]
+        F12["VisitRejected"]
+        F13["SealExceptionRaised"]
+        F14["TrailerDwellExceeded"]
+        F15["YardCheckClosed<br/>(one case per discrepancy)"]
+        F16["DockAppointmentNoShow"]
+        F17["PackageMissedLoad"]
+        H1["StockReleased /<br/>StockDispositioned<br/>(close the held unit's case)"]
         R1["OrderRepromised<br/>(correlation only)"]
     end
 
     P1["Policy: one open case per<br/>dedup key - repeat touches"]
     P2["Policy: SLA sweeper<br/>(bounded ticker)"]
     P3["Policy: auto-resolve rule<br/>(data, from ExceptionPolicy)"]
+    P4["Policy: held-stock / block close<br/>(definitional, no rule)"]
 
     subgraph CASELANE["ExceptionCase lane"]
         E1["ExceptionOpened"]
@@ -64,9 +77,22 @@ flowchart TB
     F7 --> P1
     F8 --> P1
     F9 --> P1
+    F18 --> P1
+    F19 --> P1
+    H2 --> P4
+    F10 --> P1
+    F11 --> P1
+    F12 --> P1
+    F13 --> P1
+    F14 --> P1
+    F15 --> P1
+    F16 --> P1
+    F17 --> P1
     P1 --> E1
     R1 --> P3
     P3 --> E6
+    H1 --> P4
+    P4 --> E6
     T1 --> E2
     T2 --> E3
     T3 --> E5
@@ -85,7 +111,7 @@ flowchart TB
 | 3 | `ExceptionTriaged` / `ExceptionAssigned` | Operator commands (severity/queue; owner), each with the operator as actor. |
 | 4 | `ExceptionEscalated` | Policy: the SLA sweeper finds `now` past `slaDueAt` on an unflagged open case — once per case. |
 | 5a | `ExceptionResolved` | Operator records resolution code + root cause (terminal). |
-| 5b | `ExceptionAutoResolved` | Policy: the declarative rule fired on a correlated fact (`OrderRepromised` within the window of the same work unit's order). |
+| 5b | `ExceptionAutoResolved` | Policy: the declarative rule fired on a correlated fact (`OrderRepromised` within the window of the same work unit's order), or the held-stock close: a `StockReleased`, or a `StockDispositioned` that ends the hold (`RELEASE`, `RETURN_TO_VENDOR`, `SCRAP`), resolves the case of that held unit (ADR 0012). A `REWORK` disposition only touches it. |
 
 ## Hotspots the model answers
 
@@ -101,5 +127,5 @@ flowchart TB
 
 - *Case reopened* — rejected for v1 (ADR 0001/0002); a reopening need
   materialises as a new fact → new case.
-- *Case created manually* — rejected for v1; every case is a fact.
+- *Case created manually* — rejected for v1; every case is a fact. Revisited by [ADR 0017](https://iqvo.github.io/exception-management/docs/adr/0017-manual-case-opening-narrow-lane) (*Proposed*): `OpenManualException`, manual source types only, the operator recorded.
 - *Associate paged* — external channel, would need an ACL (ADR 0001).

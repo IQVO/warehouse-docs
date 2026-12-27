@@ -23,7 +23,7 @@ Source: `Makefile`, `.github/workflows/ci.yml`, `.gremlins.yaml`, `features/`, `
 | Adapter unit | `internal/adapters/kafka/cloudevents`, `internal/adapters/outbound/kafka` | 8 | nothing | CloudEvents build and decode, writer settings. |
 | BDD (godog) | `features/*.feature` (10 files), runner `features/features_test.go` (`TestFeatures`), steps in `features_test.go`, `steps_rules_test.go`, `steps_rules_http_test.go`, `steps_rules_assert_test.go` | 10 feature files, **139 `Scenario`/`Scenario Outline` definitions, 177 executed scenarios** (1536 steps; none is tagged `@known-bug` any more) | nothing | Wires the use cases the REST and consumer surface needs (not only the first five), the in-memory board and idempotency stores and the real chi router with the `Idempotency-Key` middleware and `Readiness` (the same wiring as `cmd/api` `buildHTTPServer`), with an outbox recorder standing in for the relay. Strict mode. |
 | Contract | `internal/adapters/inbound/kafka/producer_contract_test.go`, `dock_contract_test.go`, `contracts/` | 5 | nothing | See below. |
-| Integration | `internal/adapters/outbound/postgres/service_integration_test.go` (`//go:build integration`) | 3 (one is `TestMain`) | Docker | Real Postgres through testcontainers (`internal/testing/pgtest`): `TestExpectPackagePlansExactlyOneLoadUnderConcurrency` (the one-open-load race backstop) and `TestServicePathOverPostgres` (a full path through the real adapters). |
+| Integration | `internal/adapters/outbound/postgres/service_integration_test.go` and `departures_integration_test.go` (`//go:build integration`) | 8 (one is `TestMain`) | Docker | Real Postgres through testcontainers (`internal/testing/pgtest`): `TestExpectPackagePlansExactlyOneLoadUnderConcurrency` (the one-open-load race backstop) and `TestServicePathOverPostgres` (a full path through the real adapters); `departures_integration_test.go` adds the departure copy, migration `0002` up and down, and the close-after-departure race (`TestCloseAfterDepartureRaceConfirmsExactlyOnce`, `TestDepartureHoldsTheLoadRowAgainstAClosePassingBetweenItsReadAndWrite`). |
 | Fitness (architecture) | `internal/architecture/` | 13 files, 37 test functions | nothing | See below. |
 | Mutation | `.gremlins.yaml` | n/a | `gremlins` v0.6.0 | See below. |
 
@@ -31,7 +31,7 @@ There are **no handler unit tests** for the REST adapter (`internal/adapters/inb
 
 ### The BDD scenarios
 
-All six original scenarios are in `features/ship_confirm_on_departure.feature`: manifest, stage, load, close and depart with one bill of lading; a departure while `LOADING` that never confirms and flags what missed; a departure that arrives before the load closes (handled, never confirmed, and a re-delivery changes nothing); a departure delivered twice confirms once; a diverted package short-ships and the load still closes; the missed-load sweep flags once even when it runs twice.
+All six original scenarios are in `features/ship_confirm_on_departure.feature`: manifest, stage, load, close and depart with one bill of lading; a departure while `LOADING` that never confirms and flags what missed; a departure that arrives before the load closes (remembered, the close then confirms with the early seal and departure time, and a re-delivery changes nothing; ADR 0015); then, in the same file, an early departure re-delivered before the close, a load closed, reopened and closed again, a seal-less early departure that never confirms, and a departure of a trailer the load never had; a departure delivered twice confirms once; a diverted package short-ships and the load still closes; the missed-load sweep flags once even when it runs twice.
 
 Nine further `*_rules.feature` files pin the rules the documentation states (use-cases, aggregate canvas, troubleshooting, `apis/openapi.yaml`), one rule per scenario title:
 
@@ -39,7 +39,7 @@ Nine further `*_rules.feature` files pin the rules the documentation states (use
 |---|---|---|
 | `api_convention_rules.feature` | 16 | `Idempotency-Key` (missing, 1, 128, 129 characters, replay, retryable release, reuse), malformed bodies, problem shape, query-parameter errors and `limit` bounds, `/readyz`, CloudEvents type, source and key |
 | `bill_of_lading_rules.feature` | 6 | content, void with reason, void twice, `bol-not-found` |
-| `consumer_policy_rules.feature` | 28 | `ExpectPackage` cutoff resolution (days of week, site timezone), schedule and layout replacement, `BookAppointment` (including the appointment-before-load gap as today's behaviour), `DockTrailer`, `DivertPackage` |
+| `consumer_policy_rules.feature` | 29 | `ExpectPackage` cutoff resolution (days of week, site timezone), schedule and layout replacement, `BookAppointment` (including an appointment booked before its load, whose door planning assigns, ADR 0016), `DockTrailer`, `DivertPackage` |
 | `load_and_package_rules.feature` | 30 | `StagePackage`, `LoadPackage`, `UnloadPackage`, `CloseLoad` (short-ships, outstanding packages, diverted once) |
 | `load_board_rules.feature` | 9 | the adherence report after each fold, `loads_at_risk` horizon |
 | `load_lifecycle_rules.feature` | 10 | reopen, cancel, confirmed loads, the cutoff key that plans a fresh load |
@@ -76,7 +76,9 @@ Scenarios tagged `@known-bug` describe a spec the code does not honour yet; the 
 
 ### Mutation testing
 
-`.gremlins.yaml` sets one worker, a timeout coefficient of 30 and thresholds `efficacy: 90` and `mutant-coverage: 90`. The fast gate (`make mutation`, CI `mutation-fast`) runs gremlins on each domain package in turn: `shared`, `outboundload`, `shippingpackage`, `billoflading`, `loadreview` (88 mutants, all killed, when ADR 0014 landed). The exhaustive run (`make mutation-full`, CI `mutation`) runs `./internal/domain` and is scheduled weekly (Monday 06:00 UTC), opening a `harness:red` issue when it fails.
+`.gremlins.yaml` sets one worker, a timeout coefficient of 30 and thresholds `efficacy: 99` and `mutant-coverage: 99` (plain numbers; gremlins fails at or below them). The per-PR gate (`make mutation`, CI `mutation-fast`) runs gremlins once per package of the Makefile's `MUTATION_FAST_PKGS`, which is every domain package: `shared`, `outboundload`, `shippingpackage`, `billoflading`, `loadreview`. `MUTATION.md` has the per-package numbers.
+
+The model-based rapid tests these runs measure (`TestOutboundLoadLifecycleProp`, `TestShippingPackageModelProp`, `TestBillOfLadingModelProp`, `TestIdempotencyRouterModelProp`, `TestServiceModelProp`) each run random command sequences against an independent model and check every return, error, event and invariant, with a `...Coverage` twin that fails when an action never ran; `PBT.md` (section "Model-based coverage") classifies every package, following the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every property test at 1000 checks per property (only the packages that import rapid). The exhaustive run (`make mutation-full`, CI `mutation`) runs `./internal/domain` and is scheduled weekly (Monday 06:00 UTC), opening a `harness:red` issue when it fails.
 
 ### Coverage gate
 

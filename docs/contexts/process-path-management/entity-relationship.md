@@ -1,7 +1,7 @@
 ---
+id: entity-relationship
 title: Entity Relationship
 sidebar_label: Entity Relationship
-sidebar_position: 10
 description: ER diagrams of process-path-management's final Postgres schemas — the OLTP database (process paths, CPT schedules, process flows, outbox, idempotency keys) and the separate analytics database — with the table-to-aggregate mapping.
 ---
 

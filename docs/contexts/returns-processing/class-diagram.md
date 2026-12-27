@@ -170,9 +170,11 @@ Facts worth knowing that the diagram cannot show:
   policy) with no receiver.
 - `Status` is a string type: `REQUESTED | AUTHORIZED | REJECTED | RECEIVED
   | CLOSED`, with `REJECTED` and `CLOSED` terminal. v1 decides in one
-  transaction (REQUESTED → AUTHORIZED inside `AuthorizeReturn`); `Reject`,
-  `MarkReceived` and `Close` are implemented and repository-tested but have
-  no v1 use case caller.
+  transaction (REQUESTED → AUTHORIZED inside `AuthorizeReturn`);
+  `MarkReceived` is called by `OpenReturnReceipt` and `Close` by
+  `InspectReturnLine` (ADR 0014), each raising its own fact
+  (`ReturnAuthorizationReceived`, `ReturnAuthorizationClosed`); `Reject` is
+  implemented and repository-tested but has no use case caller.
 - `RejectionCode` is a string type: `LINE_NOT_MANIFESTED`,
   `RETURN_WINDOW_EXPIRED`, `OPEN_RMA_EXISTS`, `QUANTITY_EXCEEDS_POLICY`;
   `RejectionCodeFor` maps the typed domain errors to the codes at the HTTP
@@ -181,9 +183,11 @@ Facts worth knowing that the diagram cannot show:
   always exactly one kind — the zero `Line` (the refused third state) fails
   `Open`. `LineKind` is `MATCHED | UNEXPECTED`.
 - `Decide`'s order of precedence: a forced outcome on the classification
-  wins outright; then the table's exact (grade, class) entry or its `*`
-  default; then a RESTOCK the table returned is demoted to `vetoOutcome`
-  when the grade is below B or the SKU is hazmat without a DOT rating.
+  overrides the table, except `force:DISPOSE`, which is a RESTOCK guardrail
+  rather than an outcome; then the table's exact (grade, class) entry or its
+  `*` default; then a RESTOCK (table or forced) is demoted to `vetoOutcome`
+  when the grade is below B, the SKU is DISPOSE-classified, or the SKU is
+  hazmat without a DOT rating.
 - The domain events (`ReturnAuthorized` … in each aggregate's `events.go`)
   are plain structs with a per-package `Header` and `OccurredAt()`; they
   know nothing of CloudEvents or Kafka — the outbound adapter maps them

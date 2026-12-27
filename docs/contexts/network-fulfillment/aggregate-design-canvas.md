@@ -83,6 +83,7 @@ why it is not a state.
 | A hold has at most one outcome, from a closed vocabulary, and needs a hold | `SettleHold` → `ErrNoHold`, `ErrUnknownHoldOutcome`, `ErrHoldAlreadySettled`; DB `CHECK`s `hold_outcome_vocabulary`, `hold_outcome_has_settled_at`, `hold_outcome_requires_hold` |
 | A hold is orphaned only past `acknowledgeBy` plus the grace, and only for `NEW` or `REJECTED` | `HoldOrphaned(now, grace)` (a query, the sweep's rule) |
 | No shipment confirmation before acknowledgement | `ConfirmShipment` → `ErrConfirmBeforeAcknowledge` |
+| A shipment that leaves before the acknowledgement is recorded, once, and only while `SUBMITTED` | `NoteShipmentBeforeAcknowledge` → `ErrConfirmBeforeAcknowledge` in any other state, `ErrEmptyShipmentRef` for a blank reference; the first shipment wins (the same or another ref is a no-op); `ConfirmShipment` clears it, `DropPendingShipment` clears it without confirming; DB `CHECK`s `pending_shipment_all_or_none`, `pending_package_count_not_negative`, `pending_shipment_ref_not_blank` (migration 0015, ADR 0014 addendum D7) |
 | `acknowledgeBy = receivedAt + 24h`, fixed at receipt | `Receive`/`ReceiveUntranslatable` compute it from `AcknowledgementWindow`; it is persisted and never recomputed |
 | The line set cannot be mutated from outside | `Lines()` returns a copy |
 | No network identifier crosses to `order-management` | `SKUQuantities()` returns only `map[SKU]int` |
@@ -91,7 +92,9 @@ why it is not a state.
 ### 5. Corrective Policies
 
 - **Deadline sweep** (`SweepAcknowledgementDeadlines`): for every `NEW`
-  order past `acknowledgeBy`, publish `AcknowledgementDeadlineAtRisk`. It
+  order within `ACK_DEADLINE_WARNING_LEAD` (default 2h) of, or past,
+  `acknowledgeBy`, publish `AcknowledgementDeadlineAtRisk` with `phase`
+  `APPROACHING` or `OVERDUE` (ADR 0040). It
   never mutates the aggregate and re-fires on every pass.
 - **Reject overdue** (`RejectOverdueOrders`): cancel the order-management hold
   if one is recorded and still open, then `Reject` with
@@ -120,7 +123,7 @@ why it is not a state.
 | Reject | `Reject` | `ReceiveNetworkDemand.reject`, `RejectOverdueOrders`, `ReconcileSubmittedOrders.fail` |
 | Settle the hold | `SettleHold` | `freeHold` (the three reject paths, outcome `CANCELLED`), `SweepOrphanedHolds` (`CANCELLED` or `ALREADY_RELEASED`) |
 | Confirm acknowledgement | `ConfirmAcknowledgement` | `ReconcileSubmittedOrders.confirm` |
-| Confirm shipment | `ConfirmShipment` | `ConfirmNetworkOrderShipment` (REST `POST .../shipment-confirmation`) |
+| Confirm shipment | `ConfirmShipment` | `ConfirmNetworkOrderShipment` (the `ShipmentConfirmed` consumer; REST `POST .../shipment-confirmation` as the operator fallback) |
 
 ### 7. Created Events
 
@@ -135,7 +138,7 @@ from `internal/domain/shared/events.go`. Each is published as
 | `NetworkOrderAcknowledged` | after `ConfirmAcknowledgement` is saved (state `ACKNOWLEDGED`, the settle; ADR 0016) | `com.warehouse.wes.network-fulfillment.networkorder.NetworkOrderAcknowledged.v2` |
 | `NetworkOrderRejected` | after every `Reject` (carries `reason`) | `com.warehouse.wes.network-fulfillment.networkorder.NetworkOrderRejected` |
 | `NetworkOrderShipmentConfirmed` | after `ConfirmShipment` is saved | `com.warehouse.wes.network-fulfillment.networkorder.NetworkOrderShipmentConfirmed` |
-| `AcknowledgementDeadlineAtRisk` | sweep, overdue `NEW` order (no transition) | `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` |
+| `AcknowledgementDeadlineAtRisk` | sweep, `NEW` order within `ACK_DEADLINE_WARNING_LEAD` of, or past, `acknowledgeBy`; `phase` `APPROACHING`/`OVERDUE` (no transition) | `com.warehouse.wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` |
 | `OrphanedHoldCancelled` | after `SettleHold(CANCELLED)` by the orphaned-hold sweep is saved (no transition) | `com.warehouse.wes.network-fulfillment.networkorder.OrphanedHoldCancelled` |
 
 Every state transition that answers the network raises an event: `Submit`

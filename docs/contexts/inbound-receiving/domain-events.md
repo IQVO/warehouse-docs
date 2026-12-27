@@ -36,31 +36,37 @@ of work; the relay in `cmd/api` publishes them. Common attributes:
 `source=/warehouse/inbound-receiving`, `time` = domain occurred-at (UTC),
 `datacontenttype=application/json`,
 `dataschema=urn:warehouse:inbound-receiving:events:<EventName>:v1`. Topic
-`warehouse.inbound-receiving.events` for all eight (the `<entity>` segment is `asn`
+`warehouse.inbound-receiving.events` for all eleven (the `<entity>` segment is `asn`
 or `receipt`: `asnRow` and `receiptRow` in the encoder reject every other event, and
-`apis/asyncapi.yaml` declares exactly these eight on the integration channel). The
+`apis/asyncapi.yaml` declares exactly these eleven on the integration channel). The
 partitioner is the `Hash` balancer on the Kafka key.
 
 | Full CloudEvents type | `subject` / Kafka key | Producer use case | Payload (`data`) | Known consumers |
 | --- | --- | --- | --- | --- |
-| `com.warehouse.wms.inbound-receiving.asn.ASNRegistered` | `asn_number` / `asn_number` | `RegisterAsn` | `asn_number`, `supplier_ref`, `owner_ref?`, `expected_arrival?`, `lines[]` = `{line_no, sku, expected_qty}`, `cartons[]?` | `dock-scheduling` (`ASN_CONSUMER_GROUP`), `yard-management` (`INBOUND_RECEIVING_CONSUMER_GROUP`) |
+| `com.warehouse.wms.inbound-receiving.asn.ASNRegistered` | `asn_number` / `asn_number` | `RegisterAsn` | `asn_number`, `supplier_ref`, `owner_ref?`, `expected_arrival?`, `registered_at?` (ADR 0025), `lines[]` = `{line_no, sku, expected_qty}`, `cartons[]?` | `dock-scheduling` (`ASN_CONSUMER_GROUP`), `yard-management` (`INBOUND_RECEIVING_CONSUMER_GROUP`) |
 | `com.warehouse.wms.inbound-receiving.asn.ASNCancelled` | `asn_number` / `asn_number` | `CancelAsn` | `asn_number`, `reason?` | `dock-scheduling`, `yard-management` (same groups) |
+| `com.warehouse.wms.inbound-receiving.asn.AsnLateForArrival` | `asn_number` / `asn_number` | `OpenReceipt` (once per ASN, only under an appointment whose earliest yard visit had already arrived; ADR 0025) | `asn_number`, `supplier_ref`, `appointment_id`, `visit_id`, `asn_registered_at`, `arrived_at`, `lateness_seconds` | none yet (the projector folds the analytics copy into `asn_timeliness`) |
 | `com.warehouse.wms.inbound-receiving.receipt.ReceiptOpened` | `receipt_id` / `asn_number` | `OpenReceipt` | `receipt_id`, `asn_number`, `appointment_id?`, `door_code?`, `opened_at` | `yard-management` |
-| `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived` | `receipt_id` / `asn_number` | `ReceiveLine`, `ReceiveScan` (a case or each scan) | `receipt_id`, `asn_number`, `line_no`, `sku`, `quantity`, `condition` (`Good` or `Damaged`), `received_at`, `owner_ref?`, `pack_gtin?`, `cases?`, `sscc?` | `inventory-storage` (`INBOUND_RECEIPT_CONSUMER_GROUP`, books `Good` only) |
-| `com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived` | `receipt_id` / `asn_number` | `ReceiveScan` (a carton accepted; identity only, books no quantity) | `receipt_id`, `asn_number`, `owner_ref?`, `sscc?`, `parent_sscc?`, `sealed`, `lpn`, `contents[]` = `{line_no, sku, gtin, qty, lot?, expiry?, condition}`, `received_at` | `inventory-storage`, `network-fulfillment` (`INBOUND_RECEIPT_CONSUMER_GROUP` in each) |
-| `com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised` | `receipt_id` / `asn_number` | `ReceiveScan` (a refused scan, one event per finding) and `CloseReceipt` (a `MissingCarton` finding for a manifest carton never accepted) | `receipt_id`, `sscc?`, `kind`, `expected?`, `actual?`, `at` | `exception-management` (`CARTON_DISCREPANCY_CONSUMER_GROUP`), `network-fulfillment` |
+| `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived` | `receipt_id` / `asn_number` | `ReceiveLine`, `ReceiveScan` (a case or each scan) | `receipt_id`, `asn_number`, `line_no`, `sku`, `quantity`, `condition` (`Good` or `Damaged`), `received_at`, `owner_ref?`, `pack_gtin?`, `cases?`, `sscc?` | `inventory-storage` (`INBOUND_RECEIPT_CONSUMER_GROUP`; books `Good` as stock and `Damaged` as held stock, its ADR 0052) |
+| `com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld` | `receipt_id` / `asn_number` | `HoldReceiptLine` (once per hold, same transaction; no route yet; [ADR 0029](https://iqvo.github.io/inbound-receiving/docs/adr/0029-receiving-holds-are-published-as-receipt-line-held)) | `receipt_id`, `asn_number`, `line_no`, `sku`, `quantity` (the Good units of this hold), `reason` (`QC_PENDING` or `SUSPECT`), `owner_ref?`, `held_at` | none yet (`x-no-consumer-reason`; inventory-storage is the intended consumer) |
+| `com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived` | `receipt_id` / `asn_number` | `ReceiveScan` (a carton accepted; identity only, books no quantity) | `receipt_id`, `asn_number`, `owner_ref?`, `sscc?`, `parent_sscc?`, `sealed`, `lpn`, `contents[]` = `{line_no, sku, gtin, qty, lot?, expiry?, condition}`, `received_at`, and, additive and optional ([ADR 0024](https://iqvo.github.io/inbound-receiving/docs/adr/0024-gs1-label-receiving-validation-destination-earliest-best-before-and-receiver-assigned-sscc)), `sscc_source?` (`supplier` / `receiver`), `best_before?`, `expiry?`, `production_date?`, `packaging_date?`, `serial?`, `purchase_order?`, `ship_to_gln?`, `ship_for_gln?` | `inventory-storage`, `network-fulfillment` (`INBOUND_RECEIPT_CONSUMER_GROUP` in each) |
+| `com.warehouse.wms.inbound-receiving.receipt.CartonDiscrepancyRaised` | `receipt_id` / `asn_number` | `ReceiveScan` (a refused scan, one event per finding) and `CloseReceipt` (a `MissingCarton` finding for a manifest carton never accepted) | `receipt_id`, `sscc?`, `kind`, `expected?`, `actual?`, `at`, `w13_code?`, `cbv_disposition?`, `supplier_ref?` (label findings) | `exception-management` (`CARTON_DISCREPANCY_CONSUMER_GROUP`), `network-fulfillment` |
 | `com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed` | `receipt_id` / `asn_number` | `CloseReceipt` | `receipt_id`, `asn_number`, `closed_at`, `discrepancies[]` = `{line_no, sku, kind, expected_qty, received_qty, damaged_qty}` | `yard-management`, `network-fulfillment` |
 | `com.warehouse.wms.inbound-receiving.receipt.ReceiptStowCompleted` | `receipt_id` / `asn_number` | `ApplyVisitCheckedIn`, `ApplyContainerStowed`, `CloseReceipt` (whichever completes the evidence; ADR 0021) | `receipt_id`, `asn_number`, `appointment_id`, `arrived_at`, `closed_at`, `stowed_at`, `dock_to_stock_seconds`, `carton_count` | none yet (the projector folds the analytics copy) |
+| `com.warehouse.wms.inbound-receiving.receipt.ReceivingAdviceIssued` | `receipt_id` / `asn_number` | `CloseReceipt` (same transaction, right after `ReceiptClosed`, once per receipt; ADR 0023) | `receipt_id`, `asn_number`, `despatch_advice_ref`, `supplier_ref`, `owner_ref?`, `issued_at`, `last_carton_at`, `sla_seconds`, `within_sla`, `lines[]` (per line quantities, bounded SSCC list, `earliest_best_before?`, `earliest_expiry?`, `discrepancies[]` = `{kind, quantity, w13_code?, cbv_disposition}`), `carton_findings[]` | none yet (partner-connectivity planned, D-3) |
+| `com.warehouse.wms.inbound-receiving.receipt.ReceivingAdviceOverdue` | `receipt_id` / `asn_number` | the housekeeping sweep, once per Open receipt past `RECEIVING_ADVICE_SLA` (ADR 0023) | `receipt_id`, `asn_number`, `last_carton_at`, `due_at`, `sla_seconds`, `overdue_at` | none yet |
+| `com.warehouse.wms.inbound-receiving.policy.ReceivingPolicyDeclared` | `supplier_ref` / `supplier_ref` | `POST /receiving-policies` (ADR 0026), same transaction as the upsert | `supplier_ref`, `owner_ref?`, `over_tolerance`, `under_tolerance`, `over_hard_stop`, `under_hard_stop`, `version`, `declared_at` | none yet |
 
 `?` marks a field omitted when unset. The line-level discrepancy `kind` on
 `ReceiptClosed` is `Short`, `Over` or `Damaged`; the `kind` on
-`CartonDiscrepancyRaised` is one of the carton kinds (`UnexpectedCarton`,
+`CartonDiscrepancyRaised` is one of the twelve carton kinds (`UnexpectedCarton`,
 `MissingCarton`, `DuplicateSscc`, `UnknownGtin`, `CaseQtyMismatch`,
 `MixedCaseDeclaredAsCasePack`, `UnlabelledCarton`, `CartonOverLimit`,
-`MixedCartonContentMismatch`; `cartonKinds` in
+`MixedCartonContentMismatch`, `LabelNonCompliant`, `WrongDestination`,
+`MissingContentGtin` (ADR 0025); `cartonKinds` in
 `internal/domain/receipt/carton_findings.go`). `discrepancies` is present and empty
 (`[]`) when everything matched, and a line can appear once per kind; `received_qty`
-is good + damaged. Every receipt event, and both ASN events, is keyed by
+is good + damaged. Every receipt event, and every ASN event, is keyed by
 `asn_number`, so everything that happens while one ASN is received stays ordered on
 one partition. The four `dockappointment.DockAppointment*` types are not in this
 table because nothing raises them any more (ADR 0022); the known-consumer column was
@@ -106,17 +112,18 @@ work and under the same CloudEvents `id`, `type`, `subject` and Kafka key, to
 `dataschema=urn:warehouse:inbound-receiving:analytics:<EventName>:v1` and a
 payload byte-for-byte equal to the integration payload (`FanoutEncoder`,
 `internal/adapters/outbound/kafka/analytics_encoder.go`). The topic therefore
-carries the same eight types as the integration topic; `apis/asyncapi.yaml`
-declares eight analytics messages. Its only consumer is this context's own
+carries the same eleven types as the integration topic; `apis/asyncapi.yaml`
+declares eleven analytics messages. Its only consumer is this context's own
 `inbound-projector` (group `ANALYTICS_CONSUMER_GROUP`, default
 `inbound-receiving-analytics`); it is not an integration contract, so sibling
 contexts keep reading `warehouse.inbound-receiving.events`.
 
-The projector folds ten kinds (`report.Kinds()`): six of the eight current types
-(`ASNRegistered`, `ASNCancelled`, `ReceiptOpened`, `ReceiptLineReceived`,
-`ReceiptClosed`, `ReceiptStowCompleted`) and the four historical
-`dockappointment.DockAppointment*` types. It does not fold `ReceiptCartonReceived`
-or `CartonDiscrepancyRaised`: an unknown type is ignored (a DEBUG line). The four
+The projector folds twelve kinds (`report.Kinds()`): eight of the thirteen current types
+(`ASNRegistered`, `ASNCancelled`, `AsnLateForArrival`, `ReceiptOpened`,
+`ReceiptLineReceived`, `ReceiptClosed`, `ReceiptStowCompleted`,
+`ReceivingAdviceIssued`) and the four historical
+`dockappointment.DockAppointment*` types. It does not fold `ReceiptCartonReceived`,
+`CartonDiscrepancyRaised`, `ReceivingAdviceOverdue`, `ReceivingPolicyDeclared` or `ReceiptLineHeld`: an unknown type is ignored (a DEBUG line). The four
 historical types stay in the projector on purpose ([ADR 0022](https://iqvo.github.io/inbound-receiving/docs/adr/0022-stage-e-removes-the-backfill-the-legacy-encoders-and-replay)):
 a stream is append-only, so a rebuild from the topic may still read them, and the
 `appointments` block of the receiving-performance report stays frozen. Nothing

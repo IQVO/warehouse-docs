@@ -20,11 +20,11 @@ command its CI job runs.
 flowchart BT
   unit["Unit + httptest<br/>81 non-integration _test.go files<br/>make test / coverage (90% gate)"]
   arch["Architecture fitness<br/>internal/architecture<br/>make arch-test"]
-  bdd["BDD (godog)<br/>11 features, 107 scenarios + MCP feature (24)<br/>make bdd"]
+  bdd["BDD (godog)<br/>20 features, 212 definitions, 310 executed + MCP feature (24)<br/>make bdd"]
   integ["Integration (testcontainers)<br/>17 files in 7 packages<br/>make integration"]
   contract["Contract (Schemathesis)<br/>apis/openapi.yaml<br/>make contract"]
   evals["MCP evals<br/>E1 schemas, E2 wire, E3 behavioral"]
-  mut["Mutation (gremlins)<br/>internal/domain, efficacy 89%"]
+  mut["Mutation (gremlins)<br/>each MUTATION_FAST_PKGS package, then internal/domain<br/>efficacy 89%"]
   unit --> integ --> bdd --> contract
   arch -.-> unit
   evals -.-> bdd
@@ -45,7 +45,7 @@ Source: `Makefile`, `.github/workflows/ci.yml`, `features/`, `internal/architect
 | `make bdd` | `go test ./... -run TestFeatures -v` | nothing external |
 | `make contract` | `scripts/contract-test.sh` | `st` (`pip install 'schemathesis==4.28.0'`) |
 | `make arch-test` | `go test ./internal/architecture/... -v` | nothing external |
-| `make mutation` | `gremlins unleash ./internal/domain` | gremlins v0.6.0 |
+| `make mutation` | `gremlins unleash` on each package of `MUTATION_FAST_PKGS` (`aisle`, `placement`, `shared`, `site`, `slot`, `structure`, `zone`), then on `./internal/domain` | gremlins v0.6.0 |
 | `make vuln` | `govulncheck ./...` | govulncheck |
 | `make guide-lint` / `make harness-test` | agent-guide lint and hook tests (Python) | python3 |
 
@@ -75,17 +75,32 @@ harness `repo_lint` rule R11 (coverage-scope) forbids a workflow passing
   test doubles only: no shipped binary imports them
   (`TestRuntimeBinaryHasNoInMemoryAdapters`, ADR 0039); the real runtime is
   proven by `TestRunOnRealPostgresAndKafka` below.
-- There are **12 feature files under `features/`** with **113 `Scenario` /
-  `Scenario Outline` headings**: `catalog_reads` 7, `draw_the_warehouse` 4,
+- There are **20 feature files under `features/`** with **212 `Scenario` /
+  `Scenario Outline` definitions**: `catalog_reads` 7, `draw_the_warehouse` 4,
   `error_contract` 7, `fixed_structures_and_cross_aisles` 21, `geometry` 18,
-  `import` 2, `location_roles_and_reads` 14, `placement_rules` 4,
-  `site_role` 6 (ADR-0037), `site_transfer_capability` 6 (ADR-0035),
-  `structure` 6, `travel_graph` 18.
-  Outlines expand to more runtime cases.
+  `handling_unit` 9, `import` 2, `import_rules` 10, `lifecycle_rules` 13,
+  `location_identity` 14, `location_roles_and_reads` 14,
+  `placement_policy_rules` 10, `placement_rules` 4, `registration_rules` 24,
+  `site_capability_heartbeat` 4, `site_role` 6 (ADR-0037),
+  `site_transfer_capability` 6 (ADR-0035), `slot_rules` 15, `structure` 6,
+  `travel_graph` 18. The runner executes **310 scenarios** once every Outline
+  Examples row is expanded (the `N scenarios` line of
+  `go test ./features -run TestFeatures -count=1 -v`). BDD-only statement
+  coverage over `./internal/...`
+  (`go test ./features -run TestFeatures -count=1 -coverpkg=./internal/...`) is
+  79.0 %.
+- Five of the files pin the rules the context documentation states, one rule per
+  scenario with boundaries as Outline rows: `registration_rules` (Site, Zone,
+  Aisle and LocationType invariants), `placement_policy_rules` (deny wins,
+  allow-list, predicate AND), `slot_rules` (code shape, check order, capacity,
+  functional attributes, decommission), `import_rules` (per-row import
+  semantics and events) and `lifecycle_rules` (non-Active parents,
+  UnderMaintenance, heartbeat clock, `/readyz`, role and read slugs). Their
+  steps are in `features/steps_rules_test.go`.
 - Scenarios tagged `@known-bug` describe the correct behaviour for a defect
   that is still open. The default filter `~@known-bug` skips them.
   `BDD_TAGS=@known-bug go test -run TestFeatures` runs only those scenarios.
-  The tag currently appears in `fixed_structures_and_cross_aisles.feature`.
+  No `.feature` file carries the tag at the moment.
 - A separate MCP feature,
   `internal/adapters/inbound/mcp/testdata/features/mcp_tools.feature`
   (24 scenarios), is run by `TestMCPEvalSuite` in the MCP package.
@@ -103,7 +118,7 @@ both.
 | `internal/adapters/outbound/analyticsstore` | `postgres_integration_test.go` (projection and report) |
 | `internal/adapters/outbound/kafka` | `publisher_partition_integration_test.go` (Hash balancer keeps aggregate order) |
 | `internal/adapters/inbound/kafka` | `analytics_dlq_integration_test.go` (retry then DLQ) |
-| `internal/adapters/inbound/http` | `idempotency_integration_test.go` (Idempotency-Key replay and reuse) |
+| `internal/adapters/inbound/http` | `idempotency_integration_test.go` (Idempotency-Key replay and reuse), `idempotency_replay_classes_integration_test.go` + `_wiring_` (the fleet replay-class template over every problem type, one shared Postgres), `idempotency_retryable_integration_test.go` (a staged `concurrent-modification` race and a parent not registered yet: the key is released and the retry executes), `idempotency_outcome_integration_test.go`; `replay_class_test.go` is Docker-free (every problem type has a class, the ADR-0046 table equals the catalogue) |
 | `internal/adapters/inbound/mcp` | `streamable_http_integration_test.go` |
 | `cmd/facility` | `e2e_integration_test.go` (`TestRunOnRealPostgresAndKafka`: boots the real `run()` on testcontainers Postgres and Kafka, drives only REST, asserts the Postgres rows, the byte-exact CloudEvents on both topics, `Idempotency-Key` replay, an in-process restart, and `/readyz` following Postgres and Kafka going away) |
 | `internal/application/usecases` | `usecases_wiring_integration_test.go` |
@@ -177,15 +192,26 @@ The CI `evals-tests` job runs
   or extra arguments, resource templates, prompts, session close.
 - **E3, behavioural**: `TestMCPEvalSuite` runs `mcp_tools.feature`.
 
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests (`TestAisleModelProp`,
+`TestCrossAisleModelProp`, `TestLocationSlotModelProp`, `TestSiteModelProp`, `TestZoneModelProp`,
+`TestServiceModelProp`) each run random command sequences against an independent model and check every return, error,
+event and invariant, with a `...Coverage` twin that fails when an action never ran. `make prop` runs every property
+test at 1000 checks per property (only the packages that import rapid). These tests are what the per-PR mutation job
+measures (next section).
+
 ## Mutation testing (gremlins)
 
 `.gremlins.yaml` pins 2 workers, a timeout coefficient of 30, and thresholds
-**efficacy 89%** and **mutant-coverage 95%**. The last measurement was 99
-mutants with 89 killed, 89.90% efficacy and 100% coverage (see
-`MUTATION.md`). The default mutator set is listed explicitly.
+**efficacy 89%** and **mutant-coverage 95%**. The last whole-layer measurement
+was 99 mutants with 89 killed, 89.90% efficacy and 100% coverage; `MUTATION.md`
+has the per-package numbers. The default mutator set is listed explicitly.
 
-- `mutation-fast` runs on every push and PR, blocking, with
-  `gremlins unleash ./internal/domain`.
+- `mutation-fast` runs on every push and PR, blocking, with `make mutation`:
+  one `gremlins unleash` per package of `MUTATION_FAST_PKGS` (each must clear
+  the thresholds on its own), then `./internal/domain`.
 - `mutation` runs weekly (Monday 06:00 UTC) or on dispatch with
   `--workers 1 --timeout-coefficient 30`. It opens a `harness:red` issue on
   failure.
@@ -202,7 +228,7 @@ mutants with 89 killed, 89.90% efficacy and 100% coverage (see
 | `contract` | Schemathesis 4.28.0 through `scripts/contract-test.sh` | push / PR |
 | `evals-tests` | MCP evals (see above) | push / PR |
 | `integration` | build, vet and test with `-tags=integration` (testcontainers) | push / PR |
-| `mutation-fast` | gremlins over `./internal/domain` | push / PR |
+| `mutation-fast` | `make mutation`: gremlins per `MUTATION_FAST_PKGS` package, then over `./internal/domain` | push / PR |
 | `vuln` | govulncheck v1.8.0 | push / PR |
 | `api-lint` | Spectral over `apis/openapi.yaml` (`--fail-severity=warn`) | push / PR |
 | `docs-api-drift` | `npm run clean-api-docs && npm run gen-api-docs`, then `git diff --exit-code -- docs/api-reference/rest` | push / PR |

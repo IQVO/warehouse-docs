@@ -19,10 +19,10 @@ run each layer, and what every CI job in `.github/workflows/ci.yml` does.
 | Layer | Where | How many | Run with | Needs |
 | --- | --- | --- | --- | --- |
 | Unit (domain, use cases, adapters with fakes, `httptest`) | `internal/**/*_test.go`, `cmd/netfulfil/*_test.go` | 68 test files without a build tag (not counting the BDD and architecture files below) | `make test` | Go only |
-| BDD / acceptance (godog) | `features/*.feature`, step code in `features_*_test.go` at the repo root | 10 feature files, 83 `Scenario`/`Scenario Outline` blocks that expand to 135 executed scenarios, 951 steps; no scenario is tagged `@known-bug` any more | `make bdd` | Go only |
+| BDD / acceptance (godog) | `features/*.feature`, step code in `features_*_test.go` at the repo root | 23 feature files, 222 `Scenario`/`Scenario Outline` blocks that expand to 279 executed scenarios, 2292 steps; no scenario is tagged `@known-bug` any more | `make bdd` | Go only |
 | Integration (testcontainers) | files with `//go:build integration` | 20 files | `make integration` | Docker |
 | Architecture fitness | `internal/architecture/` | 11 files, 25 `Test*` functions | `make arch-test` | Go only |
-| Mutation | `gremlins` on `./internal/domain/networkorder` | thresholds in `.gremlins.yaml` | `make mutation` | `gremlins` v0.6.0 |
+| Mutation | `gremlins` once per `./internal/domain/*/` package | thresholds in `.gremlins.yaml` | `make mutation` | `gremlins` v0.6.0 |
 | API contract lint | `apis/openapi.yaml` | Spectral, `.spectral.yaml` | CI `api-lint` only | Node 20 |
 | Chart tests | `charts/network-fulfillment/tests/*.py` | 2 scripts | CI `helm-lint` only | Helm, Python, PyYAML |
 | Frontend | `web/src/**/*.test.ts(x)` | 2 test files (vitest) | `npm test` in `web/` | Node; **no CI job** |
@@ -136,14 +136,32 @@ real `StubGateway` and running the real poller.
 | --- | --- |
 | `acknowledgement_lifecycle.feature` | 9 |
 | `acknowledgement_report.feature` | 15 |
-| `capability_offers.feature` | 12 |
+| `capability_offers.feature` | 14 |
+| `inbound_receipt_return.feature` | 4 |
+| `inbound_shipment_intake.feature` | 4 |
 | `inbound_status.feature` | 6 |
 | `integration_events.feature` | 5 |
 | `network_order_intake.feature` | 10 |
 | `network_order_queries.feature` | 7 |
 | `operations.feature` | 6 |
 | `orphaned_holds.feature` | 7 (ADR 0024: cancel after the window and grace, a 404 is done, a 409 is not an orphan and not retried, a failing cancel is retried and never marked done, `SUBMITTED` is never swept, `RejectOverdueOrders` frees a recorded hold first) |
+| `request_hardening.feature` | 3 |
 | `shipment_confirmation.feature` | 6 |
+
+Seven further files, named `*_rules.feature`, pin rules the documentation states
+(business context, use cases, aggregate canvas, troubleshooting and the ADRs they
+cite), one rule per scenario title, with concrete values; their step code is
+`steps_rules_test.go`, `steps_shipment_test.go` and `steps_supply_test.go`:
+
+| Feature file | Scenarios (blocks) | Rules |
+| --- | --- | --- |
+| `capability_offer_rules.feature` | 10 | the walk to the next feasible cutoff stops at exactly 7 days; a full cutoff is skipped for the next one with room (ADR 0033); capacity matched on the exact cutoff instant; zero cycle time stays eligible; an over-committed path never gives a negative offer; one SKU advertised once |
+| `hold_policy_rules.feature` | 18 | the deadline sweep, `RejectOverdueOrders` and `SweepOrphanedHolds` act only once their window has *strictly* closed; a failed cancel leaves the order `NEW` and is retried; 409/422 is `ALREADY_RELEASED`, an unclassified answer is retried; the hold id is shown only for an order we committed to |
+| `inventory_feed_rules.feature` | 13 | ADR 0027 part 2: complete feed sorted by SKU, stale offers and unlisted SKUs left out, split at 5000 lines, site skips, fingerprint |
+| `node_profile_rules.feature` | 17 | ADR 0027 part 1 and ADR 0017: what is declared and when, handling time rounded up, longest gap of the week, merged cutoffs, ceilings never lowered |
+| `order_intake_rules.feature` | 7 | resume only while the window is open, untranslatable demand recorded lineless, a refused order whose cancel failed is retried, one malformed unit never stops the poll |
+| `reconciliation_rules.feature` | 10 | pending submission settled later and released once, the documented residual hold of ADR 0024, one failure never stops the pass, only `SUBMITTED` orders looked at, event payloads |
+| `shipment_event_rules.feature` | 21 | `ShipmentConfirmed` by event: package count, redelivery, deferral until acknowledged, operator route and event never confirm twice, contract breaks |
 
 A scenario tagged `@known-bug` states the correct behaviour for a defect the
 suite found and is excluded until it is fixed. None is tagged today: the order
@@ -156,9 +174,9 @@ scenarios, and there are none).
 Output of `go test . -run TestFeatures -count=1 -v` on this branch:
 
 ```text
-135 scenarios (135 passed)
-951 steps (951 passed)
---- PASS: TestFeatures (0.31s)
+316 scenarios (316 passed)
+2508 steps (2508 passed)
+--- PASS: TestFeatures (11.12s)
 ```
 
 ## Integration tests
@@ -177,6 +195,7 @@ that (`TestPostgresIntegrationTestsUseTestcontainers`,
 | `internal/adapters/outbound/postgres/integration_test.go` | shared fixtures, migrations against a real Postgres |
 | `.../postgres/network_order_repo_integration_test.go` | the order repository |
 | `.../postgres/hold_integration_test.go` | the hold (ADR 0024): `TestNetworkOrderRepo_SavesEveryStateTheAggregateCanReach` (a `REJECTED` order that keeps its id is saved, which the dropped CHECK used to refuse), `TestNetworkOrderRepo_HoldOutcomeRoundTrips`, `TestNetworkOrderRepo_SettlingAnOpenHoldIsPersisted`, `TestNetworkOrderRepo_ListOpenHoldsReturnsOnlyOpenHoldsOfDecidedOrOverdueCandidates` |
+| `.../postgres/pending_shipment_integration_test.go` | the pending shipment (ADR 0014 addendum D7, migration `0015`): `TestNetworkOrderRepo_PendingShipmentRoundTripsAndIsHeldByTheSchema` (the three columns round-trip and are cleared by the confirmation, a stale writer still gets `ErrVersionConflict`, the `CHECK`s refuse a half-written shipment), `TestNetworkOrderRepo_ListPendingShipments` (order, limit) |
 | `.../postgres/migration_0005_integration_test.go` | `TestMigration0005_UpDownUp`: migration `0005` up, down (clears the ids the restored CHECK would refuse, `SUBMITTED` data survives) and up again, on a bare Postgres |
 | `.../postgres/capability_offer_repo_integration_test.go` | the offer repository |
 | `.../postgres/outbox_integration_test.go` | outbox write and relay |
@@ -222,15 +241,26 @@ Makefile comment and the tests themselves only need Docker.
 
 ## Mutation testing
 
-`make mutation` runs `gremlins unleash ./internal/domain/networkorder` with
-`.gremlins.yaml`: one worker, `timeout-coefficient` 30, thresholds
-`efficacy: 99` and `mutant-coverage: 92`. gremlins fails when the measured
-value is **at or below** a threshold. The file records the measurement the
-thresholds came from: 14 killed, 0 lived, 1 not covered (the
-`AcknowledgementWindow` constant), so 100 % efficacy and 93.33 % mutant
-coverage. That measurement predates `internal/domain/capabilityoffer`;
-re-measure before widening the fast subset. `make mutation-full` runs the
-whole `./internal/domain` tree; no CI job runs it.
+`make mutation` (the CI `mutation-fast` job) runs `gremlins unleash` once per
+package of the Makefile's `MUTATION_FAST_PKGS` (every `./internal/domain/*/`
+package: `capabilityoffer`, `networkorder`, `shared`) with `.gremlins.yaml`:
+one worker, `timeout-coefficient` 30, thresholds `efficacy: 99` and
+`mutant-coverage: 92`. gremlins fails when the measured value is **at or
+below** a threshold. Measured 2026-12-19 (recorded in `.gremlins.yaml`, table
+in `MUTATION.md`): `capabilityoffer` 9 killed, 0 lived (100 % / 100 %);
+`networkorder` 50 killed, 0 lived, 1 not covered (the `AcknowledgementWindow`
+constant), so 100 % efficacy and 98.04 % mutant coverage; `shared` has no
+mutants. `make mutation-full` runs the whole `./internal/domain` tree; no CI
+job runs it.
+
+The model-based rapid tests these runs measure (`TestNetworkOrderModelProp`,
+`TestNetworkOrderServiceModelProp`) each run random command sequences against
+an independent model and check every return, error, event and invariant, with
+a `...Coverage` twin that fails when an action never ran; `PBT.md` (section
+"Model-based coverage") classifies every package, following the fleet rule
+`.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every
+property test at 1000 checks per property (only the packages that import
+rapid).
 
 ## Make targets
 
@@ -241,7 +271,7 @@ whole `./internal/domain` tree; no CI job runs it.
 | `make check-all` | `check` plus `coverage` (90 % gate), `arch-test`, `bdd` |
 | `make test` / `bdd` / `integration` / `arch-test` | the layers above |
 | `make coverage` | race tests with `-coverpkg` on domain and application, then the gate |
-| `make mutation` / `mutation-full` | gremlins, fast subset / whole domain |
+| `make mutation` / `mutation-full` | gremlins, once per domain package / whole domain |
 | `make vuln` | `govulncheck ./...` |
 | `make lint` | `golangci-lint run ./...` |
 | `make guide-lint` / `harness-test` | `scripts/harness/guide_lint.py` / `test_hook.py` |
@@ -263,7 +293,7 @@ requests into them, weekly (`cron: 0 6 * * 1`) and on manual dispatch.
 | `bdd` | `go test ./... -run TestFeatures -v` | every run |
 | `integration` | build and vet with `-tags=integration`, then the integration suite | every run |
 | `api-lint` | Spectral on `apis/openapi.yaml` (`--fail-severity=warn`) | every run |
-| `mutation-fast` | `gremlins unleash ./internal/domain/networkorder` | every run |
+| `mutation-fast` | `make mutation`: `gremlins unleash` per `./internal/domain/*/` package | every run |
 | `vuln` | `govulncheck ./...` | every run |
 | `helm-lint` | `helm lint charts/network-fulfillment` and the two chart wiring scripts | every run |
 | `arch-test` | `go test ./internal/architecture/... -v` | every run |

@@ -40,7 +40,7 @@ assume the release name `network-fulfillment`, which is what
 All HPA blocks default to `enabled: false`. When one is enabled, the matching
 Deployment omits `replicas:` so the HPA owns it.
 
-### In the local kind cluster
+### In the local k3s cluster
 
 `warehouse-infra` deploys this chart from `terraform/network-fulfillment.tf`
 (not from `local.services`) through an ArgoCD Application. As read from that
@@ -72,7 +72,7 @@ On push to `main`, CI's `docker-publish` job pushes
 `ghcr.io/iqvo/network-fulfillment`, signs it keylessly with cosign and attests
 an SPDX SBOM. `release` then bumps semver from the latest `vX.Y.Z` tag,
 re-tags the image, pushes the chart to `oci://ghcr.io/iqvo`, and cuts the git
-tag and a GitHub Release with the chart `.tgz`. The kind cluster does not use
+tag and a GitHub Release with the chart `.tgz`. The k3s cluster does not use
 those images: `warehouse-infra` builds `warehouse/network-fulfillment:local-<hash>`
 from the sibling checkout and loads it into kind.
 
@@ -164,7 +164,7 @@ consumer first.
 - Use `MIGRATIONS_DATABASE_URL` whenever `DATABASE_URL` goes through
   PgBouncer. `golang-migrate` takes a session-level `pg_advisory_lock`, which
   does not work in PgBouncer's transaction-pooling mode, and concurrent
-  replicas then crash-loop (ADR 0007). In the kind cluster the Secret carries
+  replicas then crash-loop (ADR 0007). In the k3s cluster the Secret carries
   both keys.
 - Migration `0005_hold_outcome` is additive for data (two nullable columns,
   new CHECKs, a partial index) and **drops** the `local_order_requires_answer`
@@ -186,7 +186,7 @@ consumer first.
 ## Kafka
 
 One broker for the whole platform (in-cluster Bitnami; `localhost:9092` from
-the host through the kind cluster's external access). Every message is a
+the host through the k3s cluster's external access). Every message is a
 CloudEvents 1.0 structured-mode event with header
 `content-type: application/cloudevents+json; charset=UTF-8` (ADR 0008).
 
@@ -208,9 +208,11 @@ Both writers set `AllowAutoTopicCreation: true`. Event types are listed in
 | `warehouse.network-fulfillment.analytics` | `netfulfil-projector` | `network-fulfillment-analytics-<hostname>-<pid>-<unix-nanos>`, new on every start | earliest | analytics read model |
 | `warehouse.process-path-management.events` | `netfulfil` | `network-fulfillment-process-path-capability-cache-<hostname>-<pid>-<unix-nanos>` | earliest | path cycle times and the site CPT schedule |
 | `warehouse.work-planning.events` | `netfulfil` | `network-fulfillment-path-capacity-cache-<hostname>-<pid>-<unix-nanos>` | earliest | remaining path capacity per `(pathId, cutoffAt)` |
+| `warehouse.outbound-shipping.events` | `netfulfil` | `OUTBOUND_SHIPPING_CONSUMER_GROUP`, default `network-fulfillment-outbound-shipping`, stable; every mode | earliest when the group is new | `ShipmentConfirmed` confirms the network orders of a departed load (ADR 0014 addendum) |
+| `warehouse.inbound-receiving.events` | `netfulfil`, live mode only | `INBOUND_RECEIPT_CONSUMER_GROUP`, stable | earliest when the group is new | receipt events for the ASNs this service registered (ADR 0028, see [the inbound loop](#the-inbound-loop-adr-0028)) |
 
-Every group id is unique per process on purpose: each process rebuilds its
-state from the whole topic, and a shared group would resume from an old
+The group ids of the projector and the two caches are unique per process on
+purpose: each process rebuilds its state from the whole topic, and a shared group would resume from an old
 offset and look ready with an empty cache. The side effect is that old groups
 pile up on the broker; they hold no partitions and can be deleted.
 
@@ -229,6 +231,18 @@ pile up on the broker; they hold no partitions and can be deleted.
   and adds `x-dlq-source-topic`, `x-dlq-error` and `x-dlq-failed-at`. The
   offset is committed either way, so one poison message never blocks the
   partition. Unknown event types are skipped and committed.
+- **`ShipmentConfirmed` consumer** (`internal/adapters/inbound/kafka/shipment_confirmed_consumer.go`):
+  a message that is not a CloudEvent, or whose data breaks outbound-shipping's contract,
+  goes to `warehouse.outbound-shipping.events.dlq` at once; any other handler error
+  (an order that is `NEW` or `REJECTED`, a failed label request or a database error) is retried
+  3 times and then goes there too. A load that departs while its order is still `SUBMITTED`
+  (the network has not settled the acknowledgement) is not an error: the consumer records the
+  shipment on the order, logs `shipment confirmed before the order was acknowledged; deferred`
+  and commits, and `ConfirmPendingShipments` confirms it once the order is `ACKNOWLEDGED` (ADR 0014
+  addendum D7). The offset is committed either way. The way to close a
+  confirmation that was dead-lettered is the REST route (see
+  [Confirm a shipment](#confirm-a-shipment)). If the consumer stops on its own the process
+  exits with code 1.
 - **Capability caches**: no DLQ. A non-CloudEvent or undecodable message is
   logged (`skipping non-CloudEvents message` or `... message handling failed`)
   and skipped.
@@ -296,13 +310,41 @@ for the same `networkRef` may already have been delivered.
 | --- | --- | --- |
 | Poller | immediately at start, then every `POLL_INTERVAL` | `PollDemand(since)` on the gateway, then `ReceiveNetworkDemand` per unit. The watermark advances only after a pass with no failure. The watermark is kept in the process and starts at zero, so every boot re-reads what the network still lists. In live mode each poll first converges the sites onto network nodes (see [the live adapter](#the-live-retail-network-adapter)). |
 | `ReconcileSubmittedOrders` | every `POLL_INTERVAL` (first run after one interval) | settles every `SUBMITTED` order from the gateway's submission status. In live mode that is the network's transaction record, and an answer whose call never got through is sent again from the stored body. |
-| `SweepAcknowledgementDeadlines` | every `SWEEP_INTERVAL` | publishes `AcknowledgementDeadlineAtRisk` for every overdue `NEW` order, on every pass while it stays overdue. |
+| `ReleaseAcknowledgedHolds` | every `POLL_INTERVAL`, own ticker, always on | releases the order-management hold of each `ACKNOWLEDGED` or `CONFIRMED` order whose release was never confirmed (no `hold_outcome`), at most `HOLD_RELEASE_BATCH` (default `100`, at most `1000`) per pass, never-attempted first, then the least recently failed, then oldest `acknowledgeBy`, and records `RELEASED` (ADR 0039). `order-not-found`/`order-not-held` are recorded and never retried; any other failure is retried next pass. Never cancels a hold. Logs `held orders released` (Info) when it released, failed or settled any; counter `network_fulfillment.held_orders.released{outcome}`. |
+| `SweepAcknowledgementDeadlines` | every `SWEEP_INTERVAL` | publishes `AcknowledgementDeadlineAtRisk` for every `NEW` order within `ACK_DEADLINE_WARNING_LEAD` (default 2h) of, or past, `acknowledgeBy` (`phase` `APPROACHING`, then `OVERDUE`; ADR 0040), on every pass while that holds. WARN `acknowledgement deadlines missed` only for overdue orders; INFO `acknowledgement deadlines approaching` inside the lead. |
 | `RejectOverdueOrders` | every `SWEEP_INTERVAL`, own ticker | cancels the order-management hold (if one is recorded and still open) and rejects each overdue `NEW` order with `ACKNOWLEDGEMENT_DEADLINE_MISSED`. |
 | `SweepOrphanedHolds` | every `SWEEP_INTERVAL`, own ticker, unless `ORPHAN_HOLD_SWEEP_ENABLED=false` | the backstop for `RejectOverdueOrders` (ADR 0024): cancels the order-management hold of a `NEW` or `REJECTED` order that nobody decided, once `now > acknowledgeBy + ORPHAN_HOLD_GRACE`, records the outcome and publishes `OrphanedHoldCancelled`. Never changes the order's state. See [A held order is stuck in order-management](#a-held-order-is-stuck-in-order-management). |
 | `RecomputeCapabilityOffers` | every `RECOMPUTE_INTERVAL`, only when enabled | upserts one `capability_offers` row per known SKU. |
 | `DeclareNodeProfiles` | live mode only: immediately at start, then every `NETWORK_PROFILE_INTERVAL` (default `5m`; `0` disables) | derives each site's operational profile from the schedule, cycle-time and capacity caches and declares it to the network when its content changed (ADR 0027). See [the node profile](#the-node-profile). |
 | `FeedInventory` | live mode only: immediately at start, then every `NETWORK_INVENTORY_INTERVAL` (default `5m`; `0` disables) | plans one inventory feed per site from the persisted capability offers and the product dictionary and sends it when its content changed (an unchanged one at most hourly) (ADR 0027 part 2). See [the inventory feed](#the-inventory-feed). |
+| `ConfirmPendingShipments` | every `POLL_INTERVAL`, own ticker, always on | confirms the shipments that arrived while their order was still `SUBMITTED`, once it is `ACKNOWLEDGED`; drops the ones whose order is already `CONFIRMED` or `REJECTED`; skips a `SUBMITTED` order. Logs `pending shipments settled` (Info) when it confirmed, dropped or failed any (ADR 0014 addendum D7). |
+| `ShipmentConfirmed` consumer | continuous, every mode | confirms the network orders of a departed load through `ConfirmNetworkOrderShipment` (ADR 0014 addendum). See [Dead letters](#dead-letters). |
+| `IntakeInboundShipments`, `ReturnInboundReceipts` | live mode only: at once, then every `INBOUND_INTAKE_INTERVAL` (default `30s`) | register polled seller shipments as ASNs and report closed receipts to the network (ADR 0028). See [the inbound loop](#the-inbound-loop-adr-0028). |
 | Outbox relay | continuous | see above. |
+
+**Before upgrading to migration `0016` (ADR 0039)**, preview the release pass's first backlog:
+every committed order with a recorded hold and no outcome is released again,
+`HOLD_RELEASE_BATCH` per `POLL_INTERVAL`. Rows older than order-management's 24 h
+`IDEMPOTENCY_KEY_TTL` are fresh releases, not replays: a held order whose release was really
+lost goes to the floor now, possibly after the network's ship-by. The release key was minted
+when the order was acknowledged, somewhere between `received_at` and `acknowledge_by`, so the
+query brackets that count: `at_least_past_key_ttl` is certainly past the TTL,
+`at_most_past_key_ttl` may be.
+
+```sql
+SELECT count(*) AS backlog,
+       count(*) FILTER (WHERE acknowledge_by < now() - interval '24 hours') AS at_least_past_key_ttl,
+       count(*) FILTER (WHERE received_at < now() - interval '24 hours') AS at_most_past_key_ttl,
+       min(acknowledge_by) AS oldest
+FROM network_orders
+WHERE local_order_id IS NOT NULL
+  AND hold_outcome IS NULL
+  AND state IN ('ACKNOWLEDGED', 'CONFIRMED');
+```
+
+After the upgrade the same query shows what is still open; a hold whose
+`hold_release_attempted_at` keeps moving is one order-management refuses on every attempt (see the
+WARN `held order release failed` for its slug).
 
 Use-case details: [ddd/use-cases.md](/contexts/network-fulfillment/use-cases).
 
@@ -346,7 +388,27 @@ curl -s http://localhost:8000/api/network-fulfillment/network-orders
 the first clean pass; `overdue` should be 0. See
 [troubleshooting](/contexts/network-fulfillment/troubleshooting) when it is not.
 
+### Follow a purchase order to its order-management order
+
+When all you have is the network's purchase-order number (the `networkRef` is
+minted here and is not derived from it, ADR 0026), read the order by that number
+(ADR 0036). `localOrderId` is the order-management order raised for it, present
+once the order is acknowledged.
+
+```bash
+curl -s http://localhost:8000/api/network-fulfillment/purchase-orders/PO-7f3c
+```
+
+It is a keyed read: no query parameters and no paging. `404 purchase-order-not-found`
+means nothing was received for that number (yet); in `NETWORK_MODE=stub` it is always
+the answer, because the number-to-`networkRef` map is only written by the live
+adapter.
+
 ### Confirm a shipment
+
+Normally nothing to do: the `ShipmentConfirmed` event of outbound-shipping
+confirms the orders of the load. This route is the operator fallback, for an
+order whose event was dead-lettered or never arrived.
 
 ```bash
 curl -i -X POST -H "Idempotency-Key: $(uuidgen)" http://localhost:8000/api/network-fulfillment/network-orders/po-local-1/shipment-confirmation
@@ -354,7 +416,10 @@ curl -i -X POST -H "Idempotency-Key: $(uuidgen)" http://localhost:8000/api/netwo
 
 `204` on success or when the order is already `CONFIRMED`; `409
 confirm-before-acknowledge` unless the order is `ACKNOWLEDGED`; `404` for an
-unknown ref (ADR 0014).
+unknown ref (ADR 0014). A load that departed while the order was still `SUBMITTED`
+needs no manual call: the consumer recorded the shipment and the next
+`ConfirmPendingShipments` pass confirms it once the order is `ACKNOWLEDGED`. The
+route does not record a shipment itself, so on a `SUBMITTED` order it still answers 409.
 
 ### Change the product dictionary, the stub demand or the node definitions
 
@@ -372,7 +437,7 @@ kubectl -n <apps namespace> rollout restart deployment/network-fulfillment
 ### Rotate database credentials
 
 The chart reads `DATABASE_URL` / `MIGRATIONS_DATABASE_URL` from
-`database.existingSecret` (`network-fulfillment-db` in kind) and
+`database.existingSecret` (`network-fulfillment-db` in k3s) and
 `ANALYTICS_DATABASE_URL` from `analytics.database.existingSecret`. Update the
 Secret, then `kubectl rollout restart` the api and mcp Deployments (OLTP) or
 the projector and reports Deployments (analytics). The `checksum/secret`
@@ -435,7 +500,7 @@ exists, and `SweepOrphanedHolds` cancels the ones nobody decided.
    `hold_outcome`, `state` is `NEW` or `REJECTED`, and `now` is strictly after
    `acknowledgeBy + ORPHAN_HOLD_GRACE` (default `1h`). So an orphan is freed
    within `ORPHAN_HOLD_GRACE + SWEEP_INTERVAL` after the window closes
-   (with the kind overlay's `sweepInterval = "5m"` and the default grace,
+   (with the k3s overlay's `sweepInterval = "5m"` and the default grace,
    about 1 h 5 min).
 3. It calls `DELETE /orders/{id}` and records the answer in `hold_outcome`
    (with `hold_settled_at`), so the next pass finds nothing:
@@ -538,7 +603,8 @@ the delay, set `ORPHAN_HOLD_GRACE` (a Go duration, `0` = none).
    `PENDING`): not swept, because cancelling could contradict a later
    `SUCCESS`. List them with `list_network_orders` `state=SUBMITTED`.
 2. `ACKNOWLEDGED` order whose release call failed (the failure is not logged
-   and nothing retries it): release it in order-management with
+   and nothing retries it, not even a refusal order-management releases such as
+   `concurrent-modification`, ADR 0037 open points): release it in order-management with
    `POST /orders/{localOrderId}/releases`. Never cancel it: the network was told
    we will ship.
 3. A hold raised before this context could record its id (a crash between
@@ -553,7 +619,7 @@ the delay, set `ORPHAN_HOLD_GRACE` (a Go duration, `0` = none).
 
 `NETWORK_MODE=live` ([ADR 0026](https://iqvo.github.io/network-fulfillment/docs/adr/0026-live-retail-network-adapter-demand-loop))
 makes the gateway call the retail network's Vendor API. The chart's default, the
-kind cluster and every e2e run stay `stub`; the flip to `live` in an environment
+k3s cluster and every e2e run stay `stub`; the flip to `live` in an environment
 is a values change (`config.networkMode`, `config.networkBaseUrl`,
 `config.networkVendorId`, optionally `networkNodes.nodes`) and the render refuses
 it without the first three. There is no credential and no timeout variable.
@@ -859,11 +925,19 @@ last_error, next_attempt_at FROM inbound_shipments ORDER BY shipped_at;`
   minute doubling to one hour. `GTIN not found` means product-master does not know the
   GTIN: declare the product (the next due attempt registers the shipment). To retry
   at once, `UPDATE inbound_shipments SET next_attempt_at = now() WHERE shipment_ref = ...`.
-  `unknown-sku` means inbound-receiving's product projection has not caught up.
-- `REJECTED`: inbound-receiving refused the data (a duplicate SSCC, a carton set that
-  does not add up). Logged at `ERROR` (`inbound shipment rejected, it will not be
-  retried`). Fix the cause upstream, then `UPDATE inbound_shipments SET status = 'PENDING',
-  next_attempt_at = now() WHERE shipment_ref = ...`.
+  `unknown-sku` means inbound-receiving's product projection has not caught up. A
+  `refused the ASN: <slug>` text is a refusal inbound-receiving RELEASES (its replay class
+  `RETRYABLE`: `unknown-sku`, `duplicate-sscc`, `concurrent-modification`, ...): the same ASN
+  number is sent again under the same `Idempotency-Key` (`nf-asn-<number>`) and may pass
+  once the state changes (the product arrives, the other ASN is cancelled). It is bounded
+  to 30 attempts, about 24 h (ADR 0037).
+- `REJECTED`: inbound-receiving refused the data for good (a carton set that does not add
+  up, an ASN already closed: a refusal it stores, replays and so cannot pass) or a
+  released refusal was still refused after 30 attempts (`last_error` ends `still released
+  after 30 attempts, giving up`). Logged at `ERROR` (`inbound shipment rejected, it will
+  not be retried`). Fix the cause upstream (for a `duplicate-sscc`, cancel the other ASN),
+  then `UPDATE inbound_shipments SET status = 'PENDING', attempts = 0, next_attempt_at =
+  now() WHERE shipment_ref = ...` (`attempts = 0` restarts the bound).
 
 **Signals.** `inbound shipments processed` (Info) and `inbound shipment not registered
 yet, retrying` (Warn) log lines; `circuit_breaker_state{dependency="inbound-receiving"}` and

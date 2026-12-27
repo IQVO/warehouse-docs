@@ -33,27 +33,45 @@ and the `.feature` files) and `internal/architecture/`.
 There is **no** Schemathesis (property-based HTTP contract) job and **no**
 evals job in this repo's CI (`.github/workflows/ci.yml` on `develop`; the
 Schemathesis `contract` job that facility-layout and inventory-storage run
-against real service containers is not here). `EVALS.md` and `tools/harness_eval*.py` document
-harness evaluations that were run against inventory-storage, not tests of this
-service.
+against real service containers is not here). `EVALS.md` documents harness evaluations (run with the template's
+`tools/harness_eval*.py`, in warehouse-harness-template) that were run against
+inventory-storage, not tests of this service.
 
 ### BDD features
 
-9 feature files, 66 scenarios (16 of them Scenario Outlines). The two
-legacy-import feature files were deleted with the importer at stage E
-(product-master #48).
+17 feature files, 166 scenario definitions (56 of them Scenario Outlines),
+303 scenarios executed once every Outline Examples row is expanded (the
+`N scenarios` line of `go test ./features -run TestFeatures -count=1 -v`).
+The two legacy-import feature files were deleted with the importer at
+stage E (product-master #48).
+
+The `*_doc_rules.feature` files pin the rules the context documentation
+states (business-context, use-cases, aggregate canvas, ubiquitous language,
+domain events, troubleshooting), one rule per scenario with boundaries as
+Outline rows. Their steps are in `features/steps_rules_test.go` and
+`features/steps_lifecycle_test.go`; the harness in `features/features_test.go`
+has a settable clock, keyed-POST helpers and an analytics rig that runs the
+real projector and report router.
 
 | Feature file | Scenarios (of which outlines) |
 | --- | --- |
 | `features/register_product.feature` | 6 (1) |
+| `features/registration_doc_rules.feature` | 10 (6): SKU and description bounds, body cap, version ledger |
 | `features/classify_product.feature` | 6 (1) |
 | `features/classification_rules.feature` | 6 (2) |
+| `features/classification_doc_rules.feature` | 5 (4): validation before lookup, exact spellings, tag combinations |
 | `features/physical_profile.feature` | 8 (1) |
 | `features/physical_profile_rules.feature` | 8 (4) |
+| `features/physical_profile_doc_rules.feature` | 12 (3): declare, measure, discrepancy, bounds, device id |
 | `features/list_products.feature` | 5 (1) |
 | `features/list_products_rules.feature` | 3 (1) |
+| `features/listing_doc_rules.feature` | 6 (3): page size, limit, cursor, byte-order sort, filters |
 | `features/product_contract.feature` | 6 (3) |
 | `features/packaging.feature` | 18 (2): the pack levels of ADR 0011 (GS1 immutability, GTIN uniqueness, check digit, indicator digit 9, the lower child level) |
+| `features/packaging_doc_rules.feature` | 29 (17): GTIN shapes, quantities and units per pack, immutability, case weight against contents, retirement, listing |
+| `features/retirement_idempotency_doc_rules.feature` | 7 (1): Idempotency-Key slugs, replay, stored refusals |
+| `features/analytics_doc_rules.feature` | 19 (4): analytics stream, freshness, day buckets, ranges, coverage, redelivery, dead letter |
+| `features/lifecycle_doc_rules.feature` | 12 (2): CloudEvents type, subject and dataschema, version ledger, supersede, no delete |
 
 ### Integration tests
 
@@ -93,6 +111,7 @@ The suites use three container shapes:
 | `internal/adapters/outbound/outbox/relay_cap_integration_test.go` | `TestOutboxRelay_MaxAttempts_PoisonRowExcludedThenGoodRowPublishes`, `TestOutboxRelay_MaxAttempts_ReArmedRowIsClaimedAgain`, `TestOutboxRelay_NoCap_PoisonRowBlocksLaterRows` | Relay attempt cap over real Postgres: a poison row is excluded after N failures and logged once at ERROR, and the good row behind it (same key) publishes; the runbook's re-arm SQL; `0` = unlimited ([ADR 0007](https://iqvo.github.io/product-master/docs/adr/0007-outbox-relay-attempt-cap)) |
 | `internal/adapters/outbound/outbox/outbox_trace_integration_test.go` | `TestOutboxTrace_TraceparentCrossesTheOutboxToKafka`, `TestOutboxTrace_RowWithoutTraceHeadersRelaysUnchanged` | Trace continuity over real Postgres and Kafka: the request span's `traceparent` is stored in `outbox_events.headers`, relayed by a pass on a background context and extracts to the request's trace and span; a row without stored headers relays unchanged with no headers ([ADR 0009](https://iqvo.github.io/product-master/docs/adr/0009-trace-context-crosses-the-outbox)) |
 | `internal/adapters/inbound/kafka/analytics_consumer_integration_test.go` | `TestAnalyticsConsumer_RealKafkaAndPostgres` | Projector consumer against the analytical store |
+| `internal/adapters/inbound/kafka/topic_wait_integration_test.go` | `TestAnalyticsConsumerPicksUpTopicCreatedAfterStart` | The projector consumer started BEFORE its topic exists (broker with auto-creation off, coordinator bootstrapped) picks the topic up once it appears ([ADR 0016](https://iqvo.github.io/product-master/docs/adr/0016-the-analytics-consumer-waits-for-its-topic-before-joining)) |
 | `internal/adapters/outbound/analyticsstore/postgres_integration_test.go` | `TestPostgres_Contract`, `TestPostgres_DedupeMarkAndEffectAreAtomic`, `TestPostgres_ReadOnlyPoolCannotWrite`, `TestPostgres_DayWindowsMatchTheGoDefinition` | Analytical migrations, projection and report queries (the same contract test runs against the in-memory store) |
 | `internal/adapters/inbound/http/rest_integration_test.go` | `TestREST_ProductLifecycleEndToEnd`, `TestREST_ValidationAndDomainRejectionsAreProblemDocuments` | The real chi router over the real Postgres-backed use cases, through `httptest`: the PUT lifecycle (`201` then `200`), GET round trips including the list, and RFC 7807 problems (`product-not-found`, `malformed-request`, `invalid-description`, `no-handling-tags`, `temperature-class-not-applicable`, `stale-measurement`) that leave the aggregate unchanged |
 | `internal/adapters/inbound/mcp/streamable_http_integration_test.go` | `TestStreamableHTTP_ListToolsExposesTheReadOnlyContract` (six read-only tools, two annotated writes), `TestStreamableHTTP_CallToolReadsWhatPostgresPersisted`, `TestStreamableHTTP_RejectionsAreToolErrorsNotTransportErrors` | The MCP handler on a real Streamable HTTP server, driven by the SDK client over data seeded through the write use cases: `tools/list` exposes the four tools, each with `readOnlyHint`; every tool reads what Postgres holds; `product-not-found`, `invalid-sku`, `product-classification-not-found` and `malformed-request` come back as tool errors, not transport errors |
@@ -127,15 +146,24 @@ The CI `integration` job runs the same command as `make integration`
 ### Mutation testing
 
 `.gremlins.yaml` sets 1 worker, timeout coefficient 30, and thresholds
-**efficacy 95%** and **mutant coverage 95%** (gremlins fails at or below the
-threshold). The last measurement recorded there (2026-10-06, on
-`internal/domain/product`): 100% efficacy, 100% mutant coverage, 66 killed, 0
-lived.
+**efficacy 99%** and **mutant coverage 99%** (gremlins fails at or below the
+threshold). The last measurement recorded there (2026-11-15, on
+`./internal/domain`): 100% efficacy, 100% mutant coverage, 304 killed
+(`product` 148, `shared/gs1` 156), 0 lived.
 
-- `make mutation` and the `mutation-fast` CI job: `./internal/domain/product`,
-  on every push and pull request (blocking).
+- `make mutation` and the `mutation-fast` CI job: one gremlins run per package of the
+  Makefile's `MUTATION_FAST_PKGS` (every `./internal/domain/*/` package except `shared`,
+  today `./internal/domain/product`), on every push and pull request (blocking);
+  `MUTATION.md` has the numbers.
 - `make mutation-full` and the `mutation` CI job: `./internal/domain`,
   scheduled weekly (Monday 06:00 UTC) and on manual dispatch.
+- The model-based rapid tests these runs measure (`TestProductModelProp`,
+  `TestRetireIdempotencyModelProp`, `TestProductServiceModelProp`) each run random command
+  sequences against an independent model and check every return, error, event and
+  invariant, with a `...Coverage` twin that fails when an action never ran; `PBT.md`
+  (section "Model-based coverage") classifies every package, following the fleet rule
+  `.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every property test
+  at 1000 checks per property (only the packages that import rapid).
 
 ### Coverage gate
 

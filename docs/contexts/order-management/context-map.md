@@ -1,4 +1,5 @@
 ---
+id: context-map
 title: Context Map
 sidebar_label: Context Map
 description: Order Management's relationships to inventory-storage, wes-work-planning, process-path-management, fulfillment-execution, network-fulfillment and the fleet console — every HTTP and Kafka edge the code actually has.

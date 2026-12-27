@@ -30,13 +30,19 @@ The resource attributes on everything are `service.name` (`OTEL_SERVICE_NAME`:
 data is dropped, and the final flush logs `telemetry shutdown did not flush
 cleanly` or `opentelemetry shutdown failed`.
 
+Since [ADR 0048](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0048-fleet-observability-standard-v2.md) every HTTP
+server shares `internal/adapters/httpobs` (`/healthz` and `/readyz` are not
+traced, measured or logged), request logs and server spans carry the route
+pattern and never the raw path, every published message and consumed message has
+its own span, and no associate id is written to a log or a span.
+
 ## Metrics
 
 ### Service-owned instruments
 
 | Instrument | Type | Unit | Attributes | Emitted by | Source |
 |---|---|---|---|---|---|
-| `workforce.labor_assignments` | Int64Counter | `{assignment}` | `workforce.path.id`; `outcome` = `accepted`\|`rejected`; `reason` (rejected only) = `uncertified`, `on_break`, `shift_ended`, `max_hours_exceeded`, `associate_not_found`, `internal_error` | `cmd/workforce` (REST `AssignLabor`) and `cmd/mcp` (`assign_labor`) | `internal/adapters/outbound/telemetry/labor_metrics.go`, reasons in `internal/application/usecases/metrics.go` |
+| `workforce.labor_assignments` | Int64Counter | `{assignment}` | `workforce.path.id`; `outcome` = `accepted`\|`rejected`; `reason` (rejected only) = `uncertified`, `on_break`, `shift_ended`, `max_hours_exceeded`, `invalid_hours`, `associate_not_found`, `internal_error` | `cmd/workforce` (REST `AssignLabor`) and `cmd/mcp` (`assign_labor`) | `internal/adapters/outbound/telemetry/labor_metrics.go`, reasons in `internal/application/usecases/metrics.go` |
 | `workforce.outbox.lag_seconds` | Float64ObservableGauge | `s` | none | `cmd/workforce`, only with `EVENT_PUBLISHER=kafka` (the relay owner) | `internal/adapters/outbound/postgres/outbox_metrics.go` |
 | `circuit_breaker.state` | Int64Gauge | `{state}` | `dependency` = `labor-performance`\|`fulfillment-execution` | `cmd/workforce`, only for clients in `http` mode | `internal/adapters/outbound/telemetry/circuit_breaker_metrics.go` |
 

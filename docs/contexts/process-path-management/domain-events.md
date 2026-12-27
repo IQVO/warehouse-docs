@@ -1,7 +1,7 @@
 ---
+id: domain-events
 title: Domain Events
 sidebar_label: Domain Events
-sidebar_position: 11
 description: Every event process-path-management publishes and consumes — full CloudEvents type, topic, partition key, payload fields, producer use case and known consumers.
 ---
 

@@ -13,15 +13,18 @@ This page is a copy of [`docs/docs/development/testing.md`](https://github.com/I
 
 
 Counts below were taken from the tree on this branch: 152 `*_test.go` files, of
-which 40 carry the `integration` build tag; 9 Gherkin files with 31 scenarios
-under `features/`, plus 1 MCP feature file with 9 scenarios.
+which 40 carry the `integration` build tag; 27 Gherkin files with 172 scenario
+definitions under `features/` (249 scenarios executed once every `Examples` row
+of a `Scenario Outline` is counted), plus 1 MCP feature file with 9 scenarios
+(definitions counted by `Scenario` and `Scenario Outline`; executed counts are
+the `N scenarios` line of `go test . -run TestFeatures -count=1 -v`).
 
 ```mermaid
 flowchart TB
-  MUT["Mutation (gremlins)<br/>internal/domain — efficacy and mutant coverage gate 99"]
+  MUT["Mutation (gremlins)<br/>each MUTATION_FAST_PKG package of internal/domain — efficacy and mutant coverage gate 99"]
   CON["Contract (Schemathesis 4.28.0)<br/>apis/openapi.yaml vs cmd/inventory on real Postgres + Kafka"]
   INT["Integration (-tags=integration)<br/>44 files, Postgres + Kafka via testcontainers"]
-  BDD["Acceptance (godog)<br/>features/ 9 files · 31 scenarios<br/>MCP E3 1 file · 9 scenarios"]
+  BDD["Acceptance (godog)<br/>features/ 27 files · 172 definitions · 249 executed<br/>MCP E3 1 file · 9 scenarios"]
   ARCH["Architecture fitness<br/>internal/architecture — 27 test functions"]
   UNIT["Unit + httptest<br/>domain, use cases, adapters, cmd wiring<br/>coverage gate 90 % on domain + application"]
   MUT --> CON --> INT --> BDD --> ARCH --> UNIT
@@ -44,7 +47,7 @@ Source: `Makefile`, `.github/workflows/ci.yml`, `.gremlins.yaml`, `features/`, `
 | `make arch-test` | `go test ./internal/architecture/... -v` | Go |
 | `make integration` | `go test -tags=integration ./... -race -count=1` | Docker (testcontainers boots Postgres / Kafka per suite; no `DATABASE_URL`, no compose) |
 | `make contract` | `scripts/contract-test.sh` | `pip install 'schemathesis==4.28.0'` |
-| `make mutation` | `gremlins unleash ./internal/domain/stock` | gremlins v0.6.0 |
+| `make mutation` | `gremlins unleash` once per package of `MUTATION_FAST_PKG` (`stock`, `reservation`, `container`, `location`, `transfer`, `relocation`) | gremlins v0.6.0 |
 | `make mutation-full` | `gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30` | gremlins v0.6.0 |
 | `make vuln` | `govulncheck ./...` | govulncheck |
 | `make check` | `fmt-check vet build lint test` | — |
@@ -77,17 +80,45 @@ application packages.
 the REST API
 ([ADR 0007](https://github.com/IQVO/inventory-storage/blob/develop/docs/docs/adr/0007-godog-bdd-acceptance-tests.md)).
 
-| Feature file | Scenarios |
+| Feature file | Scenario definitions |
 | --- | --- |
 | `bin_registration.feature` | 7 |
+| `bin_validation.feature` | 1 |
+| `classification_rules.feature` | 4 |
+| `container_rules.feature` | 5 |
+| `containers.feature` | 14 |
 | `cycle_count.feature` | 3 |
+| `cycle_count_edges.feature` | 2 |
 | `demand_ref.feature` | 4 |
-| `product_classification.feature` | 4 |
+| `fulfillment_rules.feature` | 10 |
+| `held_stock.feature` | 4 |
+| `inbound_receipt.feature` | 1 |
+| `order_pick_completion.feature` | 3 |
+| `product_classification.feature` | 1 |
 | `receive.feature` | 1 |
+| `relocation_rules.feature` | 23 |
 | `reservation.feature` | 4 |
 | `reservation_expiry.feature` | 4 |
+| `reservation_lines.feature` | 4 |
+| `storage_rules.feature` | 22 |
 | `stow.feature` | 3 |
+| `stow_placement.feature` | 5 |
+| `transfer_allocation.feature` | 10 |
+| `transfer_receipt.feature` | 9 |
+| `transfer_scan_edges.feature` | 13 |
+| `transfer_stow.feature` | 13 |
+| `transfer_stow_rules.feature` | 1 |
 | `usable_inventory.feature` | 1 |
+| **Total** | **172** (249 executed) |
+
+The `*_rules.feature` files pin rules documented in `docs/ddd/` (use cases,
+aggregate canvas, troubleshooting) one by one: relocation (#17-#20), storage
+(#1-#6, #9-#11), fulfillment (#12, #13), classification (#8), containers and
+transfer stow (#16). Step definitions for them are in `features_rules_test.go`
+(registered from `features_test.go`; the other suites live in the sibling
+`features_*_test.go` files). The BDD-only statement coverage over
+`./internal/...` (`go test . -run TestFeatures -count=1 -coverpkg=./internal/...`)
+is 64.7 %.
 
 ### MCP evals
 
@@ -174,9 +205,21 @@ left the spec at stage E, so no exclusion remains for it.
 
 gremlins v0.6.0 with `.gremlins.yaml`: 1 worker, timeout coefficient 30, and
 thresholds **efficacy 99** and **mutant-coverage 99** (gremlins fails at or
-below the threshold, so a single surviving mutant fails the run). The fast
-subset `./internal/domain/stock` blocks every PR (`mutation-fast`); the whole
-`./internal/domain` runs weekly (`mutation`).
+below the threshold, so a single surviving mutant fails the run). Every PR is
+blocked by `mutation-fast`, one gremlins run per package of the Makefile's `MUTATION_FAST_PKG` (`stock`, `reservation`, `container`, `location`, `transfer`, `relocation`), each
+gated on its own; the whole `./internal/domain` runs weekly (`mutation`). `MUTATION.md` has the per-package
+numbers.
+
+### Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestStockUnitModelProp`, `TestHeldUnitModelProp`, `TestStagedStockModelProp`, `TestCountOverageModelProp`,
+`TestContainerModelProp`, `TestToteModelProp`, `TestBinModelProp`, `TestTransferReceiptModelProp`,
+`TestRelocationModelProp`, `TestReservationLifecycleProp`, `TestReservationServiceModelProp`) each run random command sequences against an
+independent model and check every return, error, event and invariant, with a `...Coverage` twin that fails when an
+action never ran; they are what `mutation-fast` measures. `make prop` runs every property test at 1000 checks per
+property (only the packages that import rapid).
 
 ### Frontend and chart
 
@@ -205,7 +248,7 @@ selects exactly one Deployment). Run them locally with
 | `contract` | `scripts/contract-test.sh` | always |
 | `evals-tests` | `go test ./internal/adapters/inbound/mcp/... -race -run '^TestEval\|^TestMCPEvalSuite' -v` | always |
 | `integration` | `go test -tags=integration ./... -race -count=1` | always |
-| `mutation-fast` | `gremlins unleash ./internal/domain/stock` | always |
+| `mutation-fast` | `gremlins unleash` per `MUTATION_FAST_PKG` package (`stock`, `reservation`, `container`, `location`, `transfer`, `relocation`) | always |
 | `mutation` | `gremlins unleash ./internal/domain` | schedule / dispatch only |
 | `drift` | deadcode, `go mod tidy -diff`, knip on `web/`, coverage-quality report | schedule / dispatch only |
 | `api-lint` | Spectral on `apis/openapi.yaml` and `apis/asyncapi.yaml` | always |

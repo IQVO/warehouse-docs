@@ -1,7 +1,7 @@
 ---
+id: eventstorming
 title: EventStorming
 sidebar_label: EventStorming
-sidebar_position: 7
 description: Design-level EventStorming of process-path-management in ddd-crew cheat-sheet notation — the path lifecycle, the CPT schedule, the start-up catalogue replay and the analytics projection — with every sticky traced to code and hotspots taken from real known gaps.
 ---
 

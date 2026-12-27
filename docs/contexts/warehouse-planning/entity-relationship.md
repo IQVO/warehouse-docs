@@ -2,7 +2,6 @@
 id: entity-relationship
 title: Entity-relationship diagram
 sidebar_label: Entity-relationship
-sidebar_position: 19
 ---
 
 # Entity-relationship diagram
@@ -129,7 +128,7 @@ erDiagram
     timestamptz updated_at
   }
   observed_capacity {
-    text location PK "DEMAND_SITE_ID, 0010"
+    text location PK "event site_id, else DEMAND_SITE_ID (0028; 0010)"
     text process_type PK "the event's task_type, upper-cased"
     timestamptz bucket_start PK "event time truncated to the minute, UTC"
     bigint tasks_completed "CHECK above 0"

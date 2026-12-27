@@ -1,7 +1,7 @@
 ---
+id: aggregate-design-canvas
 title: Aggregate Design Canvas
 sidebar_label: Aggregate Design Canvas
-sidebar_position: 5
 description: ddd-crew Aggregate Design Canvas v1.1 for the ProcessPath, CPTSchedule and ProcessFlow aggregates — state transitions, enforced invariants, corrective policies, commands, events, throughput and size.
 ---
 

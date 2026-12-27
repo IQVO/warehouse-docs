@@ -58,6 +58,18 @@ up to 10s on SIGTERM.
 | OLTP | `internal/adapters/outbound/postgres/migrations` (`/app/migrations` in the image) | `network-inventory-planning` and `mcp` | At every start, before the server listens, through golang-migrate. A failure refuses the boot. |
 | Analytical | `analytics/migrations` | `nip-projector` only | At every start, under boot retry. |
 
+The OLTP migrations are `0001` to `0009`: `0001` planning read models (`processed_events`,
+`site_capability`, `site_sku_demand`, `published_capacity_plan`), `0002` transfer saga and outbox
+(`inter_warehouse_transfer`, `transfer_audit`, `outbox_events`), `0003` `picked_quantity` and
+`stow_allocations` plus named CHECKs, `0004` `rebalance_runs`, `0005` rebalance catalogue
+(`rebalance_policies`, `transfer_lanes`), `0006` `pack_levels`, `0007` case-rounding columns on the
+transfer, `0008` `idempotency_keys` and `0009` the `RELEASING` state. The analytical database has one
+migration, `0001_saga_facts`. `idempotency_keys` gets one row per `POST`; a stored answer is
+kept for 24 hours (`contract.IdempotencyTTL`, ADR 0024's addendum) and the always-on hourly
+purge (batches of 500, `FOR UPDATE SKIP LOCKED`) deletes the expired rows through the
+`created_at` index, so the table no longer grows without bound. The columns are in
+[Entity-relationship](/contexts/network-inventory-planning/entity-relationship).
+
 `MIGRATIONS_DATABASE_URL` (secret key `database.migrationsExistingSecretKey`,
 optional) gives the migration step a direct connection when `DATABASE_URL`
 goes through PgBouncer (ADR 0006). There is no separate migration Job: a
@@ -176,7 +188,8 @@ Both run inside every API replica, only when an outbox publisher exists.
 
 | Ticker | Variable | Default | What a tick does |
 | --- | --- | --- | --- |
-| Saga health check | `NIP_HEALTH_CHECK_INTERVAL`, `NIP_STUCK_THRESHOLDS` | every 5m; `ALLOCATING` 1h, `PICKED` 24h, `IN_TRANSIT` 72h, others 24h | Reads up to 500 non-terminal transfers and writes one `TransferStuckDetected` outbox row per transfer older than its state's threshold. It never changes a transfer. |
+| Withheld-dispatch release sweep | `DISPATCH_RELEASE_SWEEP_INTERVAL` | every 1m, at most 100 transfers per tick | Releases the dispatch `WorkDemandReleased` of `PICKED` transfers whose pick arrived while the dispatch leg was unset. One transaction per transfer clears `dispatch_withheld` and records the `DispatchDemandReleased` audit entry. A transfer changed at the same time is counted as a conflict and retried on the next tick. Runs only with the outbox and a configured dispatch leg (ADR 0026). |
+| Saga health check | `NIP_HEALTH_CHECK_INTERVAL`, `NIP_STUCK_THRESHOLDS` | every 5m; `ALLOCATING` 1h, `RELEASING` 1h, `PICKED` 24h, `IN_TRANSIT` 72h, others 24h | Reads up to 500 non-terminal transfers and writes one `TransferStuckDetected` outbox row per transfer older than its state's threshold. It never changes a transfer. |
 | Scheduled rebalance | `NIP_REBALANCE_SCHEDULE` | off | Builds the fail-closed snapshot, runs the planner, inserts a `rebalance_runs` row (`COMPLETED` or `FAILED` with `fail_closed_reason`) and writes a `RebalanceRunCompleted` row. It never approves anything. It plans from the Rebalance Policy and Transfer Lane catalogues (ADR 0015): with both empty every completed run records `proposal_count = 0`; fill them with `PUT /v1/rebalance-policies` and `PUT /v1/transfer-lanes`. An unreadable catalogue is a `FAILED` run (`load rebalance catalogue: …`). |
 
 There is no sweeper: `processed_events`, `outbox_events` (published rows),

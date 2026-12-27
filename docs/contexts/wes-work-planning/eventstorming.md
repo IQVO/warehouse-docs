@@ -2,7 +2,6 @@
 id: eventstorming
 title: EventStorming
 sidebar_label: EventStorming
-sidebar_position: 6
 description: Design-level EventStorming of the three processes of Work Planning & Release (the release loop has four work sources), in ddd-crew sticky notation, with code evidence for every sticky and real hotspots.
 ---
 
@@ -290,6 +289,7 @@ alarm threshold. `Configure pool` raises no event
 | Earliest CPT first, WIP limit | Policy | `release.ReleasePolicy`, `WorkPool.nextPendingIndex`, `ErrWIPLimitReached` |
 | Record completion of its work unit | Policy | `usecases.ApplyTaskCompleted` |
 | Throttle upstream, reassign labor | Policy | `usecases.RebalanceDecision` switch on `pool.Mode()` |
+| Every interval, announce each new flow alarm once | Policy (time-triggered) | `usecases.SampleFlowSignals` + `flowsignal.PathLatches`, driven by `schedule.FlowSampler` in `cmd/wes` ([ADR-0057](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0057-owner-side-flow-sampler.md)) |
 | LaborPlanObserved, UsableInventoryObserved | Read model | `internal/domain/laborview`, `internal/domain/inventoryview` |
 | Pack level copy | Read model | `productclassificationview.PackLevelRecord`, `ports.PackLevelCopyRepo`, written by `usecases.ObservePackLevel` |
 | Backlog telemetry, Rebalance recommendation | Read model | `usecases.BacklogSnapshot`, `usecases.RebalanceRecommendation` |

@@ -2,7 +2,6 @@
 id: domain-events
 title: Domain events
 sidebar_label: Domain events
-sidebar_position: 10
 description: Every domain event this context publishes and every integration event it consumes, with full CloudEvents type, topic, partition key, payload, producer and consumers.
 ---
 
@@ -42,11 +41,12 @@ CloudEvents `subject`: the **work unit id** for `workunit` events, the
 | `com.warehouse.wes.work-planning.workunit.WorkUnitCreated` | work unit id | `path_id`, `work_unit_id`, optional `reference` and `line_no` ([ADR-0041](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0041-work-unit-created-origin.md)) | `EnqueueWorkUnit` (REST, `ApplyOrderAllocated`, `ApplyWorkDemandReleased`) and `ApplySlotPlanApproved` | order-management's release-confirmation consumer, opt-in (`RELEASE_CONFIRMATION_MODE=kafka`, off by default); it matches `reference` and `line_no` |
 | **`com.warehouse.wes.work-planning.workunit.WorkReleased`** | work unit id | `path_id`, `work_unit_id`, `cpt`, `ref`, optional `required_capabilities`, `fragile`, `gift_wrap`, `line_no` ([ADR-0036](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0036-work-unit-line-no-on-work-released.md)), transfer fields ([ADR-0033](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0033-transfer-work-demand-choreography.md)), `relocation` on RELOCATE units ([ADR-0040](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0040-slot-plan-relocation-work.md)), `replenishment` on REPLENISH units ([ADR-0042](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0042-pick-face-replenishment-work.md)) | `ReleaseNextWork` (REST or MCP) | **fulfillment-execution** — `internal/adapters/inbound/kafka/consumer.go` turns it into a `Task` |
 | `com.warehouse.wes.work-planning.workunit.WorkUnitCompleted` | work unit id | `path_id`, `work_unit_id` | `RecordCompletion` (REST or `ApplyTaskCompleted`) | — |
-| `com.warehouse.wes.work-planning.workpool.BacklogThresholdBreached` | path id | `path_id` | `SampleBacklog` when backlog depth exceeds the alarm threshold | — |
+| `com.warehouse.wes.work-planning.workpool.BacklogThresholdBreached` | path id | `path_id` | `SampleBacklog` when backlog depth exceeds the alarm threshold; the owner-side sampler on the rising edge ([ADR-0057](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0057-owner-side-flow-sampler.md)) | exception-management |
 | `com.warehouse.wes.work-planning.workpool.RateDeviationDetected` | path id | `path_id` | **nothing** — reserved for a future detection rule, not emitted (decided 2026-10-06: kept) | — |
-| `com.warehouse.wes.work-planning.workpool.PathThrottled` | path id | `path_id` | `RebalanceDecision`, flow-fed pool over threshold | — |
-| `com.warehouse.wes.work-planning.workpool.LaborReassignmentFlagged` | path id | `path_id` | `RebalanceDecision`, release-fed pool at WIP limit with backlog | — |
+| `com.warehouse.wes.work-planning.workpool.PathThrottled` | path id | `path_id` | `RebalanceDecision`, flow-fed pool over threshold; the owner-side sampler on the rising edge (ADR-0057) | — |
+| `com.warehouse.wes.work-planning.workpool.LaborReassignmentFlagged` | path id | `path_id` | `RebalanceDecision`, release-fed pool at WIP limit with backlog; the owner-side sampler on the rising edge (ADR-0057) | — |
 | **`com.warehouse.wes.work-planning.workpool.PathCapacityChanged`** | path id | `path_id`, `cutoff_at`, `remaining_units`, `known` | `SampleBacklog`, only when `cutoffAt` is supplied ([ADR-0018](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0018-path-capacity-changed.md)) | **order-management** — `internal/adapters/outbound/kafkapathcapacity/consumer.go`; **network-fulfillment** — `internal/adapters/outbound/pathcapacitycache/consumer.go` |
+| `com.warehouse.wes.work-planning.workpool.PathBacklogObserved` | `<site_id>/<path_id>` | `site_id`, `path_id`, `observed_at`, `version`, `window_seconds`, `completed_units`, `buckets` | `PublishPathBacklog`, only when `PATH_BACKLOG_INTERVAL` is set ([ADR-0060](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0060-publish-path-backlog-by-cutoff.md)) | — |
 
 `com.warehouse.wes.work-planning.charge.ChargeForecastReceived`,
 `com.warehouse.wes.work-planning.plan.ShiftPlanCommitted` and

@@ -20,13 +20,16 @@ configuration comes from environment variables. Most are read in
 in `internal/observability/telemetry.go`. Nothing is read from a file or a
 flag.
 
-Startup fails, and the process exits with status 1, in four cases:
+Startup fails, and the process exits with status 1, in seven cases:
 
 1. `DAILY_BRIEF_PATH_TARGETS` is set but is not a JSON array of targets, or
    is an empty array or `null` ([ADR 0017](https://github.com/IQVO/warehouse-ops-agent/blob/develop/docs/docs/adr/0017-empty-path-targets-is-a-config-error.md)).
 2. `LLM_MODE` is not `off`, `shadow`, `on` or empty.
 3. `LLM_MODE` is `shadow` or `on` and `ANTHROPIC_API_KEY` is empty.
 4. A `LLM_TOOL_ALLOWLIST` entry is not of the form `<upstream>/<tool>`.
+5. A `LLM_TOOL_ALLOWLIST` entry for `dock-scheduling` or `yard-management` names a tool outside that upstream's pinned read tools, in particular any write tool (ADR 0032).
+6. A `LLM_TOOL_ALLOWLIST` entry is refused by the pinned fleet capability graph: a tool the catalogue does not know, one that needs a human or envelope confirmation, or an unclassified tool that is not one of the listed exceptions ([ADR 0036](https://github.com/IQVO/warehouse-ops-agent/blob/develop/docs/docs/adr/0036-reasoner-allow-list-held-to-the-capability-graph.md); the exception list is empty since [ADR 0040](https://github.com/IQVO/warehouse-ops-agent/blob/develop/docs/docs/adr/0040-reasoner-reads-wes-through-peek-queries.md)). For example `wes-work-planning/get_backlog_telemetry` is refused as `requires human confirmation (L3)`: use `wes-work-planning/peek_backlog_telemetry`.
+7. `LLM_SHADOW_SAMPLE_INTERVAL` is set but is not a Go duration of at least `1m` ([ADR 0038](https://github.com/IQVO/warehouse-ops-agent/blob/develop/docs/docs/adr/0038-shadow-sampler-and-genai-telemetry.md)); checked in every `LLM_MODE`.
 
 Every other bad value falls back to the default or turns the feature off.
 The startup log line `warehouse-ops-agent listening` reports which optional
@@ -77,7 +80,7 @@ answers `503` (`explain travel factor not configured`) and the
 
 | Variable | Default | Required | Upstream and use | Source | Chart value |
 |---|---|---|---|---|---|
-| `WES_WORK_PLANNING_MCP_ENDPOINT` | empty | needed by the daily brief and flow balance | `get_backlog_telemetry`, `get_rebalance_recommendation` | `internal/config/config.go` | `upstreams.wesWorkPlanning.endpoint` |
+| `WES_WORK_PLANNING_MCP_ENDPOINT` | empty | needed by the daily brief and flow balance | `get_backlog_telemetry`, `get_rebalance_recommendation` (the event-raising commands, deliberately; the reasoner uses the `peek_*` queries, ADR 0040) | `internal/config/config.go` | `upstreams.wesWorkPlanning.endpoint` |
 | `FULFILLMENT_EXECUTION_MCP_ENDPOINT` | empty | needed by the daily brief, flow balance and `detect_stranded_reservation` | `get_queue_status`, `diagnose_stuck_tasks` | `internal/config/config.go` | `upstreams.fulfillmentExecution.endpoint` |
 | `WORKFORCE_MANAGEMENT_MCP_ENDPOINT` | empty | needed by the daily brief and flow balance | `get_staffing_gap` | `internal/config/config.go` | `upstreams.workforceManagement.endpoint` |
 | `FACILITY_LAYOUT_MCP_ENDPOINT` | empty | needed by explain-travel-factor; the brief only loses site names | `list_sites`, `estimate_travel_distance` | `internal/config/config.go` | `upstreams.facilityLayout.endpoint` |
@@ -111,6 +114,8 @@ else changes.
 | `VENDOR_CONNECTIVITY_MCP_ENDPOINT` | empty | no | No vendor-connectivity client is built (fail-open, ADR 0025; wired, no consuming use case yet, so nothing else changes). | `internal/config/config.go` | `upstreams.vendorConnectivity.endpoint` |
 | `TASK_INTERLEAVING_MCP_ENDPOINT` | empty | no | No task-interleaving client is built (fail-open, ADR 0025; wired, no consuming use case yet, so nothing else changes). | `internal/config/config.go` | `upstreams.taskInterleaving.endpoint` |
 | `PICK_FACE_REPLENISHMENT_MCP_ENDPOINT` | empty | no | No pick-face-replenishment client is built (fail-open, ADR 0025; wired, no consuming use case yet, so nothing else changes). | `internal/config/config.go` | `upstreams.pickFaceReplenishment.endpoint` |
+| `DOCK_SCHEDULING_MCP_ENDPOINT` | empty | no | No dock-scheduling client is built and the reasoner gets no session for it (fail-open, ADR 0023, ADR 0032); the yard-dock brief omits its at-risk section and `propose_reschedule_appointment` is not registered (ADR 0035). Set to `http://dock-scheduling-mcp.warehouse-systems.svc.cluster.local:8090/mcp` to switch it on. Only its 7 read tools are ever called. | `internal/config/config_loaders.go` | `upstreams.dockScheduling.endpoint` |
+| `YARD_MANAGEMENT_MCP_ENDPOINT` | empty | no | No yard-management client is built and the reasoner gets no session for it (fail-open, ADR 0023, ADR 0032); the yard-dock brief omits its dwell and blocked-move sections (ADR 0035). Set to `http://yard-management-mcp.warehouse-systems.svc.cluster.local:8090/mcp` to switch it on. Only its 10 read tools are ever called. | `internal/config/config_loaders.go` | `upstreams.yardManagement.endpoint` |
 | `INBOUND_STALE_RECEIPT_AGE` | none | no | Go duration, e.g. `6h`. An Open receipt older than this is listed in `staleReceipts`. Unset, unparseable or non-positive means the section is omitted with the reason `INBOUND_STALE_RECEIPT_AGE is not configured`. There is deliberately no default. | `internal/config/config.go` | `config.inboundStaleReceiptAge` |
 | `SLOT_PLAN_STALE_AGE` | `24h` | no | Go duration, e.g. `12h`. An Approved slot plan whose moves are not fully executed this long after approval is listed in the daily brief's `slotPlanWatch.stale`. Unset, unparseable or non-positive means `24h`. Used only when `SLOTTING_OPTIMIZATION_MCP_ENDPOINT` is set. | `internal/config/config.go` | `config.slotPlanStaleAge` |
 
@@ -145,8 +150,8 @@ The `8101`–`8107` defaults are a local port assignment made in
 them with per-service overrides when several run on one machine. The
 chart renders a `*_REST_URL` or `*_REPORTS_REST_URL` key only when its
 value is non-empty, so with empty values the binary falls back to these
-localhost defaults. In the kind cluster, warehouse-infra
-(`terraform/ops-agent.tf`) sets all eleven to the in-cluster Services, for
+localhost defaults. In the k3s cluster, warehouse-infra
+(`helm-values/warehouse-ops-agent.yaml`) sets all eleven to the in-cluster Services, for
 example `http://order-management-reports.warehouse-systems.svc.cluster.local:80`.
 
 ### Runtime signals
@@ -158,10 +163,12 @@ example `http://order-management-reports.warehouse-systems.svc.cluster.local:80`
 | `RUNTIME_SIGNALS_NAMESPACE` | `warehouse-systems` | no | Kubernetes namespace the Loki query is scoped to. | `internal/config/config.go` | `runtimeSignals.namespace` |
 | `RUNTIME_SIGNALS_SERVICES` | `order-management,inventory-storage,wes-work-planning,fulfillment-execution,workforce-management,facility-layout,labor-performance,process-path-management` | no | Comma-separated Istio `destination_service_name` values (and Loki `app` labels) to report on. product-master, warehouse-planning, inbound-receiving and the network contexts are not in the default. | `internal/config/config.go` | `runtimeSignals.services` (a list, joined with commas) |
 
-warehouse-infra's `terraform/ops-agent.tf` (origin/develop) sets neither
-`PROMETHEUS_URL` nor `LOKI_URL`. In the kind cluster `/runtime-signals`
-therefore reports zeros and lists `loki` as unavailable until the chart
-values `prometheus.url` and `runtimeSignals.lokiUrl` are set.
+warehouse-infra's `helm-values/warehouse-ops-agent.yaml` (origin/develop) sets
+both: `prometheus.url` is `http://prometheus-server.observability.svc.cluster.local:9090`
+and `runtimeSignals.lokiUrl` is `http://loki.observability.svc.cluster.local:3100`
+(the live Deployment's `PROMETHEUS_URL` and the ConfigMap's `LOKI_URL` carry the
+same values, read with `kubectl` on 2026-11-10). A deployment that leaves them
+empty gets zeros and a `loki` entry in `unavailableSources`.
 
 ### LLM reasoner (ADR 0004)
 
@@ -174,14 +181,16 @@ see [ADR 0004](https://github.com/IQVO/warehouse-ops-agent/blob/develop/docs/doc
 |---|---|---|---|---|---|
 | `LLM_MODE` | `off` | no | `off`: the model is never called. `shadow`: the model is called, its plan is logged and counted, and the deterministic decision is returned. `on`: a valid plan replaces the action, heads and rationale, and the deterministic decision is the fallback on error, timeout or invalid output. Any other value stops startup. | `internal/config/config.go`, `cmd/agent/reasoner.go`, `internal/domain/policy/arbitrate.go` | `llm.mode` |
 | `ANTHROPIC_API_KEY` | empty | yes when `LLM_MODE` is `shadow` or `on` | Sent as the `x-api-key` header to the Anthropic Messages API. Never logged. | `internal/config/config.go` | `credentials.anthropicApiKey`, or a Secret named by `credentials.existingSecret` with key `ANTHROPIC_API_KEY`; the env entry is rendered only when `llm.mode` is not `off` |
-| `LLM_MODEL` | empty, which the adapter turns into `claude-sonnet-4-5` | no | Model id sent in every request. | `internal/config/config.go`, `internal/adapters/outbound/llm/anthropic/reasoner.go` | `llm.model` |
+| `LLM_MODEL` | empty, which the adapter turns into `claude-sonnet-4-5` | no | Model id sent in every request. The adapter resolves it once; the boot log `llm reasoner configured` prints the resolved name (never empty) and it is the `gen_ai.request.model` metric attribute (ADR 0038). | `internal/config/config.go`, `internal/adapters/outbound/llm/anthropic/reasoner.go` | `llm.model` |
 | `LLM_BASE_URL` | empty, which means `https://api.anthropic.com` | no | Base URL for `POST /v1/messages`; for tests and proxies. | `internal/config/config.go`, `internal/adapters/outbound/llm/anthropic/reasoner.go` | none |
 | `LLM_TIMEOUT` | `8s` | no | Go duration bounding one whole reasoning call (every tool-use turn). An unparseable or non-positive value means `8s`. | `internal/config/config.go` | `llm.timeout` |
-| `LLM_TOOL_ALLOWLIST` | `wes-work-planning/get_backlog_telemetry,wes-work-planning/get_rebalance_recommendation,workforce-management/get_staffing_gap,fulfillment-execution/get_queue_status,fulfillment-execution/diagnose_stuck_tasks` | no | Comma-separated `<upstream>/<tool>` MCP read tools the model may call. Only five upstream names have a session in the reasoner: `wes-work-planning`, `fulfillment-execution`, `workforce-management`, `inventory-storage`, `facility-layout`. An entry for any other upstream is accepted but never offered to the model. | `internal/config/config.go`, `cmd/agent/reasoner.go` | `llm.toolAllowList` (a list) |
+| `LLM_TOOL_ALLOWLIST` | `wes-work-planning/peek_backlog_telemetry,wes-work-planning/peek_rebalance_recommendation,workforce-management/get_staffing_gap,fulfillment-execution/get_queue_status,fulfillment-execution/diagnose_stuck_tasks` | no | Comma-separated `<upstream>/<tool>` MCP read tools the model may call. Seven upstream names have a session in the reasoner: `wes-work-planning`, `fulfillment-execution`, `workforce-management`, `inventory-storage`, `facility-layout` and the two yard services `dock-scheduling` and `yard-management` (a session only when its endpoint is set; ADR 0032). An entry for any other upstream is accepted but never offered to the model. For the two yard upstreams an entry must be one of the pinned read tools (`mcpclient.DockSchedulingReadTools`, `mcpclient.YardManagementReadTools`), else boot aborts. | `internal/config/config.go`, `cmd/agent/reasoner.go` | `llm.toolAllowList` (a list) |
+| `LLM_SHADOW_SAMPLE_INTERVAL` | `15m` | no | Go duration, at least `1m`. Only in `LLM_MODE=shadow`: every interval the shadow sampler asks flow balance for each `DAILY_BRIEF_PATH_TARGETS` entry with a `buildingId` and `shiftId` (each distinct question once) and builds the daily brief, discarding the answers; arbitrations are counted with `trigger="sampler"`. Each sample is its own control-envelope goal bounded by `LLM_TIMEOUT`; the first sample waits one interval. Malformed or below `1m` stops startup in every mode ([ADR 0038](https://github.com/IQVO/warehouse-ops-agent/blob/develop/docs/docs/adr/0038-shadow-sampler-and-genai-telemetry.md)). | `internal/config/config_llm.go`, `cmd/agent/shadow_sampler.go`, `internal/application/usecases/shadow_sampler.go` | `llm.shadowSampleInterval` |
 
-warehouse-infra runs the kind cluster with `llm.mode = "shadow"` and the
+warehouse-infra runs the k3s cluster with `llm.mode: shadow` and the
 key in the Secret `warehouse-ops-agent-anthropic`
-(`terraform/ops-agent.tf`).
+(`helm-values/warehouse-ops-agent.yaml`; the Secret is created by Terraform from
+`var.anthropic_api_key`).
 
 ### Act slice (ADR 0027)
 
@@ -211,6 +220,24 @@ the ConfigMap and the Deployment env (always rendered; empty = off).
 | Variable | Default | Required | Effect | Source | Helm value |
 |---|---|---|---|---|---|
 | `WORKFORCE_MANAGEMENT_A2A_URL` | empty (act off) | no | Base URL of the workforce-management A2A agent, e.g. `http://workforce-management-a2a.warehouse-systems.svc.cluster.local:8093/`. Its Agent Card is discovered under it on first use. Setting it builds the second write adapter in this agent. **A value that is not an absolute `http(s)` URL with a host aborts startup, and so does setting it while `WORKFORCE_MANAGEMENT_MCP_ENDPOINT` is unset** (a proposal needs its staffing reads). | `internal/config/config.go`, `cmd/agent/act.go` | `upstreams.workforceManagement.a2aEndpoint` |
+
+### Yard and dock act slice (ADR 0035)
+
+The third human-confirmed write: `book_or_reschedule_appointment`
+(`operation=reschedule`) at dock-scheduling. Opt-in: with
+`DOCK_SCHEDULING_A2A_URL` unset the act is off and both
+`POST /yard-dock/reschedule/*` routes answer `503`; this is the **shadow
+stage**: the brief (`GET /yard-dock-brief`, `get_yard_dock_brief`) and the
+token-less `propose_reschedule_appointment` MCP tool need only the MCP
+endpoints above, so the agent says what it WOULD ask dock-scheduling to do
+without being able to do it. The token settings `APPROVAL_TTL` and
+`APPROVAL_SIGNING_KEY` apply to this slice too (its token is a kind of its own:
+a release or reallocation token never verifies here). Rendered into both the
+ConfigMap and the Deployment env (always rendered; empty = off).
+
+| Variable | Default | Required | Effect | Source | Helm value |
+|---|---|---|---|---|---|
+| `DOCK_SCHEDULING_A2A_URL` | empty (act off) | no | Base URL of the dock-scheduling A2A agent, e.g. `http://dock-scheduling-a2a.warehouse-systems.svc.cluster.local:8093/`. Its Agent Card is discovered under it on first use. Setting it builds the third write adapter in this agent. **Setting it without `DOCK_SCHEDULING_MCP_ENDPOINT` aborts startup** (the proposals need the dock reads), and so does a malformed value. | `internal/config/config_loaders.go`, `cmd/agent/yard_dock.go` | `upstreams.dockScheduling.a2aEndpoint` |
 
 ### Advisory exception context (ADR 0028)
 

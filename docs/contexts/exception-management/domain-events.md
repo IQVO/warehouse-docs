@@ -25,8 +25,8 @@ Integration topic `warehouse.exception-management.events`, `source`
 `/warehouse/exception-management`, `subject` and Kafka key = the case id
 (the source type for the policy event), `dataschema`
 `urn:warehouse:exception-management:events:<EventName>:v1`. A
-`warehouse.exception-management.analytics` mirror of every type is
-declared in ADR 0004 but **not built yet** (roadmap: the projector).
+`warehouse.exception-management.analytics` mirror of the seven analytics types is declared in ADR 0004 and consumed by
+`cmd/exceptions-projector` (ADR 0013; see [Observability](/contexts/exception-management/observability#analytics-projector-and-reports)).
 
 | Event | Raised when |
 | --- | --- |
@@ -72,23 +72,32 @@ mutation of v1.
 
 ## Consumed
 
-Nine case sources plus one correlation fact, each under its pinned
-consumer group. Dispatch is on the FULL type; every other type on those
-topics is ignored; anything that is not a valid CloudEvent is logged and
-skipped (WARN, commit past).
+Seventeen case-source types and two held-stock closing facts, plus one
+correlation fact (twenty types in all, the consumed messages of
+`apis/asyncapi.yaml`), read by twelve consumers — eleven fact consumers and
+the correlation consumer, each under its pinned consumer group
+(`cmd/api/inbound.go`). Dispatch is on the FULL type; every other type on
+those topics is ignored; anything that is not a valid CloudEvent is logged
+and skipped (WARN, commit past).
 
 | Type (prefix `com.warehouse.`) | Topic | Dedup subject | Notes |
 | --- | --- | --- | --- |
-| `wes.fulfillment-execution.task.TaskCPTMissed` | `warehouse.fulfillment.events` | task id | Re-fires every sweep tick by design; `order_ref` = work unit `{order_id}-line-{line_no}` feeds the correlation |
+| `wes.fulfillment-execution.task.TaskCPTMissed` | `warehouse.fulfillment.events` | `order_ref` (the work unit `{order_id}-line-{line_no}`; `task_id` stays in the frozen payload only) | Re-fires every sweep tick by design; the same `order_ref` feeds the correlation |
 | `wes.fulfillment-execution.package.PackageDiverted` | `warehouse.fulfillment.events` | package id | Promoted to the integration topic by the producer (PR #234, merged 2026-10-21) |
 | `wes.fulfillment-execution.package.WeightDiscrepancyDetected` | `warehouse.fulfillment.events` | package id | Same promotion |
 | `wes.work-planning.workpool.BacklogThresholdBreached` | `warehouse.work-planning.events` | path id | `data` carries only `path_id` (the producer's contract) |
-| `wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | networkRef | Re-fires while the condition holds; siteId feeds the dedup key |
+| `wes.network-fulfillment.networkorder.AcknowledgementDeadlineAtRisk` | `warehouse.network-fulfillment.events` | networkRef | Re-fires while the condition holds; siteId feeds the dedup key; `phase: OVERDUE` escalates (ADR 0019) |
 | `wes.network-fulfillment.networkorder.OrphanedHoldCancelled` | `warehouse.network-fulfillment.events` | networkRef | Same |
 | `wms.returns-processing.returnreceipt.UnexpectedReturnReceived` | `warehouse.returns-processing.events` | receipt id | One case per receipt (line_no is not part of the key); site_id feeds the dedup key |
 | `wms.inbound-receiving.receipt.CartonDiscrepancyRaised` | `warehouse.inbound-receiving.events` | receipt id + sscc or `-` + kind | One case per (receipt, sscc, kind); UnlabelledCarton/CartonOverLimit route to receiving-lead, every other kind to problem-solve (ADR 0006) |
 | `wms.inventory-storage.bin.DiscrepancyDetected` | `warehouse.inventory.events` | bin id | Promoted by the producer (PR #239, merged 2026-10-21) |
 | `wms.inventory-storage.stock.ItemUnlocated` | `warehouse.inventory.events` | stock unit id | Same promotion |
+| `wms.inventory-storage.stock.StagedHoldShortfall` | `warehouse.inventory.events` | `<receipt_id>/<line_no>` | ADR 0018 |
+| `wes.asrs-control.positionblock.StoragePositionBlocked` | `warehouse.asrs-control.events` | block id | ADR 0020 |
+| `wes.asrs-control.positionblock.StoragePositionUnblocked` | `warehouse.asrs-control.events` | block id | Closes the block's case (ADR 0020) |
+| `wms.inventory-storage.stock.StockHeld` | `warehouse.inventory.events` | held unit id | ONE case per held unit under the topic's second group `HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP`; the sku/quantity/reason/receipt refs freeze on the case (ADR 0012) |
+| `wms.inventory-storage.stock.StockReleased` | `warehouse.inventory.events` | held unit id (close) | Auto-resolves the held unit's case; rides a RELEASE disposition in addition to StockDispositioned (ADR 0012) |
+| `wms.inventory-storage.stock.StockDispositioned` | `warehouse.inventory.events` | held unit id (close) | RELEASE/RETURN_TO_VENDOR/SCRAP auto-resolve with the disposition in the note; REWORK keeps the case open (ADR 0012) |
 | `wms.yard-management.yardvisit.VisitRejected` | `warehouse.yard-management.events` | visit id | One case per rejected visit; default queue `yard-supervisor` (ADR 0010) |
 | `wms.yard-management.trailer.SealExceptionRaised` | `warehouse.yard-management.events` | trailer id + `raised_at` | A later raise for the same trailer is its own case; the same raise re-published touches (ADR 0010) |
 | `wms.yard-management.trailer.TrailerDwellExceeded` | `warehouse.yard-management.events` | trailer id + CloudEvents time | The payload carries no instant of its own (ADR 0010) |
@@ -120,7 +129,7 @@ process-once (ADR 0003).
   "data": {
     "case_id": "case-1b4e28ba-2b11-53ba-bc5f-4a5d7e8f9a01",
     "source_type": "com.warehouse.wes.fulfillment-execution.task.TaskCPTMissed",
-    "source_subject": "task-8a1f",
+    "source_subject": "wu-8a1f",
     "site_id": null,
     "severity": "HIGH",
     "queue": "cpt-missed",

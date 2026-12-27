@@ -63,7 +63,7 @@ Source: `charts/labor-performance/templates/*.yaml`, `cmd/*/main.go`.
 every Service selects exactly one component. `ingress.enabled` and
 `gatewayApi.enabled` (an `HTTPRoute`, [ADR 0028](https://github.com/IQVO/labor-performance/blob/develop/docs/docs/adr/0028-gateway-api-httproute.md))
 are both `false` by default, and both route only to the api Service. In
-the fleet's kind cluster, Kong exposes the API on `:8000` under
+the fleet's k3s cluster, Kong exposes the API on `:8000` under
 `/api/labor-performance`, and the Nginx web gateway serves the remote at
 `/mfes/labor-performance/`. That routing lives in `warehouse-infra`, not
 in this chart.
@@ -136,7 +136,7 @@ Tables created by the migrations:
 | OLTP | `processed_events` | Consumer idempotency set: CloudEvents ids already applied. |
 | OLTP | `idle_periods` | Derived between-task idle gaps (`capped` flag, [ADR 0014](https://github.com/IQVO/labor-performance/blob/develop/docs/docs/adr/0014-labor-utilization-idleness.md)). |
 | OLTP | `outbox_events` | Transactional outbox rows (`published_at`, `attempts`, `last_error`). |
-| OLTP | `idempotency_keys` | Cached `POST /standards` outcomes per `Idempotency-Key` ([ADR 0016](https://github.com/IQVO/labor-performance/blob/develop/docs/docs/adr/0016-idempotency-key-middleware.md)). |
+| OLTP | `idempotency_keys` | Cached `POST /standards` outcomes per `Idempotency-Key` ([ADR 0016](https://github.com/IQVO/labor-performance/blob/develop/docs/docs/adr/0016-idempotency-key-middleware.md)): a `2xx` and a `FINAL` refusal only. A `RETRYABLE` refusal (`concurrent-modification`, `standard-conflict`) or a `5xx` leaves no row, so a missing row for a key that got a `409` is expected ([ADR 0039](https://github.com/IQVO/labor-performance/blob/develop/docs/docs/adr/0039-idempotency-replay-classes.md)). |
 | Analytical | `labor_performance_rollup` | One row per (`task_type`, `hour_bucket`) holding raw counters and sums. Means are computed at read time. |
 | Analytical | `analytics_processed_events` | Ids the projection has applied, with `occurred_at` (drives freshness). |
 | Analytical | `analytics_consumed_events` | Consumer-level dedupe set for the analytics consumer. |
@@ -149,7 +149,7 @@ event in **structured** content mode, with Kafka header
 (`internal/adapters/kafka/cloudevents`,
 [ADR 0021](https://github.com/IQVO/labor-performance/blob/develop/docs/docs/adr/0021-cloudevents-mandatory-event-envelope.md)). The
 fleet runs a single broker. From a host machine it is reachable at
-`localhost:9092` through the kind cluster's external access.
+`localhost:9092` through the k3s cluster's external access.
 
 | Topic | Direction | Binary | Consumer group / key | CloudEvents `type`s | Notes |
 | --- | --- | --- | --- | --- | --- |

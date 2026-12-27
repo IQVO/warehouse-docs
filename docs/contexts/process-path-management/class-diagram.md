@@ -1,7 +1,7 @@
 ---
+id: class-diagram
 title: Class Diagram
 sidebar_label: Class Diagram
-sidebar_position: 9
 description: UML class diagrams of process-path-management's domain packages (ProcessPath, CPTSchedule, ProcessFlow, shared value types and domain events) and of its hexagonal ports and adapters.
 ---
 

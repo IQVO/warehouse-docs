@@ -43,8 +43,16 @@ the real Postgres and Kafka runtime, with no in-memory mode.
   binary stops its workers one after the other, each bounded by 10 s
   (`SHUTDOWN_DRAIN_DELAY` 5 s + HTTP 10 s + two consumers + the expiry worker + the
   relay).
-- **Gateway.** The HPA, the `HTTPRoute` (prefix `/api/task-interleaving`,
-  stripped before the service) and the Kong plugins (`cors` allowing
+- **Metrics.** `metrics.prometheus.enabled` (default `false`) adds the pod
+  annotations `prometheus.io/scrape`, `prometheus.io/path` (`metrics.prometheus.path`,
+  default `/metrics`) and `prometheus.io/port` (`metrics.prometheus.port`, default
+  `8080`, the api container's HTTP port) for `GET /metrics`
+  ([Observability](/contexts/task-interleaving/observability#metrics)).
+- **Gateway.** The HPA, the `HTTPRoute`s (the api route, prefix
+  `/api/task-interleaving`, stripped before the service; the reports route
+  `/api/task-interleaving/reports` -> `/reports` under
+  `analytics.reports.route.enabled`, carrying `konghq.com/regex-priority:
+  "10"` so it outranks the api prefix) and the Kong plugins (`cors` allowing
   `Idempotency-Key`, `prometheus`, `opentelemetry`; never an auth plugin) are
   off by default and switched on by values.
 - **Tests.** `charts/task-interleaving/tests/render_test.sh` (renders with the
@@ -55,10 +63,14 @@ the real Postgres and Kafka runtime, with no in-memory mode.
 - `.github/workflows/ci.yml`: `docker-publish` builds this `Dockerfile` and
   pushes `ghcr.io/iqvo/task-interleaving`, `release` packages
   `charts/task-interleaving`. Both run only on a push to `main`.
-- `warehouse-infra` (`origin/develop`, 2026-10-17) has no reference to
-  `task-interleaving` in its Terraform, so no Kong route, ArgoCD application or
-  dashboard exists for it, and no values file of that repository sets the chart
-  values yet. The `docker-compose.yml` at the root only serves `make run-local`
+- `warehouse-infra` (`origin/develop`, read 2026-11-09) registers the service in
+  `terraform/apps.yaml` and sets the chart values in
+  `helm-values/task-interleaving.yaml` (consumer groups, `analytics`, `frontend`,
+  `gatewayApi`, `mcp`, `a2a` and the `cors`, `opentelemetry` and `prometheus` Kong
+  plugins); a dashboard and alert rules exist for it. That file sets no
+  `metrics.prometheus` value, so the pod scrape annotations stay off. Whether the
+  cluster runs these releases is not verified here; see
+  [Integration](https://iqvo.github.io/task-interleaving/docs/ecosystem/integration#infrastructure-wiring). The `docker-compose.yml` at the root only serves `make run-local`
   (a throwaway Postgres, Kafka and a job that pre-creates the four topics locally; see the
   README note that it is not verified end to end).
 
@@ -136,7 +148,10 @@ dead-lettered for that reason.
 There is one runtime: real Postgres and real Kafka
 ([ADR 0006](https://iqvo.github.io/task-interleaving/docs/adr/0006-postgres-and-kafka-are-the-only-runtime)). There is
 no in-memory mode, no consumer that is off by default and no optional relay.
-`Idempotency-Key` is required on `POST /recommendations` in every deployment,
+`Idempotency-Key` is required on `POST /recommendations` in every deployment
+(a success and a FINAL refusal are stored and replayed; a RETRYABLE refusal and
+a 5xx are not stored and the key stays free, so a stuck caller simply resends
+the same request with the same key, [ADR 0013](https://iqvo.github.io/task-interleaving/docs/adr/0013-every-problem-type-has-a-replay-class)),
 the outbox and the relay are always on and `DATABASE_URL`, `KAFKA_BROKERS` and
 both consumer groups are mandatory (see
 [Configuration](/contexts/task-interleaving/configuration)). The in-memory adapters exist
@@ -167,7 +182,7 @@ only as test doubles.
 ## Kafka
 
 One Kafka broker serves the whole fleet. Locally it is reachable at
-`localhost:9092` through the kind cluster's external access; the fleet's
+`localhost:9092` through the k3s cluster's external access; the fleet's
 docker-compose Kafka is retired (this repo's `docker-compose.yml` is only for
 `make run-local`). The cluster broker auto-creates every business topic on first
 write and infrastructure declares none; the service never creates a topic through
@@ -213,7 +228,7 @@ never dropped silently.
 
 | Topic | Types | Key | Consumers |
 | --- | --- | --- | --- |
-| `warehouse.task-interleaving.events` | `InterleavingHintIssued` | station id | none built (see [Integration](https://iqvo.github.io/task-interleaving/docs/ecosystem/integration)) |
+| `warehouse.task-interleaving.events` | `InterleavingHintIssued` | station id | fulfillment-execution (consumer built, its ADR 0051; see [Integration](https://iqvo.github.io/task-interleaving/docs/ecosystem/integration)) |
 | `warehouse.task-interleaving.analytics` | `InterleavingHintIssued`, `InterleavingHintConsumed`, `InterleavingHintExpired`, `InterleavingPolicyDeclared` | station id (hint events), site id (policy event) | `ti-projector` only (ADR 0008) |
 
 The full type is `com.warehouse.wes.task-interleaving.<entity>.<EventName>`
@@ -281,11 +296,17 @@ sweep time.
   statement timeout. Size `max_connections` (or the pooler) as 10 per replica.
 - **No autoscaling configuration exists** (no chart, no HPA). The hot path is
   `POST /recommendations`, a read-only computation over the site's open tasks.
-- **Nothing deletes rows.** No code issues a `DELETE`: `outbox_events` keeps
-  its published rows, `idempotency_keys` and `processed_events` grow with
-  traffic, and `hints` is the permanent hint history. `idempotency_keys` has an
-  index on `created_at` for a future cleanup job, but there is none. Plan table
-  maintenance outside the service.
+- **Idempotency keys are purged hourly.** The retention worker (always on,
+  `cmd/api/retention.go`) deletes the `idempotency_keys` rows older than the
+  24 h replay window: one pass at start, then one every hour, at most 500
+  rows per statement (`FOR UPDATE SKIP LOCKED`, so a row a request holds is
+  skipped and nothing waits on anything; ADR 0013 Amendment 2). Expiry is
+  still enforced at read — an expired row never answers — the purge only
+  stops the table growing, and a failed pass is retried at the next tick.
+- **Nothing else deletes rows.** No code issues another `DELETE`:
+  `outbox_events` keeps its published rows, `processed_events` grows with
+  traffic, and `hints` is the permanent hint history. Plan table maintenance
+  for those outside the service.
 
 ## Routine procedures
 
@@ -338,7 +359,13 @@ The declaration enqueues `InterleavingPolicyDeclared` (analytics). A stale
 `warehouse.task-interleaving.analytics` into the analytical database
 (`ANALYTICS_DATABASE_URL`, separate from `DATABASE_URL`) and `cmd/ti-reports`
 serves `GET /reports/hint-adoption` and `GET /reports/freshness` from it
-(in-cluster, port 8092). Enable both with `analytics.enabled=true` plus
+(port 8092; `analytics.reports.route.enabled=true` renders the Kong route
+`/api/task-interleaving/reports` — prefix rewritten to `/reports`,
+`konghq.com/regex-priority: "10"` so it outranks the `/api/task-interleaving`
+api route under Kong's traditional router. In the chart since this PR; live
+on k3s after the next release, chart pin and apply — until then reach the
+reports with `kubectl port-forward` to the Service
+`task-interleaving-analytics-reports`). Enable both with `analytics.enabled=true` plus
 `analytics.url` or `analytics.existingSecret`. The projector reuses
 `kafka.brokers`, uses the stable group `task-interleaving-analytics` and exits
 non-zero if its consumer stops, so a stuck projector restarts instead of
