@@ -79,7 +79,7 @@ See [Ubiquitous language](/contexts/outbound-shipping/ubiquitous-language). Key 
 - One open load per `(site, cpt, operating date, ship method)`, planned from the first manifested package.
 - Loading starts only from a physical docking at the load's door; there is no REST route to start it.
 - A load closes only when every package is loaded or short-shipped with a reason.
-- Ship-confirm follows the trailer's departure and needs a seal; a departure while the load is `LOADING` never confirms ([ADR 0002](https://iqvo.github.io/outbound-shipping/docs/adr/0002-ship-confirm-follows-the-physical-departure)).
+- Ship-confirm follows the trailer's departure and needs a seal; a departure while the load is `LOADING` never confirms by itself, but it is remembered and the close that follows confirms the load with it ([ADR 0002](https://iqvo.github.io/outbound-shipping/docs/adr/0002-ship-confirm-follows-the-physical-departure), [ADR 0015](https://iqvo.github.io/outbound-shipping/docs/adr/0015-a-departure-before-the-close-is-remembered)).
 - A bill of lading is issued once per confirmed load and only with the yard's seal; voiding it does not undo the shipment.
 - `PackageMissedLoad` is raised at most once per package.
 - A manifest without a site or cutoff correlation plans nothing ([ADR 0003](https://iqvo.github.io/outbound-shipping/docs/adr/0003-package-manifested-carries-ship-correlation)).

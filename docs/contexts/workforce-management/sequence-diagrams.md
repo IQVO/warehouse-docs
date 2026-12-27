@@ -2,7 +2,6 @@
 id: sequence-diagrams
 title: Sequence diagrams
 sidebar_label: Sequence diagrams
-sidebar_position: 15
 description: UML sequence diagrams for every command use case of workforce-management, traced from the use-case function bodies — idempotency middleware, unit of work, version checks and error branches included.
 ---
 

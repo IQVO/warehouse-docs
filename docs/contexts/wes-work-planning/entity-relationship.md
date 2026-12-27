@@ -2,7 +2,6 @@
 id: entity-relationship
 title: Entity-relationship diagram
 sidebar_label: ER diagram
-sidebar_position: 8
 description: The final Postgres schema after migrations 0001 to 0016 and the separate analytics database, with the table-to-aggregate mapping.
 ---
 

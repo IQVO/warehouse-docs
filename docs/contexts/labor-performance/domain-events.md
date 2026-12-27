@@ -2,7 +2,6 @@
 id: domain-events
 title: Domain events
 sidebar_label: Domain events
-sidebar_position: 11
 description: Every event Labor Performance publishes and consumes — full CloudEvents type, topic, partition key, dataschema, payload fields, producing use case and known consumers.
 ---
 

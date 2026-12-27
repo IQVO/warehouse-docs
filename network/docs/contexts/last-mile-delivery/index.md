@@ -105,13 +105,12 @@ four aggregates: `DeliveryWave`, `Route`, `DeliveryServicePartner` and
   and [ADR 0008](/network/adr/0008-capacity-held-at-promise-time).
 - Station nodes and service areas: [node model](/network/network-model/node-model).
 
-## On develop since 2026-12-25
+## Changes since 2026-12-25
 
-- **Route offers** ([ADR 0025](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0025-route-offers-and-the-cascade.md), status Proposed): a route planned without a `dspId` is offered to ranked partners, one open offer at a time. New events `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `RouteOfferExpired`, `RouteUncovered`.
-- **Delivery hold before induction** ([ADR 0026](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0026-delivery-hold-before-induction.md)): consumes customer-ordering's `DeliveryChangeRequested` and answers `DeliveryHoldAccepted` or `DeliveryHoldRefused`.
-- **Deployment:** built, not in the pinned image. The hold consumer requires `config.customerOrderingConsumerGroup`, which warehouse-infra's `helm-values/last-mile-delivery.yaml` does not set yet; the chart refuses to render without it.
+- **Route offers** ([ADR 0025](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0025-route-offers-and-the-cascade.md)): a route planned without a `dspId` is offered to ranked partners, one open offer at a time. Release `v0.1.15` carries only the first step (a route can be planned unassigned); offers, expiry, the offer panel and the events `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `RouteOfferExpired`, `RouteUncovered` are **unreleased**. Do not deploy `v0.1.15` for this feature.
+- **Delivery hold before induction** ([ADR 0026](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0026-delivery-hold-before-induction.md)), **unreleased**: consumes `DeliveryChangeRequested` and answers `DeliveryHoldAccepted` or `DeliveryHoldRefused`. warehouse-infra's `helm-values/last-mile-delivery.yaml` does not set `config.customerOrderingConsumerGroup`, which the chart requires.
 
-Read from the repository's `develop` branch and the image pins in warehouse-infra
-`terraform/targets/k3s.images.yaml` on 2026-12-27; the cluster was not queried. The
-other pages of this context, derived from the network model, do not describe this
-yet. The REST reference does.
+Release state is read from the repository's release tags and `develop` on
+2026-12-27. Released does not mean running: the cluster was not queried. The
+network model and the strategic pages generated from it describe this; the other
+hand-written pages of this context do not yet.

@@ -2,7 +2,6 @@
 id: core-domain-chart
 title: Core domain chart
 sidebar_label: Core domain chart
-sidebar_position: 2
 description: "ddd-crew Core Domain Chart: Work Planning & Release plotted on business differentiation versus model complexity, with the evidence for its position and its evolution."
 ---
 

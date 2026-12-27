@@ -2,7 +2,6 @@
 id: sequence-diagrams
 title: Sequence diagrams
 sidebar_label: Sequence diagrams
-sidebar_position: 20
 ---
 
 # Sequence diagrams

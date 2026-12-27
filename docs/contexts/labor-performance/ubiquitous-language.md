@@ -2,7 +2,6 @@
 id: ubiquitous-language
 title: Ubiquitous Language
 sidebar_label: Ubiquitous Language
-sidebar_position: 7
 description: The Labor Performance glossary — every term mapped to the code identifier that implements it, with the terms whose code name differs flagged.
 ---
 

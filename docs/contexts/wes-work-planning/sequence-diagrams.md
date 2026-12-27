@@ -2,7 +2,6 @@
 id: sequence-diagrams
 title: Sequence diagrams
 sidebar_label: Sequence diagrams
-sidebar_position: 9
 description: UML sequence diagrams for every command use case exposed over REST, MCP and the Kafka consumers, derived from the use-case function bodies.
 ---
 

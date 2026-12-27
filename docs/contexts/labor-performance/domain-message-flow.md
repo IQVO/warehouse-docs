@@ -2,7 +2,6 @@
 id: domain-message-flow
 title: Domain Message Flow
 sidebar_label: Domain Message Flow
-sidebar_position: 5
 description: ddd-crew Domain Message Flow diagrams for Labor Performance's key business scenarios — scoring a completed task, revising a standard, the ops agent reading performance, and the hourly report.
 ---
 

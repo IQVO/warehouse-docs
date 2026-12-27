@@ -2,7 +2,6 @@
 id: domain-message-flow
 title: Domain message flow
 sidebar_label: Domain message flow
-sidebar_position: 15
 ---
 
 # Domain message flow

@@ -99,3 +99,12 @@ move the state, and each is republished per package with its `orderId` so
   [event standard](/network/strategic-design/event-standard-cloudevents).
 - The domain-wide [Context Map](/network/strategic-design/context-map) and
   [Subdomain Classification](/network/strategic-design/subdomain-classification).
+
+## Changes since 2026-12-25
+
+- **A held package is not silent**, **unreleased**: consumes `DeliveryHoldAccepted`, and the `AT_STATION` silence window starts no earlier than the lift of the hold.
+
+Release state is read from the repository's release tags and `develop` on
+2026-12-27. Released does not mean running: the cluster was not queried. The
+network model and the strategic pages generated from it describe this; the other
+hand-written pages of this context do not yet.

@@ -2,7 +2,6 @@
 id: domain-message-flow
 title: Domain message flow
 sidebar_label: Domain message flow
-sidebar_position: 5
 description: "ddd-crew Domain Message Flow Modelling: four business scenarios across bounded contexts, every message a real REST route, MCP tool or CloudEvents type."
 ---
 

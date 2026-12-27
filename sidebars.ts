@@ -163,6 +163,7 @@ const sidebars: SidebarsConfig = {
         "strategic-design/context-map",
         "strategic-design/domain-message-flows",
         "strategic-design/event-standard-cloudevents",
+        "strategic-design/new-features-release-status",
         "strategic-design/audit-decisions-2026-10",
         "strategic-design/ubiquitous-language",
       ],
