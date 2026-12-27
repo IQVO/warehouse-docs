@@ -2,7 +2,7 @@
 id: subdomain-classification
 title: Subdomain Classification
 sidebar_label: Subdomain Classification
-description: "Core, Supporting or Generic: the twelve retail-network bounded contexts and two named future contexts, with the reason for each verdict and the tier segment each publishes under."
+description: "Core, Supporting or Generic: the thirteen retail-network bounded contexts and two named future contexts, with the reason for each verdict and the tier segment each publishes under."
 ---
 
 # Subdomain Classification
@@ -34,6 +34,7 @@ it is not the Core/Supporting/Generic verdict.
 | Order Capture | Taking the order and the address | Generic |
 | Shipping Labels & Tracking | Labels, tracking numbers, the package timeline | Generic |
 | Seller Inbound | Letting sellers plan, label and ship stock to vendor nodes and reconciling what arrives | Supporting |
+| Partner Onboarding | Reviewing a company that asks to sell or fulfill before an account exists | Supporting |
 | Customer Returns | Authorizing a shopper's return, deciding what happens to the goods and taking back what is sellable | Supporting |
 | Customer Notification | Telling the customer about changes | Generic (future) |
 | Payments & Invoicing | Charging customers, settling with vendors | Generic (future) |
@@ -52,10 +53,11 @@ it is not the Core/Supporting/Generic verdict.
 | `node-performance` | <span class="badge-supporting">Supporting</span> | `partner` | Risk reducer | Custom-built | Measured capability is what keeps declared capability honest, but it only measures and grades; it decides nothing. |
 | `seller-inbound` | <span class="badge-supporting">Supporting</span> | `partner` | Supply enabler | Custom-built | Identifying every carton, checking it against a plan and counting what arrives is common practice; nothing here decides a promise or a route. It enables supply and does not differentiate. |
 | `customer-returns` | <span class="badge-supporting">Supporting</span> | `commerce` | Experience protector, stock recoverer | Custom-built | Authorizing a return and routing it to a returns centre is common practice; the disposition rule (returnless below a threshold, else the nearest returns centre, else the origin node) is this network's own but small, and it decides no promise and no path. It holds no money and no address. |
+| `partner-onboarding` | <span class="badge-supporting">Supporting</span> | `partner` | Supply enabler | Custom-built | Taking and reviewing an application is common practice; it decides no promise, no path and no price. |
 | `customer-ordering` | <span class="badge-generic">Generic</span> | `commerce` | Engagement | Commodity | Cart-to-order is commodity commerce. It is kept thin and holds the PII so nothing else has to. |
 | `shipping-and-tracking` | <span class="badge-generic">Generic</span> | `logistics` | Compliance and experience | Commodity | Labels and tracking timelines are bought, not built, in most networks. |
 
-Count: two Core, eight Supporting, two Generic.
+Count: two Core, nine Supporting, two Generic.
 
 ## Why only two Core contexts
 

@@ -2,7 +2,7 @@
 id: domain-message-flows
 title: Domain Message Flows
 sidebar_label: Domain Message Flows
-description: "Six end-to-end scenarios across the retail-network contexts and the warehouse-systems vendor, drawn with the ddd-crew Domain Message Flow notation."
+description: "Seven end-to-end scenarios across the retail-network contexts and the warehouse-systems vendor, drawn with the ddd-crew Domain Message Flow notation."
 ---
 
 # Domain Message Flows
@@ -136,7 +136,25 @@ sequenceDiagram
     DP->>DP: JudgePromise KEPT
 ```
 
-Derived from (all six): `model.yaml` → `contexts[*].publishes[*].consumers`,
+## 7. A partner applies and is approved
+
+```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 120, "actorMargin": 24, "messageMargin": 28, "boxMargin": 6, "noteMargin": 6, "mirrorActors": false}}}%%
+sequenceDiagram
+    autonumber
+    actor Applicant
+    actor Manager
+    participant PO as partner-onboarding
+    participant SI as seller-inbound
+    participant VC as vendor-connectivity
+    Applicant->>PO: cmd: SubmitApplication
+    Manager->>PO: cmd: StartApplicationReview
+    Manager->>PO: cmd: ApproveApplication
+    PO-->>SI: evt: PartnerApplicationApproved (SELLER lane)
+    PO-->>VC: evt: PartnerApplicationApproved (VENDOR lane)
+```
+
+Derived from (all seven): `model.yaml` → `contexts[*].publishes[*].consumers`,
 `contexts[*].sync_calls`, `contexts[vendor-connectivity].inbound`. Omitted:
 analytics-only events, idempotency and retries (on each context's
 sequence-diagrams page), and `node-performance`, which observes flows 4 to 6

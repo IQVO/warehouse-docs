@@ -106,7 +106,7 @@ def mermaid_view(title, nodes, ext=None):
 def context_map():
     E = edges()
     out = ["---", "id: context-map", "title: Context Map", "sidebar_label: Context Map",
-           'description: "Every relationship between the twelve retail-network bounded contexts and the one seam to the warehouse-systems fleet, with the ddd-crew context-mapping pattern on each edge."',
+           'description: "Every relationship between the thirteen retail-network bounded contexts and the one seam to the warehouse-systems fleet, with the ddd-crew context-mapping pattern on each edge."',
            "---", "", "# Context Map", "", BANNER, ""]
     out.append("""Following the ddd-crew [Context Mapping](https://github.com/ddd-crew/context-mapping)
 notation. On every edge, **U** is upstream and **D** downstream; the pattern
@@ -160,9 +160,9 @@ shared in either direction. Details on
     out.append("## Logistics view: topology, middle mile, last mile, tracking\n")
     out.append(mermaid_view("logistics", ["node-topology", "linehaul-transportation", "last-mile-delivery", "shipping-and-tracking", "vendor-connectivity"]))
     out.append("Derived from: same sections as above.\n")
-    out.append("## Partner view: sellers, inbound shipments and receipts\n")
-    out.append("`seller-inbound` is the proposed eleventh context ([ADR 0009](/adr/0009-seller-inbound-and-case-packed-shipments)). It reaches the vendor only through `vendor-connectivity`.\n")
-    out.append(mermaid_view("partner", ["seller-inbound", "vendor-connectivity", "offer-availability", "node-topology", "node-performance"]))
+    out.append("## Partner view: applications, sellers, inbound shipments and receipts\n")
+    out.append("`seller-inbound` is the proposed eleventh context ([ADR 0009](/adr/0009-seller-inbound-and-case-packed-shipments)). It reaches the vendor only through `vendor-connectivity`. `partner-onboarding` is the thirteenth ([ADR 0013](/adr/0013-partner-onboarding-is-a-bounded-context)): a company applies there, and its approval makes `seller-inbound` and `vendor-connectivity` create their accounts.\n")
+    out.append(mermaid_view("partner", ["partner-onboarding", "seller-inbound", "vendor-connectivity", "offer-availability", "node-topology", "node-performance"]))
     out.append("Derived from: same sections as above.\n")
     out.append("## Returns view: the authorization, the facts it reads and the restock\n")
     out.append("`customer-returns` is the twelfth context ([ADR 0012](/adr/0012-customer-returns-is-a-bounded-context)). Its reverse-label call to `shipping-and-tracking` (`POST /return-labels`) and the vendor seam through `vendor-connectivity` (return advices in, the graded outcome back) are built on both sides and are edges of this map.\n")
@@ -205,6 +205,11 @@ shared in either direction. Details on
   `InboundShipmentShipped`; the vendor's carton-level answer comes back as
   `InboundReceiptSubmitted`. The vendor never calls `seller-inbound`: the
   Vendor API stays the only channel, and the seller never reaches the vendor.
+- **`seller-inbound` and `vendor-connectivity` conform to `partner-onboarding`.**
+  Who may join is decided there. The approval is a published fact
+  (`PartnerApplicationApproved`); each account owner creates its own account
+  from it, so `partner-onboarding` calls nobody and never learns whether the
+  account was created.
 - **`seller-inbound` conforms to `node-topology` and `offer-availability`.**
   A node's inbound limits and a catalogue item's packaging hierarchy are
   their facts; `seller-inbound` keeps local, event-fed copies

@@ -91,6 +91,7 @@ are the proposed Go package and type names. Each context's own
 | **Inventory Feed** | `offer-availability` | One vendor submission of availability for one node, full or partial. | `feed.InventoryFeed` |
 | **Label** | `vendor-connectivity` | labelRef + trackingNumber + carrier; never the address. | `po.Label` |
 | **Lane** | `node-topology` | A directed, mode-specific connection between two nodes. | `lane.Lane` |
+| **Lane** | `partner-onboarding` | One way of working with the network asked for on an application: SELLER or VENDOR. | `partnerapplication.Lane` |
 | **Lane Cost** | `node-topology` | The planner's declared marginal cost of moving one package-unit across a lane on one departure, in integer cents (0 to 10000000), with no currency field. A declaration, never a quote, an invoice or a measurement; 0 is legal, and a lane never declared on also reads 0 but publishes nothing. | `lane.Lane.CostPerUnitCents` |
 | **Lane Emission** | `node-topology` | The planner's declared carbon emission of moving one package-unit across a lane on one departure, in grams of CO2-equivalent (0 to 10000000). A declaration, never a measurement; 0 is legal, and a lane never declared on also reads 0 but publishes nothing. | `lane.Lane.EmissionPerUnitG` |
 | **Lane Schedule** | `linehaul-transportation` | The weekly template that generates a lane's departures. | `schedule.LaneSchedule` |
@@ -121,6 +122,8 @@ are the proposed Go package and type names. Each context's own
 | **Package Journey** | `shipping-and-tracking` | The customer-visible timeline of one package. | `journey.PackageJourney` |
 | **Packaging Hierarchy** | `offer-availability` | The pack levels of one catalogue item (each, inner pack, case, pallet), each with its own GTIN and a fixed content quantity. Quantities stay in eaches. | `catalog.PackagingHierarchy` |
 | **Packing Option** | `seller-inbound` | INDIVIDUAL (eaches packed freely) or CASE_PACKED (cartons are case packs of a declared CASE level). | `inboundplan.PackingOption` |
+| **Partner Application** | `partner-onboarding` | One company's request to work with the network as a seller, a vendor or both, with its review and decision. | `partnerapplication.Application` |
+| **Partner ID** | `partner-onboarding` | The account id the applicant asks for; after approval it is the sellerId or vendorId. | `partnerapplication.PartnerID` |
 | **Path Lock** | `order-sourcing` | The point after which an assignment never changes node: the vendor's acceptance. | `assignment.Lock` |
 | **Pickup Departure** | `linehaul-transportation` | The departure that collects packages at a vendor node at one of its declared cutoffs. | `departure.KindPickup` |
 | **Pickup Point** | `node-topology` | A PICKUP_POINT node (a staffed point or a locker) the shopper collects a package from: one stop of its serving delivery station's route, a checkout destination with no address, never a lane endpoint. | `node.Type` |

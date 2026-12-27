@@ -17,6 +17,7 @@ const CONTEXTS = [
   "node-performance",
   "seller-inbound",
   "customer-returns",
+  "partner-onboarding",
 ];
 
 /**

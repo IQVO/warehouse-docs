@@ -92,7 +92,7 @@ Output: [Domain Message Flows](/network/strategic-design/domain-message-flows).
 | Promise | `delivery-promise` | Core; one team, no other context |
 | Sourcing | `order-sourcing` | Core; one team, no other context |
 | Network | `node-topology`, `linehaul-transportation`, `last-mile-delivery` | the physical network and its schedules |
-| Partner | `vendor-connectivity`, `node-performance` | the vendor relationship: protocol and scorecard |
+| Partner | `partner-onboarding`, `vendor-connectivity`, `node-performance` | the partner relationship: joining, protocol and scorecard |
 | Storefront | `customer-ordering`, `offer-availability`, `shipping-and-tracking` | customer-facing, mostly Generic |
 
 The warehouse-systems fleet is a separate organization; its
