@@ -310,3 +310,29 @@ read `DepartureRepository` directly); `Clock` has no adapter package. The
 `scheduler` inbound adapter is proposed; the fleet's Go layout names only
 `http` and `kafka`. There are no outbound HTTP clients: `sync_calls` is
 empty.
+
+## Sort and container types
+
+```mermaid
+classDiagram
+    class SortPlan {
+        +nodeId
+        +date
+        +revision
+        +entries
+    }
+    class Container {
+        +containerId
+        +nodeId
+        +kind
+        +stationNodeId
+        +trackingNumbers
+        +state
+    }
+    class Misroute {
+        +misrouteId
+        +trackingNumber
+        +detectedAt
+    }
+    Load o-- Container
+```

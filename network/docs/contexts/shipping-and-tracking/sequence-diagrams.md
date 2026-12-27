@@ -293,3 +293,14 @@ Derived from: `model.yaml → contexts[shipping-and-tracking].aggregates[Package
 The trigger is the silence sweep: an `IN_TRANSIT` journey whose `NO_SCAN`
 exception stayed unanswered for 48 hours is declared lost (ADR 0002 A8). `LOST`
 is reachable only from `IN_TRANSIT`.
+
+## Delivery hold (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant K as Kafka
+    participant U as Hold consumer
+    participant DB as Postgres
+    K->>U: DeliveryHoldAccepted
+    U->>DB: inbox claim and upsert delivery_holds
+```

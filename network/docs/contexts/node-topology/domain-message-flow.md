@@ -177,3 +177,21 @@ Omitted: `vendor-connectivity` also consumes `NodeSuspended` (its
 `OPEN` and its assigned service areas stay `ASSIGNED`: policy
 `SuspendedEndpointsUnusable` closes nothing, and consumers treat them as
 unusable while the node is not `ACTIVE`.
+
+## Disruption declared
+
+```mermaid
+sequenceDiagram
+    actor Planner
+    participant NT as node-topology
+    participant DP as delivery-promise
+    participant OS as order-sourcing
+    Planner->>NT: DeclareDisruption
+    NT-)DP: DisruptionDeclared
+    NT-)OS: DisruptionDeclared
+    Planner->>NT: EndDisruption
+    NT-)DP: DisruptionEnded
+    NT-)OS: DisruptionEnded
+```
+
+What the two consumers do with it is unreleased.

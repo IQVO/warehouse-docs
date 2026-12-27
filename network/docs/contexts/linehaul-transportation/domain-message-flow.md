@@ -192,3 +192,20 @@ reports `PromiseBroken` at judgement time, much later. `order-sourcing`
 updates its `NetworkGraphView` and may re-optimise queued assignments; the
 model names no message for that. The 409 reply has no `Err...` identifier in
 the model (illegal transition), a reported gap.
+
+## Sort, containerise and load (containers unreleased)
+
+```mermaid
+sequenceDiagram
+    actor Planner
+    actor Sorter
+    participant LH as linehaul-transportation
+    Planner->>LH: PublishSortPlan
+    Sorter->>LH: OpenContainer and ScanPackage
+    alt wrong way
+        LH-->>Sorter: 409 package-misrouted
+    else
+        Sorter->>LH: CloseContainer
+        Sorter->>LH: LoadContainer
+    end
+```

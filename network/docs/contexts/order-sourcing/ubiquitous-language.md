@@ -87,3 +87,10 @@ No fleet translation table is needed here: this context never touches the
 warehouse-systems fleet. Only `vendor-connectivity` and `node-topology` do;
 the canonical mapping is on
 [WMS/WES integration](/network/integration/wms-wes-integration).
+
+## Disruption terms (unreleased)
+
+| Term | Meaning |
+| --- | --- |
+| **Disrupted path** | A candidate whose use of a node, lane or region overlaps a declared disruption. |
+| **Avoid disrupted** | The opt-in ordering lever; it never excludes a candidate. |

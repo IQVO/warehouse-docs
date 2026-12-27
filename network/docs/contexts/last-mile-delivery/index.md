@@ -60,7 +60,7 @@ four aggregates: `DeliveryWave`, `Route`, `DeliveryServicePartner` and
 | [Bounded Context Canvas](/network/contexts/last-mile-delivery/bounded-context-canvas) | [Bounded Context Canvas v5](https://github.com/ddd-crew/bounded-context-canvas) | Purpose, roles, every inbound and outbound message, decisions, open questions |
 | [Context Map](/network/contexts/last-mile-delivery/context-map) | [Context Mapping](https://github.com/ddd-crew/context-mapping) | Every upstream and downstream neighbour, with pattern and channel |
 | [Aggregate Design Canvas](/network/contexts/last-mile-delivery/aggregate-design-canvas) | [Aggregate Design Canvas v1.1](https://github.com/ddd-crew/aggregate-design-canvas) | `DeliveryWave`, `Route`, `DeliveryServicePartner`, `DeliveryPointProfile`: states, invariants, commands, events |
-| [Domain Events](/network/contexts/last-mile-delivery/domain-events) | CloudEvents catalogue ([event standard](/network/strategic-design/event-standard-cloudevents)) | The eleven published and three consumed events, with full types and payloads |
+| [Domain Events](/network/contexts/last-mile-delivery/domain-events) | CloudEvents catalogue ([event standard](/network/strategic-design/event-standard-cloudevents)) | The twenty-two published and five consumed events, with full types and payloads |
 | [Domain Message Flow](/network/contexts/last-mile-delivery/domain-message-flow) | [Domain Message Flow Modelling](https://github.com/ddd-crew/domain-message-flow-modelling) | Arrival to doorstep, and the failed-attempt path |
 | [EventStorming](/network/contexts/last-mile-delivery/eventstorming) | [EventStorming glossary & cheat sheet](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet) | Process-level boards with policies, read models and hotspots |
 | [Use Cases](/network/contexts/last-mile-delivery/use-cases) | Application services (hexagonal) | One section per command: trigger, adapter, flow, errors, events, idempotency |
@@ -109,8 +109,11 @@ four aggregates: `DeliveryWave`, `Route`, `DeliveryServicePartner` and
 
 - **Route offers** ([ADR 0025](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0025-route-offers-and-the-cascade.md)): a route planned without a `dspId` is offered to ranked partners, one open offer at a time. Release `v0.1.15` carries only the first step (a route can be planned unassigned); offers, expiry, the offer panel and the events `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `RouteOfferExpired`, `RouteUncovered` are **unreleased**. Do not deploy `v0.1.15` for this feature.
 - **Delivery hold before induction** ([ADR 0026](https://github.com/IQVO/last-mile-delivery/blob/develop/docs/adr/0026-delivery-hold-before-induction.md)), **unreleased**: consumes `DeliveryChangeRequested` and answers `DeliveryHoldAccepted` or `DeliveryHoldRefused`. warehouse-infra's `helm-values/last-mile-delivery.yaml` does not set `config.customerOrderingConsumerGroup`, which the chart requires.
+- **Late label** (unreleased): a delivery hold is also applied when the label arrives after the package.
+- **Route release and close** (`RouteReleased`, `PackageNotAttempted`), **released** in `v0.1.14`: older than this work and now in the model.
+- **Outbox relay** (unreleased fix): a publish no longer waits out the 1 s batch timeout; no contract change.
 
 Release state is read from the repository's release tags and `develop` on
 2026-12-27. Released does not mean running: the cluster was not queried. The
-network model and the strategic pages generated from it describe this; the other
-hand-written pages of this context do not yet.
+network model and the strategic pages generated from it describe this; the other pages of
+this context carry a section on each feature.

@@ -274,3 +274,15 @@ patched here.
   booking to release.
 - **`RetireLaneSchedule` and `GET /departures/{departureId}`** have routes
   but no `inbound` message row.
+
+## Sort-centre operations
+
+| Use case | Route | Notes |
+| --- | --- | --- |
+| `PublishSortPlan` (released) | `PUT /sort-plans/{nodeId}/{date}` | replaces the whole plan; `SortPlanPublished`; same entries publish nothing |
+| `OpenContainer` | `POST /containers` | needs an entry in today's plan |
+| `ScanPackage` | `POST /containers/{containerId}/packages` | `package-misrouted`, `package-already-contained`, `package-already-loaded` |
+| `CloseContainer` | `POST /containers/{containerId}/closures` | empty refused; `ContainerClosed` |
+| `LoadContainer` | `POST /loads/{loadId}/containers` | all packages or none; `container-destination-mismatch`, `load-over-capacity`, `departure-full`; `ContainerLoaded` |
+
+Outbound events: `SortPlanPublished` (released), `ContainerClosed`, `ContainerLoaded`, `PackageMisrouted` (unreleased). No context consumes them. `LabelIssued` now also supplies the destination station; `LabelVoided` removes it.

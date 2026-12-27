@@ -202,3 +202,24 @@ group, answering `FulfillmentCancelled` (the group becomes `CANCELLED`) or
 ErrCancelAfterLock` above is therefore advisory. `order-sourcing` can cancel an
 `UNSOURCEABLE` assignment. Only `PromiseUnkeepable` triggers the policy; a
 `PROMISED` group is cancelled at once, any other group state skips the event.
+
+## Delivery change (unreleased)
+
+```mermaid
+sequenceDiagram
+    actor Shopper
+    participant CO as customer-ordering
+    participant DP as delivery-promise
+    participant LM as last-mile-delivery
+    Shopper->>CO: POST delivery-changes
+    CO->>DP: GET later-days
+    CO-)LM: DeliveryChangeRequested
+    alt hold accepted
+        LM-)CO: DeliveryHoldAccepted
+        CO-)DP: DeliveryChangeApplied
+        DP-)CO: PromiseRevised
+    else refused
+        LM-)CO: DeliveryHoldRefused
+        CO->>CO: record DeliveryChangeRefused
+    end
+```

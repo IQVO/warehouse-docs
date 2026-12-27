@@ -102,3 +102,11 @@ Derived from: model.yaml → `fleet_site_role_mapping`, `meta.hard_boundary`,
 | Term | Definition | Code identifier | Not to be confused with |
 | --- | --- | --- | --- |
 | **Inbound Limits** | A receiving node's declared carton weight and size limits, whether it accepts pallets and whether it requires an SSCC on every carton. | `node.OperationalProfile.Inbound` | A purchase order's `requiredShipBy`, which is about outbound handover. |
+
+## Disruption terms
+
+| Term | Meaning |
+| --- | --- |
+| **Disruption** | A declared forecast (`WEATHER`, `STRIKE`, `CLOSURE`, `OTHER`) that a scope of nodes, lanes and regions runs late for a span. |
+| **Expected delay** | Minutes the forecast adds. |
+| **Ending** | The terminal revision that withdraws a disruption early. |

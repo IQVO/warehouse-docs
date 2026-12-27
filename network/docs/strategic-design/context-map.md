@@ -77,7 +77,7 @@ flowchart TB
     DP ==>|"? + C/S + CF 6e +REST"| CO
     DP ==>|"C/S 2e"| OS
     CO ==>|"C/S 2e"| OS
-    CO ==>|"C/S 2e"| DP
+    CO ==>|"C/S 3e"| DP
     OS ==>|"C/S 3e"| VC
     OS ==>|"? + C/S 3e"| DP
     OS ==>|"? + CF 5e"| CO
@@ -222,7 +222,7 @@ Derived from: same sections as above. Omitted from all views: analytics-only eve
 | Upstream | Downstream | Pattern | Events (Kafka) | Synchronous calls |
 | --- | --- | --- | --- | --- |
 | `customer-ordering` | `customer-returns` | CF | `CustomerOrderPlaced`, `ShopperNoticeDecided` | - |
-| `customer-ordering` | `delivery-promise` | C/S | `CustomerOrderPlaced`, `CustomerOrderCancelled` | - |
+| `customer-ordering` | `delivery-promise` | C/S | `CustomerOrderPlaced`, `CustomerOrderCancelled`, `DeliveryChangeApplied` | - |
 | `customer-ordering` | `last-mile-delivery` | C/S | `DeliveryChangeRequested` | - |
 | `customer-ordering` | `order-sourcing` | C/S | `CustomerOrderPlaced`, `CustomerOrderCancelled` | - |
 | `customer-ordering` | `shipping-and-tracking` | C/S | - | qry GetShipTo (`REST GET /orders/{orderId}/ship-to`) |

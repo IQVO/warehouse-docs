@@ -85,3 +85,7 @@ contexts with no edge to this one (below).
   tracking numbers so that induction can work.
 - **No Shared Kernel.** Identifiers such as `trackingNumber` and
   `stationNodeId` are carried by value. No code or table is shared.
+
+## New relationships (unreleased)
+
+`customer-ordering` upstream: `DeliveryChangeRequested`. Downstream: the hold answers to `customer-ordering`, and `DeliveryHoldAccepted` to `shipping-and-tracking`.

@@ -325,3 +325,20 @@ None (`events: []`): no policy event is raised when a version is published.
 Derived from: `model.yaml → contexts[customer-ordering].read_models`.
 `FulfillmentUnsourceable` is consumed and recorded on the view only (its
 reason); it cancels nothing. `PromiseUnkeepable` drives `CancelOnUnfulfillable`.
+
+## DeliveryChange and the disruption notice (unreleased)
+
+A `DeliveryChange` moves one shipment group to a later day (`LATER_DAY`) or holds it (`HOLD`), at most 7 days ahead; both resolve to a `notBeforeDate`. One pending change per group. Off unless `DELIVERY_CHANGE_POLICY=later-day` (service ADR 0023).
+
+```mermaid
+stateDiagram-v2
+    [*] --> REQUESTED: RequestDeliveryChange
+    REQUESTED --> APPLIED: DeliveryHoldAccepted
+    REQUESTED --> REFUSED: DeliveryHoldRefused
+```
+
+A group is eligible when it is `LOCKED`, or `SHIPPED` with every package `LABELLED`, `HANDED_OVER` or `IN_TRANSIT`. Not eligible: `PROMISED`, arrived or terminal packages, a cancellation, no `assignmentId`, pickup-point, `CONSOLIDATED`, shared tracking number, at risk, or carrier hand-off.
+
+A `PromiseRevised` with reason `CUSTOMER_REQUESTED` updates the window and decides no `DELAY_EXPECTED` notice.
+
+A group that turns at risk with reason `DISRUPTION` decides one `ShopperNoticeDecided` of family `DISRUPTION_DELAY` (ADR 0024). Its policy row is optional and defaults to `NOBODY`.

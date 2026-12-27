@@ -93,9 +93,10 @@ a local read model fed by events.
 ## Changes since 2026-12-25
 
 - **Disruption delay and risk** ([ADR 0038](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0038-disruption-delay-and-a-clearable-disruption-risk.md)), **unreleased**: with the policy field `disruptions: apply` (default `off`), quotes carry the expected delay and a promise that would miss its window is held `AT_RISK` (`DISRUPTION`) until it can be cleared with `PromiseRiskCleared`.
-- **Later days** ([ADR 0037](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0037-a-customer-requested-reschedule-of-the-last-leg.md)), **unreleased**: `GET /promises/{promiseId}/later-days`. The reschedule itself is decided and not implemented.
+- **Later days** ([ADR 0037](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0037-a-customer-requested-reschedule-of-the-last-leg.md)), **unreleased**: `GET /promises/{promiseId}/later-days`. The reschedule on `DeliveryChangeApplied` is implemented too (`PromiseRevised`, reason `CUSTOMER_REQUESTED`), also unreleased.
+- **Outbox relay** (unreleased fix): a publish no longer waits out the 1 s batch timeout; no contract change.
 
 Release state is read from the repository's release tags and `develop` on
 2026-12-27. Released does not mean running: the cluster was not queried. The
-network model and the strategic pages generated from it describe this; the other
-hand-written pages of this context do not yet.
+network model and the strategic pages generated from it describe this; the other pages of
+this context carry a section on each feature.

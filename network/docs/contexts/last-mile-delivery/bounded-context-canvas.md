@@ -282,3 +282,16 @@ stop capacity), **Induction**, **Route**, **Delivery Service Partner (DSP)**,
 - **Is a station still active?** `StationView` is fed by `NodeRegistered` and
   `ServiceAreaAssigned` only. `NodeSuspended` and `NodeRetired` do not
   reach this context, so a wave can be scheduled at a suspended station.
+
+## Offers and holds (unreleased)
+
+| Direction | Message | Collaborator |
+| --- | --- | --- |
+| Inbound command | `OfferRoute` | station planner |
+| Inbound command | `AcceptOffer`, `DeclineOffer` | partner driver app |
+| Inbound event | `DeliveryChangeRequested` | `customer-ordering` |
+| Outbound event | `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `RouteOfferExpired`, `RouteUncovered` | none yet |
+| Outbound event | `DeliveryHoldAccepted` | `customer-ordering`, `shipping-and-tracking` |
+| Outbound event | `DeliveryHoldRefused` | `customer-ordering` |
+
+Deactivating a partner releases its `PLANNED` routes (`RouteReleased`, released in `v0.1.14`). `POST /routes/{routeId}/closures` closes an incomplete route with one `PackageNotAttempted` per package.

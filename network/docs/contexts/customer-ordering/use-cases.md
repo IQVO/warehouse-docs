@@ -373,3 +373,11 @@ Error responses use `application/problem+json` (RFC 9457) with `type`
   later `ShopperNoticeDecided` facts; publishing version 1 is what wakes a
   family up.
 - **Idempotency:** `Idempotency-Key`.
+
+## Delivery change (unreleased)
+
+- **GetDeliveryChangeOptions**, `GET /orders/{orderId}/delivery-change-options`: a read; per group, whether it can move, the offered days and the newest change. `groups` is empty when the policy is off.
+- **RequestDeliveryChange**, `POST /orders/{orderId}/delivery-changes` with `Idempotency-Key`: re-validated, stored `REQUESTED`, 202. `HOLD` is the promised local day plus `holdDays` and must be an offered day.
+- **ApplyHoldAnswer** (Kafka): answers only a `REQUESTED` change; a mismatched answer is skipped.
+
+A group is eligible when it is `LOCKED`, or `SHIPPED` with every package `LABELLED`, `HANDED_OVER` or `IN_TRANSIT`. Not eligible: `PROMISED`, arrived or terminal packages, a cancellation, no `assignmentId`, pickup-point, `CONSOLIDATED`, shared tracking number, at risk, or carrier hand-off. A request nobody answers stays `REQUESTED` and blocks further changes; there is no expiry.

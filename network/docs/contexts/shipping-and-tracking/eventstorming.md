@@ -279,3 +279,7 @@ Omitted: `ErrJourneyClosed` on a closed journey. `PackageReturned` and
 | Resolved (G3): departure kind; `VendorShipmentConfirmed` is an applied `SHIPMENT_CONFIRMED` scan with no state change | 2a | `policies[HandoverOnFirstScan]` reads `departureKind` PICKUP from `LoadDeparted`; ADR 0002 A5 |
 | Expected leg time and tolerance | 3 | `policies[ExceptionOnSilence]`; `consumes` has no departure, lane or wave event |
 | Resolved: triggers of `ReturnToSender` and `DeclareLost` | 3 | ADR 0002 A8: `PackageReturnInitiated` from `last-mile-delivery`; the silence sweep declares an `IN_TRANSIT` journey lost 48 h after an unanswered `NO_SCAN` |
+
+## Delivery hold (unreleased)
+
+Policy: whenever `DeliveryHoldAccepted` arrives, do not raise `NO_SCAN` for the held station journey before the hold lifts. Hotspot: a held package that does go missing is reported one tier window after the lift.

@@ -295,3 +295,11 @@ and are not resolved on these pages.
   (409 `void-after-handover`); a closed one, for example `DELIVERED`, with
   `ErrJourneyClosed` (409 `journey-closed`).
 - **How long is the ship-to snapshot kept? (resolved, G40).** 30 days after the journey closes (`DELIVERED`, `RETURNED`, `LOST`, or `VOIDED` when the label was voided), then the job `PurgeShipTo` deletes it (policy `ShipToRetention`).
+
+## Delivery holds (unreleased)
+
+| Direction | Message | Collaborator |
+| --- | --- | --- |
+| Inbound event | `DeliveryHoldAccepted` | `last-mile-delivery` |
+
+Business decision: `DeliveryHoldAccepted` is copied into `delivery_holds`, one row per assignment, a later one replacing it. For an `AT_STATION` journey the silence window starts at the later of the last scan and the lift of the hold, 12:00 UTC of `notBeforeDate`. `DeliveryHoldRefused` is ignored. Nothing is published (ADR 0023).

@@ -387,3 +387,15 @@ are not use cases: the HTTP adapter reads the departure repository directly.
   and `last-mile-delivery`, whose `InductOnArrival` inducts the packages).
 - **Idempotency:** `Idempotency-Key`; an `ARRIVED` load is returned
   unchanged.
+
+## Sort plans, containers, misroutes
+
+| Use case | Route | Notes |
+| --- | --- | --- |
+| `PublishSortPlan` (released) | `PUT /sort-plans/{nodeId}/{date}` | replaces the whole plan; `SortPlanPublished`; same entries publish nothing |
+| `OpenContainer` | `POST /containers` | needs an entry in today's plan |
+| `ScanPackage` | `POST /containers/{containerId}/packages` | `package-misrouted`, `package-already-contained`, `package-already-loaded` |
+| `CloseContainer` | `POST /containers/{containerId}/closures` | empty refused; `ContainerClosed` |
+| `LoadContainer` | `POST /loads/{loadId}/containers` | all packages or none; `container-destination-mismatch`, `load-over-capacity`, `departure-full`; `ContainerLoaded` |
+
+A direct scan onto a load is also checked against the sort plan. The misroute row and `PackageMisrouted` commit before the refusal is returned; under one `Idempotency-Key` a repeat records nothing.

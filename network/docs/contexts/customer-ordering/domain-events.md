@@ -206,3 +206,15 @@ The most important event, `CustomerOrderPlaced`, for a one-group
 There is no address, name or phone anywhere in the envelope. The proposed
 analytics topic `retailnetwork.customer-ordering.analytics` exists by
 convention, but the model lists no analytics event for this context.
+
+## Delivery change events
+
+| Event | Type segment | Data | Consumers | State |
+| --- | --- | --- | --- | --- |
+| `DeliveryChangeRequested` | `customerorder` | `changeId`, `orderId`, `groupNo`, `promiseId`, `assignmentId`, `kind`, `notBeforeDate`, `trackingNumbers` | last-mile-delivery | Unreleased |
+| `DeliveryChangeApplied` | `customerorder` | `changeId`, `orderId`, `groupNo`, `promiseId`, `assignmentId`, `kind`, `notBeforeDate`, `trackingNumbers` | delivery-promise | Unreleased |
+| `DeliveryChangeRefused` | `customerorder` | `changeId`, `orderId`, `groupNo`, `promiseId`, `assignmentId`, `kind`, `notBeforeDate`, `trackingNumbers`, `reason` | none | Unreleased |
+
+Full type: `com.retailnetwork.<domain>.customer-ordering.<type segment>.<EventName>`, as in the envelope above, on `retailnetwork.customer-ordering.events`.
+
+Subject and key are the `orderId`; `Refused` adds `reason`. No address, shopper or money. Consumed: `DeliveryHoldAccepted` and `DeliveryHoldRefused`, under `LAST_MILE_CONSUMER_GROUP`.

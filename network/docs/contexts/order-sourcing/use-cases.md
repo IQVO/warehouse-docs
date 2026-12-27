@@ -313,3 +313,6 @@ retried forever.
 - **Errors:** an out-of-range field is 422 `validation-failed`; an empty body is 400; a publish that loses a race for the same version is retried once, then 409 `concurrent-update`.
 - **Idempotency:** the route sits behind the `Idempotency-Key` middleware like a POST, so a retried publish replays instead of publishing twice. Because the body is the whole document, a PUT that omits `consolidationMaxAssignments` switches consolidation off again.
 
+## Disruption projection and ranking (unreleased)
+
+With `avoidDisrupted` on (default `false`), candidates are ordered by budget tier, then undisrupted before disrupted, then money and the existing tie-breaks. A disrupted only candidate is still chosen, no money field or arrival time changes, and the expected delay is not used (ADR 0027). A path is disrupted when the span overlaps the time it uses a pickup node, lane, sort node, delivery station or region.

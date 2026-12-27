@@ -86,3 +86,12 @@ include it, so the tracking view is event-fed only (see Notes).
   `GET /journeys/{trackingNumber}` to "shopper / customer-ordering", but this
   context's `sync_calls` list only `delivery-promise`. The storefront may call
   that route itself; this context never does.
+
+## New relationships (unreleased)
+
+| Upstream | Downstream | Messages |
+| --- | --- | --- |
+| `customer-ordering` | `last-mile-delivery` | `DeliveryChangeRequested` |
+| `last-mile-delivery` | `customer-ordering` | hold answers |
+| `customer-ordering` | `delivery-promise` | `DeliveryChangeApplied` |
+| `delivery-promise` | `customer-ordering` | later-days read |

@@ -408,3 +408,26 @@ routes, and the use cases' read of a second aggregate (`OpenLane` and
 `AssignServiceArea` read `Node` through `NodeRepository`). The HTTP adapter
 reads repositories directly for the four `GET` routes, because every read is
 a lookup on one aggregate type.
+
+## Disruption aggregate
+
+```mermaid
+classDiagram
+    class Disruption {
+        +disruptionId
+        +kind
+        +Scope scope
+        +startsAt
+        +endsAt
+        +expectedDelayMinutes
+        +note
+        +state
+        +revision
+    }
+    class Scope {
+        +nodeIds
+        +laneIds
+        +regionIds
+    }
+    Disruption *-- Scope
+```

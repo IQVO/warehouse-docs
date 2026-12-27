@@ -114,8 +114,9 @@ The REST contract is `apis/order-sourcing/openapi.yaml` (proposed, OpenAPI
 ## Changes since 2026-12-25
 
 - **Undisrupted candidates first** ([ADR 0027](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0027-undisrupted-candidates-first-opt-in.md)), **unreleased**: consumes the disruption events into a local copy. The policy field `avoidDisrupted` (default `false`) ranks undisrupted candidates first within a budget tier and never excludes one.
+- **Outbox relay** (unreleased fix): a publish no longer waits out the 1 s batch timeout; no contract change.
 
 Release state is read from the repository's release tags and `develop` on
 2026-12-27. Released does not mean running: the cluster was not queried. The
-network model and the strategic pages generated from it describe this; the other
-hand-written pages of this context do not yet.
+network model and the strategic pages generated from it describe this; the other pages of
+this context carry a section on each feature.

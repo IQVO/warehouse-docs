@@ -130,3 +130,14 @@ Derived from: `model.yaml → contexts[linehaul-transportation].consumes`,
   as a model gap.
 - The idempotency keys in the last column are proposals; the model requires
   only the inbox on the CloudEvents `id`.
+
+## Sort, container and misroute events
+
+| Event | Type segment | Data | Consumers | State |
+| --- | --- | --- | --- | --- |
+| `SortPlanPublished` | `sortplan` | `nodeId`, `date`, `revision`, `entries` | none yet | Released `v0.1.11` |
+| `ContainerClosed` | `container` | `containerId`, `nodeId`, `kind`, `destinationStationNodeId`, `trackingNumbers`, `closedAt` | none yet | Unreleased |
+| `ContainerLoaded` | `container` | `containerId`, `loadId`, `departureId`, `nodeId`, `destinationStationNodeId`, `packageCount`, `loadedAt` | analytics only | Unreleased |
+| `PackageMisrouted` | `misroute` | `misrouteId`, `trackingNumber`, `nodeId`, `destinationStationNodeId`, `containerId`, `containerStationNodeId`, `loadId`, `departureId`, `plannedDepartureId`, `detectedAt` | none yet | Unreleased |
+
+Full type: `com.retailnetwork.<domain>.linehaul-transportation.<type segment>.<EventName>`, as in the envelope above, on `retailnetwork.linehaul-transportation.events`.

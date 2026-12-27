@@ -354,3 +354,11 @@ the 422 on reuse of ADR 0002 A21):
   `ErrInvalidVanCapacity` → 422 `invalid-van-capacity`; 422 `validation-failed`.
 - **Events**: none (`events: []`).
 - **Idempotency**: `Idempotency-Key`.
+
+## Offers, holds, release and close
+
+- **OfferRoute**, `POST /routes/{routeId}/offers` (unreleased): wave `INDUCTION_CLOSED` or `DISPATCHED`, candidates active and able to hold the stops; `offers-already-open`.
+- **AcceptOffer** and **DeclineOffer** (unreleased): `offer-not-open`, `offer-expired`, `partner-inactive`. There is no authentication.
+- **Offer sweep** (every 30 s, unreleased): expires offers, uncovers routes.
+- **HoldDelivery** (Kafka, unreleased): `DeliveryChangeRequested` is answered `DeliveryHoldAccepted` or `DeliveryHoldRefused` (`ALREADY_AT_STATION`, `DATE_PASSED`). Placement then skips waves before `notBeforeDate`. If the label arrives after the package, a held package in a too early `OPEN` wave is withdrawn and placed again (ADR 0026).
+- **ReleaseRoute** and **CloseRoute** (released): Deactivating a partner releases its `PLANNED` routes (`RouteReleased`, released in `v0.1.14`). `POST /routes/{routeId}/closures` closes an incomplete route with one `PackageNotAttempted` per package.

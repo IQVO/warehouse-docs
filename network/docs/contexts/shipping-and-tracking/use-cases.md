@@ -270,3 +270,7 @@ not found 404, stale 409. Problems are `application/problem+json`
 - **Events:** `PackageLost`.
 - **Idempotency:** a second call on a `LOST` journey hits
   `ErrJourneyClosed`.
+
+## Apply a delivery hold (unreleased)
+
+`DeliveryHoldAccepted` is copied into `delivery_holds`, one row per assignment, a later one replacing it. For an `AT_STATION` journey the silence window starts at the later of the last scan and the lift of the hold, 12:00 UTC of `notBeforeDate`. `DeliveryHoldRefused` is ignored. Nothing is published (ADR 0023).

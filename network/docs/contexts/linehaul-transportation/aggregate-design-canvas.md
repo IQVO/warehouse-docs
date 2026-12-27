@@ -283,3 +283,22 @@ capacity in tracking numbers; three events per instance.
 | `ExpectedVolumeView` | `order-sourcing` `FulfillmentReleasedToNode`, `FulfillmentReassigned`, `FulfillmentLocked`, `FulfillmentCancelled`; `shipping-and-tracking` `LabelIssued` | Which assignments and tracking numbers are heading for which pickup departure; a follower lock writes no row | A projection of other contexts' facts; it decides nothing. Booking is done on `Departure`. |
 
 Derived from: `model.yaml → contexts[linehaul-transportation].read_models`.
+
+## SortPlan, Container and Misroute
+
+`SortPlan` (released in `v0.1.11`) maps each delivery station to one departure and sort position per sortation center and local date. `Container` and `Misroute` are **unreleased** (service ADR 0021).
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN: OpenContainer
+    OPEN --> CLOSED: CloseContainer
+    CLOSED --> LOADED: LoadContainer
+```
+
+| Invariant | Enforced by |
+| --- | --- |
+| a package is in at most one `OPEN` or `CLOSED` container | `package-already-contained` |
+| the container is at the load's origin and its station fits the departure | `container-destination-mismatch` |
+| a known wrong-way package is refused and recorded | `package-misrouted` (409) |
+
+Without a sort plan, or for an unknown destination, nothing is checked. A loaded container no longer holds its packages.

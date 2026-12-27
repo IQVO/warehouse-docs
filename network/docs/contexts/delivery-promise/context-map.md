@@ -113,3 +113,11 @@ contexts with no relationship (below).
 - **No synchronous call out.** Every input of the promise hot path is a local
   read model (`conventions.integration_rules`). A neighbour that is down slows
   freshness, not quotes.
+
+## New relationships (unreleased)
+
+| Upstream | Downstream | Messages |
+| --- | --- | --- |
+| `delivery-promise` | `customer-ordering` | later-days read (Open Host Service) |
+| `customer-ordering` | `delivery-promise` | `DeliveryChangeApplied` |
+| `node-topology` | `delivery-promise` | disruption events |

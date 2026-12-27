@@ -201,3 +201,14 @@ Omitted: `RepromiseOnRisk`'s outputs (`PromiseRevised`), shown in
 | H5 | Resolved (ADR 0002 A21): `CloseLoad`, `DispatchLoad` and `ReceiveLoad` drive `CloseDeparture`, `RecordDeparture` and `RecordArrival` in the load's transaction; no route or clock of their own. | `aggregates[Departure].commands` vs `.inbound` and `.rest` |
 | H6 | `DepartureCapacityChanged` carries `capacityPackages`, yet no command changes capacity (only `booked`). | `publishes[DepartureCapacityChanged].data`, `aggregates[Departure].commands` |
 | H7 | Resolved for bookings (ADR 0002 A15): `CancelDeparture` rebooks every assignment booked on the departure onto the next eligible pickup in the same transaction. Loads on a cancelled departure: `AddPackage` and `CloseLoad` are `ErrIllegalTransition`. | `aggregates[Departure].transitions`, `policies` |
+
+## Sort centre
+
+| Command | Aggregate | Event |
+| --- | --- | --- |
+| `PublishSortPlan` | `SortPlan` | `SortPlanPublished` |
+| `CloseContainer` | `Container` | `ContainerClosed` |
+| `LoadContainer` | `Container`, `Load` | `ContainerLoaded` |
+| `ScanPackage` (refused) | `Misroute` | `PackageMisrouted` |
+
+Hotspots: plans must be republished after a departure is cancelled; destinations exist only for labels consumed after deployment.

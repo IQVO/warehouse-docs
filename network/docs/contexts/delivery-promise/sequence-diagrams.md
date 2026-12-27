@@ -461,3 +461,21 @@ Derived from: `model.yaml → contexts[delivery-promise].aggregates[PromiseBook]
 (`transitions[OPEN, CLOSED]`, `invariants[ErrBookClosed]`).
 
 Omitted: nothing. The trigger is the policy `CloseBooksAtCutoff`: a clock job at `cutoffAt`.
+
+## Reschedule (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant K as Kafka
+    participant U as Reschedule
+    participant DB as Postgres
+    K->>U: DeliveryChangeApplied
+    U->>DB: inbox claim, load promise
+    alt CONFIRMED and the window ends later
+        U->>DB: save revision and PromiseRevised in outbox
+    else
+        U->>U: skip with a warning
+    end
+```
+
+The outbox relay no longer waits out the writer's 1 s batch timeout on each publish (unreleased fix).

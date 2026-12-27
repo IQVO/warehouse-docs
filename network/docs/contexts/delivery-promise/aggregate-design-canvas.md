@@ -351,3 +351,9 @@ Not shown as read models: the PromiseBook is an aggregate, not a view of
 departures. `DepartureView` says how many **packages** a truck can still take;
 the book says how many **orders** the network has promised onto the node's
 cutoff. The two can disagree, and the search requires both to have room.
+
+## Reschedule and disruption risk (unreleased)
+
+`Promise.Reschedule` (ADR 0037) moves only a `CONFIRMED` promise with a delivery wave that is not `CONSOLIDATED`, to a later day. Tier, `shipBy`, basis, legs and `PromiseBook` stay, so no capacity moves. It appends a revision and raises `PromiseRevised` with reason `CUSTOMER_REQUESTED`. Otherwise the change is skipped and the old window stands. The new window is the one judged, and the promise is no longer a calibration sample.
+
+With the policy field `disruptions = apply` (default `off`, ADR 0038) a `CONFIRMED` promise whose delayed arrival misses `deliverByLatest` becomes `AT_RISK` with reason `DISRUPTION`. It is not re-promised while the delay still makes it miss; when the window is reachable again it returns to `CONFIRMED` and raises `PromiseRiskCleared`. A harder reason replaces `DISRUPTION`; `DISRUPTION` replaces `PREDICTED_LATE`.

@@ -117,3 +117,10 @@ which have no edge in the model.
 | Neighbour | Direction | Pattern | Channel | Messages | Why |
 | --- | --- | --- | --- | --- | --- |
 | `seller-inbound` | U → D | Conformist | Kafka `retailnetwork.node-topology.events` | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` | A node's status, `INBOUND` capability and carton limits are this context's facts. `seller-inbound` keeps a local `NodeInboundView`. |
+
+## Disruption consumers
+
+| Downstream | Pattern | Messages |
+| --- | --- | --- |
+| `delivery-promise` | Published Language / Conformist | `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded` |
+| `order-sourcing` | Published Language / Conformist | the same three |

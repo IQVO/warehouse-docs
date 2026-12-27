@@ -350,3 +350,15 @@ owner, not decided here.
 14. **Vocabularies.** `PromiseBroken.cause`, `PromiseAtRisk.reason` and
     `PromiseReleased.reason` have no enumerated values; `offerTtl` and the hold
     TTL have no values.
+
+## Later days, reschedule and disruptions (unreleased)
+
+| Direction | Message | Collaborator |
+| --- | --- | --- |
+| Inbound query | `ListLaterDays` | `customer-ordering` |
+| Inbound event | `DeliveryChangeApplied` | `customer-ordering` |
+| Inbound event | `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded` | `node-topology` |
+| Outbound event | `PromiseRevised` (`CUSTOMER_REQUESTED`) | existing consumers |
+| Outbound event | `PromiseRiskCleared` (also `DISRUPTION`) | `customer-ordering` |
+
+Business decisions: `GET /promises/{promiseId}/later-days` lists days after the promised one, at most 7 days after today, with a wave that is scheduled, has room and whose induct cutoff is ahead. It reserves nothing. It is empty unless the promise is `CONFIRMED`, not `CONSOLIDATED`, has a delivery wave and was not quoted to a pickup point. A disruption delays quotes by the maximum matching delay, applied once; a `CLOSURE` excludes no path.

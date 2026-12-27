@@ -214,3 +214,16 @@ Omitted: `ErrRouteNotStarted` and `ErrAlreadyDelivered`, and
 | H5 | When no wave is eligible, nobody hears about it. | `InductOnArrival` has no failure outcome and no event; only `shipping-and-tracking`'s `ExceptionOnSilence` would surface it later. |
 | H6 | "Three failures return it to sender" has no home. | `RetryNextWave.rule`; no aggregate holds a failure count across routes; no event or command carries the return to sender; `shipping-and-tracking`'s `ReturnToSender` has no inbound trigger from this context. |
 | H7 | A stop has one `outcome`, an attempt is per package. | `Route.entities` `Stop{..., outcome}` against `DeliveryAttempted.data` (`trackingNumber`, `outcome`). |
+
+## Offers, holds, release
+
+| Trigger | Command | Event |
+| --- | --- | --- |
+| partner deactivated | `ReleaseRoute` | `RouteReleased` |
+| dispatcher | `CloseRoute` | `PackageNotAttempted` |
+| planner | `OfferRoute` | `RouteOffered` |
+| partner | `AcceptOffer` / `DeclineOffer` | `RouteOfferAccepted` / `RouteOfferDeclined` |
+| sweep | expire / uncover | `RouteOfferExpired` / `RouteUncovered` |
+| `DeliveryChangeRequested` | hold | `DeliveryHoldAccepted` / `DeliveryHoldRefused` |
+
+Hotspots: an uncovered route is not retried; offers, releases and holds are unauthenticated or have no release command.

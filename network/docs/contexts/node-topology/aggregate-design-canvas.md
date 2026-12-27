@@ -376,3 +376,24 @@ the same database, not by a read model and not by a bigger aggregate.
 - Invariant `ErrInboundLimitsNotAllowed` (422 `inbound-limits-not-allowed`, service ADR 0015): `inbound` is declared only by nodes whose type has the `INBOUND` capability. `DeclareOperationalProfile` checks it before the value checks; a stored revision that already carries limits on another type stays restorable. When the type has `INBOUND`, the limits are value-checked with `ErrValidation` (422 `validation-failed`, service ADR 0007): every number set is a positive integer, the three `maxCartonDimsMm` edges are all-or-none, and an `inbound` that declares nothing is refused.
 - `FULFILLMENT_CENTER` has the `INBOUND` capability as well as `OUTBOUND`, because a seller's cartons are received at the building that stores them; `INBOUND_CROSS_DOCK` already had it. As built (service ADR 0015) `GET /nodes/{nodeId}` reports `inbound: true` for every fulfillment centre, derived on read, so no data moved (gap G64, closed).
 - `NodeOperationalProfileDeclared` carries `inbound`. `seller-inbound` keeps it in `NodeInboundView` and checks carton weight and size against it; `node-topology` does not know sellers.
+
+## Disruption aggregate (released in `v0.1.14`)
+
+`Disruption` (`disruption.Disruption`, `disruptionId`) is a declared forecast that part of the network will run late for a span. It changes no node or lane status; a hard stop is still `SuspendNode` or `CloseLane` (service ADR 0024).
+
+```mermaid
+stateDiagram-v2
+    [*] --> DECLARED: DeclareDisruption
+    DECLARED --> DECLARED: ReviseDisruption
+    DECLARED --> ENDED: EndDisruption
+    ENDED --> [*]
+```
+
+| Invariant | Enforced by |
+| --- | --- |
+| 1 to 200 scope ids, each once and existing | `ErrUnknownScopeNode`, `ErrUnknownScopeLane`, `ErrUnknownRegion` |
+| `startsAt < endsAt`; delay 1 to 20160 minutes | `ErrValidation` |
+| a revision number is strictly higher | `ErrStaleDisruptionRevision` |
+| `ENDED` is terminal | `ErrDisruptionEnded` |
+
+A revision replaces scope, span and delay; kind and note stay. A span that runs out publishes nothing, so consumers honour `endsAt` themselves.

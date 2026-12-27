@@ -335,3 +335,7 @@ per consumer, written in the same transaction as the projection or use case.
 | `promise_books` | root row | `PromiseBook` |
 | `rm_node_profile`, `rm_service_area`, `rm_region`, `rm_lane`, `rm_catalog_item`, `rm_listing`, `rm_departure`, `rm_delivery_wave`, `rm_scorecard` | event-fed projections | none: the seven read models |
 | `outbox_events`, `processed_events`, `schema_migrations` | infrastructure | none |
+
+## Disruption read model (unreleased)
+
+`rm_disruptions` (migration 0011): `disruption_id` (PK), `revision`, `node_ids`, `lane_ids`, `region_ids`, `starts_at`, `ends_at`, `delay_minutes`, `ended_at`, `effective_end`. The reschedule needs no migration.

@@ -163,3 +163,14 @@ Omitted: the next wave's `PackageOutForDelivery` (as in scenario 3);
 the third failed attempt `last-mile-delivery` raises `PackageReturnInitiated`;
 this context consumes it and runs `ReturnToSender` on an `AT_STATION` journey
 (ADR 0002 A8), which is not drawn.
+
+## Held at the station (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant LM as last-mile-delivery
+    participant ST as shipping-and-tracking
+    LM-)ST: DeliveryHoldAccepted
+    ST->>ST: store hold
+    ST->>ST: silence sweep starts after the hold lifts
+```

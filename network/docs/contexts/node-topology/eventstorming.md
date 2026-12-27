@@ -247,3 +247,13 @@ stated in the pages of this pack:
 - region membership: `ErrUnknownRegion`;
 - illegal transitions and unknown ids: the shared `ErrIllegalTransition` and
   `ErrNotFound`.
+
+## Disruptions
+
+| Actor | Command | Aggregate | Event | Reaction (unreleased) |
+| --- | --- | --- | --- | --- |
+| planner | `DeclareDisruption` | `Disruption` | `DisruptionDeclared` | promise delay and risk; undisrupted-first sourcing |
+| planner | `ReviseDisruption` | `Disruption` | `DisruptionRevised` | the higher revision wins |
+| planner | `EndDisruption` | `Disruption` | `DisruptionEnded` | held promises can clear |
+
+Hotspot: a span that runs out publishes no event.

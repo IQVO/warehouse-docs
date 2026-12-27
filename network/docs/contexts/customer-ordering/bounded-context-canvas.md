@@ -278,3 +278,17 @@ cancellation).
   no `inbound` row names the caller.
 - **Restricted without auth.** How the ship-to route is restricted, given
   `no_auth`.
+
+## Delivery changes (unreleased)
+
+| Direction | Message | Collaborator |
+| --- | --- | --- |
+| Inbound command | `RequestDeliveryChange` | shopper |
+| Inbound query | `GetDeliveryChangeOptions` | shopper |
+| Outbound query | `ListLaterDays` | `delivery-promise` |
+| Outbound event | `DeliveryChangeRequested` | `last-mile-delivery` |
+| Inbound event | `DeliveryHoldAccepted`, `DeliveryHoldRefused` | `last-mile-delivery` |
+| Outbound event | `DeliveryChangeApplied` | `delivery-promise` |
+| Outbound event | `DeliveryChangeRefused` | none |
+
+Also: `PromiseAtRisk` (`DISRUPTION`) can decide a `DISRUPTION_DELAY` notice. No redirect and no new address.

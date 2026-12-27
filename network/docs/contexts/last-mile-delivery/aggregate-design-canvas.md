@@ -155,10 +155,18 @@ record.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PLANNED: PlanRoute
+    [*] --> PLANNED: PlanRoute with a partner
+    [*] --> UNASSIGNED: PlanRoute without a partner (unreleased)
+    UNASSIGNED --> PLANNED: AcceptOffer
+    UNASSIGNED --> UNCOVERED: offers exhausted
     PLANNED --> OUT_FOR_DELIVERY: StartRoute
+    PLANNED --> RELEASED: ReleaseRoute
     OUT_FOR_DELIVERY --> COMPLETED: CompleteRoute
+    OUT_FOR_DELIVERY --> CLOSED: CloseRoute
     COMPLETED --> [*]
+    CLOSED --> [*]
+    RELEASED --> [*]
+    UNCOVERED --> [*]
     note right of OUT_FOR_DELIVERY
         RecordAttempt is accepted only here
     end note
@@ -367,3 +375,11 @@ bytes per distinct address key; no retention job in this slice.
 
 Both views are fed through the inbox (`processed_events`), so a redelivered
 event is applied once.
+
+## Offers, holds, release and close
+
+Deactivating a partner releases its `PLANNED` routes (`RouteReleased`, released in `v0.1.14`). `POST /routes/{routeId}/closures` closes an incomplete route with one `PackageNotAttempted` per package.
+
+**Route offers (unreleased).** A route planned without `dspId` is `UNASSIGNED`. The planner supplies ranked candidates; one offer is open at a time, with a TTL (default 900 s) capped by the delivery window. Decline or expiry moves on; exhaustion or window end makes the route `UNCOVERED` and frees its packages. No amounts are carried (ADR 0025).
+
+**Delivery hold (unreleased).** `DeliveryChangeRequested` is answered `DeliveryHoldAccepted` or `DeliveryHoldRefused` (`ALREADY_AT_STATION`, `DATE_PASSED`). Placement then skips waves before `notBeforeDate`. If the label arrives after the package, a held package in a too early `OPEN` wave is withdrawn and placed again (ADR 0026).

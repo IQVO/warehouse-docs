@@ -91,5 +91,5 @@ The REST contract is `apis/node-topology/openapi.yaml`, rendered under the
 
 Release state is read from the repository's release tags and `develop` on
 2026-12-27. Released does not mean running: the cluster was not queried. The
-network model and the strategic pages generated from it describe this; the other
-hand-written pages of this context do not yet.
+network model and the strategic pages generated from it describe this; the other pages of
+this context carry a section on each feature.

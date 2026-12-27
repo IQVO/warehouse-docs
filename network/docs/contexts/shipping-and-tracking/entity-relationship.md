@@ -195,3 +195,7 @@ only, never the address.
 | `processed_events` | none (infrastructure) | Consumer inbox. |
 | `idempotency_keys` | none (infrastructure) | REST idempotency. |
 | `schema_migrations` | none (infrastructure) | Migration bookkeeping. |
+
+## delivery_holds (unreleased)
+
+`delivery_holds` (migration 0010): `assignment_id` (PK), `not_before`, `updated_at`. Rows are not purged.

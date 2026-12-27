@@ -91,3 +91,7 @@ organizations is the Vendor API of `vendor-connectivity`.
 - **No Shared Kernel.** Identifiers such as `nodeId`, `laneId` and
   `trackingNumber` are values copied from events, not shared code or shared
   tables.
+
+## Sort-centre messages
+
+`shipping-and-tracking` upstream: `LabelIssued` may name `destinationStationNodeId`. The four new events have no consumer yet.

@@ -59,3 +59,11 @@ No fleet translation table: this context does not touch the
 warehouse-systems fleet. The fleet calls the cutoff a vendor must meet the
 CPT; that translation lives with `vendor-connectivity` and
 [WMS/WES integration](/network/integration/wms-wes-integration).
+
+## Sort-centre terms
+
+| Term | Meaning |
+| --- | --- |
+| **Sort plan** | Station to departure and sort position, per sortation center and date. |
+| **Container** | `BAG`, `CAGE` or `PALLET` for one station, loaded whole (unreleased). |
+| **Misroute** | A refused scan of a package heading the wrong way (unreleased). |

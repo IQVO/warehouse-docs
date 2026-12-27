@@ -55,7 +55,7 @@ move the state, and each is republished per package with its `orderId` so
 | [Bounded Context Canvas](/network/contexts/shipping-and-tracking/bounded-context-canvas) | Purpose, roles, every inbound and outbound message | [Bounded Context Canvas v5](https://github.com/ddd-crew/bounded-context-canvas) |
 | [Context Map](/network/contexts/shipping-and-tracking/context-map) | Every neighbour, direction and pattern | [Context Mapping](https://github.com/ddd-crew/context-mapping) |
 | [Aggregate Design Canvas](/network/contexts/shipping-and-tracking/aggregate-design-canvas) | `ShippingLabel` and `PackageJourney`: states, invariants, commands, events | [Aggregate Design Canvas v1.1](https://github.com/ddd-crew/aggregate-design-canvas) |
-| [Domain Events](/network/contexts/shipping-and-tracking/domain-events) | Ten published and eight consumed events, with full CloudEvents types | [EventStorming glossary](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet) (domain event) |
+| [Domain Events](/network/contexts/shipping-and-tracking/domain-events) | Thirteen published and fifteen consumed events, with full CloudEvents types | [EventStorming glossary](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet) (domain event) |
 | [Domain Message Flow](/network/contexts/shipping-and-tracking/domain-message-flow) | Label issue, journey to delivery, failure paths | [Domain Message Flow Modelling](https://github.com/ddd-crew/domain-message-flow-modelling) |
 | [EventStorming](/network/contexts/shipping-and-tracking/eventstorming) | Process-level boards with hotspots | [EventStorming glossary & cheat sheet](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet) |
 | [Use Cases](/network/contexts/shipping-and-tracking/use-cases) | One section per command, errors mapped to HTTP | none (application layer) |
@@ -103,8 +103,9 @@ move the state, and each is republished per package with its `orderId` so
 ## Changes since 2026-12-25
 
 - **A held package is not silent**, **unreleased**: consumes `DeliveryHoldAccepted`, and the `AT_STATION` silence window starts no earlier than the lift of the hold.
+- **Outbox relay** (unreleased fix): a publish no longer waits out the 1 s batch timeout; no contract change.
 
 Release state is read from the repository's release tags and `develop` on
 2026-12-27. Released does not mean running: the cluster was not queried. The
-network model and the strategic pages generated from it describe this; the other
-hand-written pages of this context do not yet.
+network model and the strategic pages generated from it describe this; the other pages of
+this context carry a section on each feature.

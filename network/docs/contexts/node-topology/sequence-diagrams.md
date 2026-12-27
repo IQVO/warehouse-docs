@@ -503,3 +503,17 @@ sequenceDiagram
 Derived from: model.yaml → `contexts[node-topology].aggregates[Region]` (`commands`, `invariants`), `.rest`, `.publishes[RegionDefined]`; `conventions.integration_rules`.
 
 Omitted: nothing else.
+
+## DeclareDisruption
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant U as Use case
+    participant DB as Postgres
+    C->>U: POST /disruptions
+    U->>DB: read each scope id
+    U->>DB: insert disruption and outbox row in one transaction
+    U-->>C: 201
+    DB-)U: relay publishes DisruptionDeclared
+```

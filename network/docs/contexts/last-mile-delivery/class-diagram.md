@@ -350,3 +350,28 @@ that runs `RetryNextWave` after a `FAILED` attempt commits (it calls
 `InductPackage`). The Kafka consumer also writes the two read models through
 the `StationView` and `InboundPackagesView` ports. The package names are
 proposed.
+
+## Offer and hold types (unreleased)
+
+```mermaid
+classDiagram
+    class Route {
+        +OfferRoute()
+        +AcceptOffer()
+        +DeclineOffer()
+    }
+    class Offer {
+        +offerId
+        +dspId
+        +rank
+        +state
+        +expiresAt
+    }
+    class DeliveryHold {
+        +assignmentId
+        +changeId
+        +notBeforeDate
+        +trackingNumbers
+    }
+    Route *-- Offer
+```

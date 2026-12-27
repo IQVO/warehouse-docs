@@ -257,3 +257,7 @@ Derived from: model.yaml → `contexts[order-sourcing].read_models`,
 The **virtual queue** is not a separate store: it is the set of
 `FulfillmentAssignment` rows in `QUEUED`, ordered by `releaseAt` (see
 [Entity Relationship](/network/contexts/order-sourcing/entity-relationship)).
+
+## SourcingPolicy.avoidDisrupted (unreleased)
+
+With `avoidDisrupted` on (default `false`), candidates are ordered by budget tier, then undisrupted before disrupted, then money and the existing tie-breaks. A disrupted only candidate is still chosen, no money field or arrival time changes, and the expected delay is not used (ADR 0027). A publish is the whole document, so omitting the field switches it off.

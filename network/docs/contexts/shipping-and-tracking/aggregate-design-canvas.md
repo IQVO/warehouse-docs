@@ -256,3 +256,7 @@ terminal event, and zero or more `PackageExceptionRaised`.
 
 `GET /journeys/{trackingNumber}` reads the `PackageJourney` itself; it is a
 query, not a separate read model.
+
+## A held package is not silent (unreleased)
+
+`DeliveryHoldAccepted` is copied into `delivery_holds`, one row per assignment, a later one replacing it. For an `AT_STATION` journey the silence window starts at the later of the last scan and the lift of the hold, 12:00 UTC of `notBeforeDate`. `DeliveryHoldRefused` is ignored. Nothing is published (ADR 0023). Transit, route, carrier custody and the loss rule are unchanged; an exception already raised stays.

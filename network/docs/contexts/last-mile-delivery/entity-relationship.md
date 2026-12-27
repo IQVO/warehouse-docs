@@ -260,3 +260,7 @@ the migration tool's bookkeeping.
 | `processed_events` | none (infrastructure) | Inbox, idempotent consumers. |
 | `idempotency_keys` | none (infrastructure) | REST `Idempotency-Key`. |
 | `schema_migrations` | none (infrastructure) | Migration bookkeeping. |
+
+## Offer and hold tables (unreleased)
+
+Migrations 0011 to 0014: `routes.dsp_id` becomes nullable (null exactly when `UNASSIGNED` or `UNCOVERED`), `routes.offer_candidates`, `offer_ttl_seconds`, `planned_at`; `route_offers` (one `OPEN` offer per route); `delivery_holds` (PK `assignment_id`).
