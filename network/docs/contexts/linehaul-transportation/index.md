@@ -85,3 +85,13 @@ under [API reference](/network/api-reference).
   witness path).
 - [ADR 0008: capacity held at promise time](/network/adr/0008-capacity-held-at-promise-time)
   and [ADR 0004: parcel nodes are network-operated](/network/adr/0004-parcel-nodes-are-network-operated).
+
+## On develop since 2026-12-25
+
+- **Sort plans, containers and misroutes** ([ADR 0021](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0021-sort-plans-containers-and-misroutes.md)): a sort plan per sort node and date, containers closed with a manifest and loaded whole. New events `SortPlanPublished`, `ContainerClosed`, `ContainerLoaded`; none has a consumer yet.
+- **Deployment:** the pinned image carries the sort plan; the container work is on `develop` only.
+
+Read from the repository's `develop` branch and the image pins in warehouse-infra
+`terraform/targets/k3s.images.yaml` on 2026-12-27; the cluster was not queried. The
+other pages of this context, derived from the network model, do not describe this
+yet. The REST reference does.

@@ -90,3 +90,14 @@ label.
   `order-sourcing`.
 - The network-wide [Context Map](/network/strategic-design/context-map) and
   [Subdomain Classification](/network/strategic-design/subdomain-classification).
+
+## On develop since 2026-12-25
+
+- **Delivery changes after checkout** ([ADR 0023](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0023-delivery-changes-after-checkout.md), status Proposed): the decision and the producer contract for `DeliveryChangeRequested`, `DeliveryChangeApplied` and `DeliveryChangeRefused` are on `develop`; no use case publishes them yet.
+- **Disruption delay notice** ([ADR 0024](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0024-disruption-delay-notice-family.md), status Proposed): a `DISRUPTION_DELAY` shopper notice from delivery-promise's `DISRUPTION` risk.
+- **Deployment:** built, not in the pinned image.
+
+Read from the repository's `develop` branch and the image pins in warehouse-infra
+`terraform/targets/k3s.images.yaml` on 2026-12-27; the cluster was not queried. The
+other pages of this context, derived from the network model, do not describe this
+yet. The REST reference does.

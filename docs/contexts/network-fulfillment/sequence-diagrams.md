@@ -301,7 +301,7 @@ sequenceDiagram
     loop each order that carries a pending shipment
         alt ACKNOWLEDGED
             P->>UC: ExecuteForShipment(ref, shipment_ref, package_count)
-            Note right of UC: the steps of the first diagram; the confirm clears the shipment
+            Note right of UC: the steps of the first diagram, then the confirm clears the shipment
         else SUBMITTED
             P->>P: skip, the shipment waits
         else CONFIRMED or REJECTED

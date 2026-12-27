@@ -66,12 +66,12 @@
             "authority": "L1"
           },
           {
-            "id": "get_area_closure",
+            "id": "read_area_closures",
             "kind": "read",
             "authority": "L1"
           },
           {
-            "id": "list_area_closures",
+            "id": "read_fleet_state",
             "kind": "read",
             "authority": "L1"
           }
@@ -101,6 +101,12 @@
           },
           {
             "name": "list_asrs",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_position_blocks",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -785,10 +791,22 @@
             "authority": "L1"
           },
           {
+            "name": "list_count_overages",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
             "name": "list_held_stock",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
+          },
+          {
+            "name": "reconcile_count_overage",
+            "readOnly": false,
+            "destructive": true,
+            "authority": "L3"
           },
           {
             "name": "revoke_reservation",
@@ -809,6 +827,16 @@
           },
           {
             "id": "revoke_reservation",
+            "kind": "write",
+            "authority": "L3"
+          },
+          {
+            "id": "list_count_overages",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "reconcile_count_overage",
             "kind": "write",
             "authority": "L3"
           }
@@ -862,6 +890,12 @@
           },
           {
             "name": "get_context_map",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_decision",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -946,6 +980,12 @@
           },
           {
             "name": "list_containers",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_decisions",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -1238,6 +1278,16 @@
             "id": "equipment_units",
             "kind": "read",
             "authority": "L1"
+          },
+          {
+            "id": "capacity_and_queues",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "track_movement",
+            "kind": "read",
+            "authority": "L1"
           }
         ]
       }
@@ -1372,6 +1422,12 @@
       "mcp": {
         "tools": [
           {
+            "name": "get_disruption",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
             "name": "get_node",
             "readOnly": true,
             "destructive": false,
@@ -1379,6 +1435,12 @@
           },
           {
             "name": "get_region",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_disruptions",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -1563,6 +1625,18 @@
           },
           {
             "name": "get_load",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "get_pallet_plan",
+            "readOnly": true,
+            "destructive": false,
+            "authority": "L1"
+          },
+          {
+            "name": "list_despatch_advices",
             "readOnly": true,
             "destructive": false,
             "authority": "L1"
@@ -1767,6 +1841,16 @@
           },
           {
             "id": "list_process_flows",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "process_flow_catalogue",
+            "kind": "read",
+            "authority": "L1"
+          },
+          {
+            "id": "process_path_catalogue",
             "kind": "read",
             "authority": "L1"
           }

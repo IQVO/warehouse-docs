@@ -21,6 +21,7 @@
         "get_asrs_state",
         "get_storage_job",
         "list_asrs",
+        "list_position_blocks",
         "list_storage_jobs"
       ]
     },
@@ -141,6 +142,7 @@
         "get_bin_occupancy",
         "get_container",
         "get_relocation",
+        "list_count_overages",
         "list_held_stock"
       ]
     },
@@ -155,6 +157,7 @@
         "get_briefing",
         "get_container",
         "get_context_map",
+        "get_decision",
         "get_flow",
         "get_graph_summary",
         "get_impact",
@@ -169,6 +172,7 @@
         "list_agent_surfaces",
         "list_channels",
         "list_containers",
+        "list_decisions",
         "list_domains",
         "list_findings",
         "list_journeys",
@@ -241,8 +245,10 @@
     "node-topology": {
       "path": "/api/mcp/node-topology",
       "include": [
+        "get_disruption",
         "get_node",
         "get_region",
+        "list_disruptions",
         "list_lanes",
         "list_nodes",
         "list_regions",
@@ -279,6 +285,8 @@
         "get_bill_of_lading",
         "get_closure_checklist",
         "get_load",
+        "get_pallet_plan",
+        "list_despatch_advices",
         "list_loads",
         "loads_at_risk",
         "missed_loads"

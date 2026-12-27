@@ -185,6 +185,16 @@
       "confirmation": "human"
     },
     {
+      "context": "material-flow-control",
+      "surface": "a2a",
+      "name": "capacity_and_queues",
+      "action": "capacity",
+      "resource": "and_queues",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
       "context": "inventory-storage",
       "surface": "a2a",
       "name": "check_availability",
@@ -686,16 +696,6 @@
     },
     {
       "context": "amr-fleet-control",
-      "surface": "a2a",
-      "name": "get_area_closure",
-      "action": "get",
-      "resource": "area_closure",
-      "authority": "L1",
-      "changesState": false,
-      "confirmation": "none"
-    },
-    {
-      "context": "amr-fleet-control",
       "surface": "mcp",
       "name": "get_area_closure",
       "action": "get",
@@ -985,6 +985,16 @@
       "confirmation": "none"
     },
     {
+      "context": "iqvo-assets-control",
+      "surface": "mcp",
+      "name": "get_decision",
+      "action": "get",
+      "resource": "decision",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
       "context": "delivery-promise",
       "surface": "mcp",
       "name": "get_delivery_offer",
@@ -1020,6 +1030,16 @@
       "name": "get_disposition_policy",
       "action": "get",
       "resource": "disposition_policy",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "node-topology",
+      "surface": "mcp",
+      "name": "get_disruption",
+      "action": "get",
+      "resource": "disruption",
       "authority": "L1",
       "changesState": false,
       "confirmation": "none"
@@ -1470,6 +1490,16 @@
       "name": "get_pack_levels",
       "action": "get",
       "resource": "pack_levels",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "outbound-shipping",
+      "surface": "mcp",
+      "name": "get_pallet_plan",
+      "action": "get",
+      "resource": "pallet_plan",
       "authority": "L1",
       "changesState": false,
       "confirmation": "none"
@@ -2316,16 +2346,6 @@
     },
     {
       "context": "amr-fleet-control",
-      "surface": "a2a",
-      "name": "list_area_closures",
-      "action": "list",
-      "resource": "area_closures",
-      "authority": "L1",
-      "changesState": false,
-      "confirmation": "none"
-    },
-    {
-      "context": "amr-fleet-control",
       "surface": "mcp",
       "name": "list_area_closures",
       "action": "list",
@@ -2435,6 +2455,36 @@
       "confirmation": "none"
     },
     {
+      "context": "inventory-storage",
+      "surface": "a2a",
+      "name": "list_count_overages",
+      "action": "list",
+      "resource": "count_overages",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "inventory-storage",
+      "surface": "mcp",
+      "name": "list_count_overages",
+      "action": "list",
+      "resource": "count_overages",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "iqvo-assets-control",
+      "surface": "mcp",
+      "name": "list_decisions",
+      "action": "list",
+      "resource": "decisions",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
       "context": "linehaul-transportation",
       "surface": "a2a",
       "name": "list_departures",
@@ -2450,6 +2500,26 @@
       "name": "list_departures",
       "action": "list",
       "resource": "departures",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "outbound-shipping",
+      "surface": "mcp",
+      "name": "list_despatch_advices",
+      "action": "list",
+      "resource": "despatch_advices",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "node-topology",
+      "surface": "mcp",
+      "name": "list_disruptions",
+      "action": "list",
+      "resource": "disruptions",
       "authority": "L1",
       "changesState": false,
       "confirmation": "none"
@@ -2690,6 +2760,16 @@
       "name": "list_policies",
       "action": "list",
       "resource": "policies",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "asrs-control",
+      "surface": "mcp",
+      "name": "list_position_blocks",
+      "action": "list",
+      "resource": "position_blocks",
       "authority": "L1",
       "changesState": false,
       "confirmation": "none"
@@ -3225,6 +3305,26 @@
       "confirmation": "human"
     },
     {
+      "context": "process-path-management",
+      "surface": "a2a",
+      "name": "process_flow_catalogue",
+      "action": "process",
+      "resource": "flow_catalogue",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "process-path-management",
+      "surface": "a2a",
+      "name": "process_path_catalogue",
+      "action": "process",
+      "resource": "path_catalogue",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
       "context": "product-master",
       "surface": "a2a",
       "name": "product_profile",
@@ -3335,6 +3435,26 @@
       "confirmation": "none"
     },
     {
+      "context": "amr-fleet-control",
+      "surface": "a2a",
+      "name": "read_area_closures",
+      "action": "read",
+      "resource": "area_closures",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "amr-fleet-control",
+      "surface": "a2a",
+      "name": "read_fleet_state",
+      "action": "read",
+      "resource": "fleet_state",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
       "context": "yard-management",
       "surface": "mcp",
       "name": "recommend_next_door",
@@ -3343,6 +3463,26 @@
       "authority": "L2",
       "changesState": false,
       "confirmation": "none"
+    },
+    {
+      "context": "inventory-storage",
+      "surface": "a2a",
+      "name": "reconcile_count_overage",
+      "action": "reconcile",
+      "resource": "count_overage",
+      "authority": "L3",
+      "changesState": true,
+      "confirmation": "human"
+    },
+    {
+      "context": "inventory-storage",
+      "surface": "mcp",
+      "name": "reconcile_count_overage",
+      "action": "reconcile",
+      "resource": "count_overage",
+      "authority": "L3",
+      "changesState": true,
+      "confirmation": "human"
     },
     {
       "context": "yard-management",
@@ -3800,6 +3940,16 @@
       "name": "trace_connection",
       "action": "trace",
       "resource": "connection",
+      "authority": "L1",
+      "changesState": false,
+      "confirmation": "none"
+    },
+    {
+      "context": "material-flow-control",
+      "surface": "a2a",
+      "name": "track_movement",
+      "action": "track",
+      "resource": "movement",
       "authority": "L1",
       "changesState": false,
       "confirmation": "none"

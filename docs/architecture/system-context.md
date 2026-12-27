@@ -83,6 +83,13 @@ a wired integration**:
 | --- | --- |
 | Upstream order source | **Real.** Any HTTP client calling `POST /orders`; the `e2e-tests` repo drives exactly this in its godog suite. |
 | Observability stack | **Real.** Every service exports OTLP traces and metrics; `warehouse-infra` deploys the collector, Jaeger, Prometheus/Grafana and Loki. |
+
+Since 2026-12-25 the services follow the fleet observability standard v2 (each
+repository records it as its own ADR, see the [ADR index](/adr)): OTLP traces and
+metrics, trace-correlated JSON logs, Kafka producer and consumer spans, MCP and A2A
+spans and business counters. The pins in warehouse-infra
+`terraform/targets/k3s.images.yaml` carry those releases, and warehouse-infra has the
+matching dashboards and log pipeline. The cluster was not queried on this refresh.
 | Retail fulfillment network | **Live adapter, wired in `warehouse-infra` `develop`.** `network-fulfillment`'s live adapter (its ADRs 0026 to 0028) talks to the in-cluster [retail network](/network/), the eleven services of that section, through the vendor-connectivity Service as vendor `V-WS`: `warehouse-infra` `develop`'s `helm-values/network-fulfillment.yaml` sets `networkMode: live` and `networkBaseUrl` to that Service (since 2026-10-25), and `CAPABILITY_OFFER_ENABLED=true`. Three loops run over it: demand (`PollDemand`, `SubmitAcknowledgement`, `SubmissionStatus`, `RequestLabel`, `SubmitShipmentConfirmation`), supply (`DeclareNodeProfile`, `SubmitInventoryFeed`) and inbound (`PollInboundShipments`, `SubmitInboundReceipt`). The stub gateway stays the chart default and the test mode. Nothing leaves the cluster: it is a reference network, not a real operator's platform (its ADR 0009). |
 | LLM provider | **Real but optional.** `warehouse-ops-agent`'s reasoner (its ADR 0004) calls a real LLM behind a policy layer and falls back to a deterministic brief when it is unavailable or disabled. |
 | Carrier / shipping | **Not integrated.** `fulfillment-execution` produces a sealed, SLAM-labelled package and the platform's responsibility ends there. The carrier is drawn to show where the boundary is, not to imply a wire. |

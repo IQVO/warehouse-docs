@@ -58,5 +58,29 @@
   "class": "route-missing",
   "text": "GET /loki/api/v1/query_range",
   "reason": "External: an outbound call to Loki or the Anthropic Messages API, not a route of this service."
+ },
+ {
+  "file": "docs/contexts/exception-management/observability.md",
+  "class": "route-missing",
+  "text": "GET /reports/root-cause-frequency",
+  "reason": "Served by the reports binary, which has no OpenAPI copy (no openapi-reports.yaml upstream)."
+ },
+ {
+  "file": "docs/contexts/exception-management/troubleshooting.md",
+  "class": "route-missing",
+  "text": "GET /exception-policies/{sourceType}",
+  "reason": "Upstream page cites a GET that develop's contract does not declare; fix in exception-management."
+ },
+ {
+  "file": "docs/contexts/fulfillment-execution/context-map.md",
+  "class": "route-missing",
+  "text": "POST /transport-requests",
+  "reason": "Not a fulfillment-execution route: the transport seam towards material-flow-control."
+ },
+ {
+  "file": "docs/contexts/warehouse-ops-agent/runbook.md",
+  "class": "route-missing",
+  "text": "GET /OPTIONS-only",
+  "reason": "Parser artefact of the phrase 'GET/OPTIONS-only CORS'."
  }
 ]

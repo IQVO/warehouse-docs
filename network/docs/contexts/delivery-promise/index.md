@@ -89,3 +89,14 @@ a local read model fed by events.
 - Where this context sits among the twelve:
   [the domain context map](/network/strategic-design/context-map) and
   [the core domain chart](/network/strategic-design/core-domain-chart).
+
+## On develop since 2026-12-25
+
+- **Later days** ([ADR 0037](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0037-a-customer-requested-reschedule-of-the-last-leg.md)): `GET /promises/{promiseId}/later-days` lists the days a confirmed delivery could move to. It reserves nothing.
+- **Disruption delay** ([ADR 0038](https://github.com/IQVO/delivery-promise/blob/develop/docs/adr/0038-disruption-delay-and-a-clearable-disruption-risk.md)): consumes node-topology's disruption events; the policy field `disruptions` (`off` by default) adds the delay to quotes and can hold a clearable `DISRUPTION` risk.
+- **Deployment:** built, not in the pinned image.
+
+Read from the repository's `develop` branch and the image pins in warehouse-infra
+`terraform/targets/k3s.images.yaml` on 2026-12-27; the cluster was not queried. The
+other pages of this context, derived from the network model, do not describe this
+yet. The REST reference does.
