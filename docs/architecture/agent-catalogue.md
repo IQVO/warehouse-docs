@@ -23,8 +23,8 @@ server to offer tools, at least one resource and at least one prompt. This page 
 
 | Measure | Declared | Total |
 |---|---|---|
-| MCP tools with an authority level | 288 | 288 |
-| A2A skills with an authority level | 98 | 98 |
+| MCP tools with an authority level | 297 | 297 |
+| A2A skills with an authority level | 104 | 104 |
 | MCP servers with a resource and a prompt | 36 | 47 |
 
 ## By context
@@ -32,7 +32,7 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | Context | MCP tools | MCP levels | Resources | Prompts | A2A skills | A2A levels |
 |---|---|---|---|---|---|---|
 | `amr-fleet-control` | 6 | L1 6 | 1 | 1 | 6 | L1 6 |
-| `asrs-control` | 5 | L1 5 | 1 | 1 | 2 | L1 2 |
+| `asrs-control` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
 | `checkout` | 1 | L1 1 | 0 | 0 | 1 | L1 1 |
 | `customer-ordering` | 3 | L1 3 | 1 | 1 | 2 | L1 2 |
 | `customer-payments` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
@@ -44,24 +44,24 @@ server to offer tools, at least one resource and at least one prompt. This page 
 | `facility-layout` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
 | `fulfillment-execution` | 5 | L1 4, L3 1 | 1 | 1 | 2 | L1 1, L3 1 |
 | `inbound-receiving` | 7 | L1 7 | 1 | 1 | 2 | L1 2 |
-| `inventory-storage` | 6 | L1 5, L3 1 | 1 | 1 | 2 | L1 1, L3 1 |
-| `iqvo-assets-control` | 31 | L1 30, L3 1 | 2 | 2 | 6 | L1 6 |
+| `inventory-storage` | 8 | L1 6, L3 2 | 1 | 1 | 4 | L1 2, L3 2 |
+| `iqvo-assets-control` | 33 | L1 32, L3 1 | 2 | 2 | 6 | L1 6 |
 | `labor-performance` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `last-mile-delivery` | 3 | L1 3 | 0 | 0 | 2 | L1 2 |
 | `linehaul-transportation` | 2 | L1 2 | 0 | 0 | 2 | L1 2 |
-| `material-flow-control` | 7 | L1 5, L3 2 | 1 | 1 | 5 | L1 5 |
+| `material-flow-control` | 7 | L1 5, L3 2 | 1 | 1 | 7 | L1 7 |
 | `network-fulfillment` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `network-inventory-planning` | 4 | L1 4 | 0 | 0 | 2 | L1 2 |
 | `node-performance` | 2 | L1 2 | 0 | 0 | 2 | L1 2 |
-| `node-topology` | 6 | L1 6 | 1 | 1 | 2 | L1 2 |
+| `node-topology` | 8 | L1 8 | 1 | 1 | 2 | L1 2 |
 | `offer-availability` | 4 | L1 4 | 1 | 1 | 2 | L1 2 |
 | `order-management` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `order-sourcing` | 2 | L1 2 | 0 | 0 | 2 | L1 2 |
-| `outbound-shipping` | 7 | L1 6, L2 1 | 1 | 1 | 2 | L1 1, L2 1 |
+| `outbound-shipping` | 9 | L1 8, L2 1 | 1 | 1 | 2 | L1 1, L2 1 |
 | `payment-provider-simulator` | 3 | L1 2, L3 1 | 0 | 0 | no A2A agent | - |
 | `pick-face-replenishment` | 5 | L1 5 | 1 | 1 | 2 | L1 2 |
 | `pricing` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
-| `process-path-management` | 4 | L1 4 | 1 | 1 | 4 | L1 4 |
+| `process-path-management` | 4 | L1 4 | 1 | 1 | 6 | L1 6 |
 | `product-content` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `product-discovery` | 2 | L1 2 | 1 | 1 | 2 | L1 2 |
 | `product-master` | 8 | L1 6, L3 2 | 1 | 1 | 2 | L1 1, L3 1 |
@@ -98,6 +98,7 @@ Write tools are L3 unless the owning context's ADR grants L4.
 | `equipment-emulator` | `reset_world` | L3 |
 | `equipment-emulator` | `run_scenario` | L3 |
 | `fulfillment-execution` | `complete_task` | L3 |
+| `inventory-storage` | `reconcile_count_overage` | L3 |
 | `inventory-storage` | `revoke_reservation` | L3 |
 | `iqvo-assets-control` | `request_snapshot_refresh` | L3 |
 | `material-flow-control` | `lift_area_restriction` | L3 |
@@ -137,9 +138,9 @@ authority level and the confirmation it requires. An intent with no route is rej
 
 | Measure | Count |
 |---|---|
-| Routes (tools and skills) | 386 |
-| Routes with an authority level | 386 |
-| Routes that change state | 52 |
+| Routes (tools and skills) | 401 |
+| Routes with an authority level | 401 |
+| Routes that change state | 54 |
 | Intents owned by more than one context | 14 |
 
 An intent owned by several contexts is resolved only when the goal names the owning context.
@@ -169,8 +170,8 @@ L3 and L4 tools and the unclassified ones are not exposed at the edge; inside th
 
 | Measure | Count |
 |---|---|
-| MCP routes exposed at the edge (confirmation none) | 245 |
-| MCP routes withheld at the edge (L3, L4, unclassified) | 43 |
+| MCP routes exposed at the edge (confirmation none) | 253 |
+| MCP routes withheld at the edge (L3, L4, unclassified) | 44 |
 | MCP servers with an MCPRoute | 47 |
 
 A documented intent until the MCPRoutes are applied and the conformance probe proves an L3 tool refused at the edge.

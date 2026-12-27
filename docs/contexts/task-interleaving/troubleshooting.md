@@ -37,7 +37,7 @@ breaker** to trip; the dependencies that can fail are Postgres and Kafka.
 
 | Symptom | Likely cause | Check | Fix |
 | --- | --- | --- | --- |
-| No hint is ever issued | Any of: the site has no policy (inert); the pool copy is empty (the consumers have not caught up, the topic is empty, or fulfillment-execution is not announcing the task); the task that was completed was never announced (no `to_location`, so no position); no open task has geometry; all candidates exceed `maxDetourM`; the task types are not in `eligibleTaskTypes` | `GET /sites/{siteId}/policy` (404 `policy-not-found` = inert); `SELECT count(*), state FROM task_pool GROUP BY state`; `SELECT count(*) FROM locations WHERE x_m IS NOT NULL`; `POST /recommendations` with `fromLocation` shows what the ranker would return, and the 422 slug says which precondition fails | Declare a policy; check the consumers (`consumer running` / `kafka reader error; retrying`); wait for geometry. Note fulfillment-execution announces `TaskAvailable` today only for RELOCATE and REPLENISH tasks (see [Integration](https://iqvo.github.io/task-interleaving/docs/ecosystem/integration)), so a pool fed by the live producer contains those two types only |
+| No hint is ever issued | Any of: the site has no policy (inert); the pool copy is empty (the consumers have not caught up, the topic is empty, or fulfillment-execution is not announcing the task); the task that was completed was never announced (no `to_location`, so no position); no open task has geometry; all candidates exceed `maxDetourM`; the task types are not in `eligibleTaskTypes` | `GET /sites/{siteId}/policy` (404 `policy-not-found` = inert); `SELECT count(*), state FROM task_pool GROUP BY state`; `SELECT count(*) FROM locations WHERE x_m IS NOT NULL`; `POST /recommendations` with `fromLocation` shows what the ranker would return, and the 422 slug says which precondition fails | Declare a policy; check the consumers (`consumer running` / `kafka reader error; retrying`); wait for geometry. Note fulfillment-execution announces `TaskAvailable` today for RELOCATE, REPLENISH and sited PICK tasks (see [Integration](https://iqvo.github.io/task-interleaving/docs/ecosystem/integration)), so a pool fed by the live producer contains those three types only; PICK hints also need `PICK` in the site policy's `eligibleTaskTypes` (ADR 0012) |
 | A completion is applied but the station has no position | The completed task is not in the pool, or has no `to_location` or `site_id`: outcome `ignored` in the `event processed` log line | `SELECT * FROM task_pool WHERE task_id = '<id>'` | Nothing to fix in this service; the announcement is missing upstream |
 | A hint stays `Active` past its TTL | The expiry worker is not running or failing | `hint expiry worker running` at boot; `hint expiry sweep failed`; `SELECT count(*) FROM hints WHERE state = 'Active' AND expires_at < now()` | Restart; check the sweep error. A claim after the TTL does **not** consume the hint (the domain refuses it), only the sweep expires it |
 | A claim did not consume the hint | The claimed task is not one of the hint's candidates, the claimer is another station, or the claim time is before the hint was issued or at or after `expires_at` | Outcome `applied` but the hint unchanged in `GET /hints/{hintId}` | Expected behaviour: the hint is advisory |
@@ -54,7 +54,7 @@ breaker** to trip; the dependencies that can fail are Postgres and Kafka.
 | Messages appear on `<topic>.dlq` | A transient failure outlasted 5 attempts, or a payload that can never be applied (malformed `data`, `task_id` missing, `site_id` or `from_location` missing on `TaskAvailable`, `xM`/`yM`/`zM` missing, non-finite coordinate) | Read the `x-dlq-error` header; the log lines `dead-lettering` | Fix the producer or the cause, then re-publish the value to the source topic (see [Runbook](/contexts/task-interleaving/runbook#routine-procedures)). A message that is not a CloudEvent, or has a type this service does not handle, is **not** dead-lettered: it is skipped with a WARN |
 | Consumed events seem ignored | Outcome `duplicate` (the id was already claimed in `processed_events`), `stale` (older than the copy), or `ignored` | The `outcome` field of `event processed` | Expected idempotency. To force a re-application, see the rebuild procedure in the Runbook |
 | ERROR `consumer stopped; restarting` | The Kafka reader failed (not a cancellation), typically an unreachable broker; the consumer is run again after 1 s | The `error` field | None needed; the offset is only committed after a successful handling, so nothing is lost. Persistent restarts mean the broker is down |
-| Nothing consumes `warehouse.task-interleaving.events` | No consumer exists yet: fulfillment-execution does not read `InterleavingHintIssued` | [Integration](https://iqvo.github.io/task-interleaving/docs/ecosystem/integration) | Not a fault of this service |
+| `claimNext` order in fulfillment-execution does not follow an issued hint | The hint is advisory: fulfillment-execution uses it only as a tie-break inside one priority band and ignores it when absent, expired or unknown (its ADR 0051); or its `InterleavingHintIssued` consumer (group `TASK_INTERLEAVING_CONSUMER_GROUP`, `fulfillment-execution-interleaving` in `warehouse-infra`) lags | `outbox_events` rows for `warehouse.task-interleaving.events` published; the lag of that group on the topic | [Integration](https://iqvo.github.io/task-interleaving/docs/ecosystem/integration). Not a fault of this service unless the rows stay unpublished |
 
 ## REST problem types
 
@@ -73,24 +73,32 @@ are the catalogue in `internal/adapters/inbound/http/errors.go`.
 | 400 | `idempotency-key-required` | `POST /recommendations` without an `Idempotency-Key` | Send a unique key per logical request |
 | 400 | `idempotency-key-invalid` | `POST /recommendations` with an `Idempotency-Key` that is not 1 to 128 printable ASCII characters | Send a UUID |
 | 404 | `policy-not-found`, `hint-not-found`, `station-not-found` | Unknown resource. `policy-not-found` means the site is **inert**; `station-not-found` means no completion was ever recorded for it | Normal for a new site or station |
-| 409 | `concurrent-modification` | Two writers raced on one aggregate; the loser's version guard failed | Re-read and retry |
-| 409 | `idempotency-key-reused` | Same `Idempotency-Key` with a different method, path or body | A client bug, do not retry blindly: use a new key, or resend the original request to get the stored answer |
+| 409 | `concurrent-modification` | Two writers raced on one aggregate; the loser's version guard failed (RETRYABLE) | Re-read and retry |
+| 409 | `idempotency-key-reused` | Same `Idempotency-Key` with a different method, path or body, while a stored answer (a success or a FINAL refusal) exists for the key | A client bug, do not retry blindly: use a new key, or resend the original request to get the stored answer. A key released by a RETRYABLE refusal never answers this: a different body is a new request |
 | 412 | `version-mismatch` | `PUT /sites/{siteId}/policy` with a stale or missing `If-Match` on an existing policy, or with an `If-Match` on a site that has none; an `If-Match` that is not a version (`*`, `W/"1"`) also counts as stale | `GET` the policy and send its `ETag` as `If-Match` |
-| 422 | `policy-not-declared` | `POST /recommendations` for a site without a policy | Declare one |
+| 422 | `policy-not-declared` | `POST /recommendations` for a site without a policy (RETRYABLE: not stored, the key is released) | Declare one, then resend the same request with the same key |
 | 422 | `origin-unknown` | The origin location has no known geometry in the layout copy (`detail` names it) | Wait for or feed `LocationGeometryUpdated`; try another `fromLocation` |
-| 422 | `station-position-unknown` | No `fromLocation` given and the station has no recorded position | Send `fromLocation` |
+| 422 | `station-position-unknown` | No `fromLocation` given and the station has no recorded position (RETRYABLE: not stored, the key is released) | Send `fromLocation`, or retry once the station has completed a task |
 | 500 | `internal-error` | Unmapped error or handler panic; `detail` is always `an unexpected error occurred` | Read the `request failed` / `handler panicked` log line |
 | 503 | `dependency-unavailable` | `GET /readyz` only: Postgres or the Kafka broker (no broker answers a metadata request; topics are never checked) is not usable; `detail` is `not ready: ` plus the names | See the `/readyz` row under Boot and runtime |
 
 ### Idempotency in practice
 
 - Only `POST /recommendations` is wrapped; `PUT` and `GET` never need a key.
-- A key with a stored answer replays that answer byte for byte, whatever its
-  status (2xx and 4xx are stored), and adds the response header
-  `Idempotency-Replayed: true` (a first execution never carries it). A 5xx is
-  never stored, so the same key can retry real work.
+- A key with a stored answer replays that answer byte for byte and adds the
+  response header `Idempotency-Replayed: true` (a first execution never carries
+  it). A 2xx is stored; so is a refusal whose problem type is FINAL (a function
+  of the request alone: the `400`s). A RETRYABLE refusal (`policy-not-declared`,
+  `origin-unknown`, `station-position-unknown`, `concurrent-modification`, the
+  404s, `version-mismatch`) and a 5xx are never stored: the key is released and
+  the same request under the same key executes again; a different body under a
+  released key is a new request (ADR 0013).
 - The middleware runs the handler inside the unit of work and rolls it back on
-  a 4xx or 5xx; the 4xx answer is then stored on its own. Two concurrent
-  requests with one new key both run, and the first to store wins; the loser
-  rolls back and replays the winner's answer.
-- Nothing purges `idempotency_keys`, so a key is remembered indefinitely.
+  any refusal or 5xx; a FINAL refusal is then stored on its own. Two concurrent
+  requests with one new key both run (there is no in-flight lock), and the first
+  to store wins; the loser rolls back and replays the winner's answer. When the
+  first ends RETRYABLE nothing is stored and each copy is answered by its own
+  execution.
+- A stored answer is kept for 24 hours only: an expired key is a new request
+  again, and its row is deleted by the hourly retention purge (ADR 0013
+  Amendment 2), so `idempotency_keys` does not grow with traffic.

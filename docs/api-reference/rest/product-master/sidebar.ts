@@ -32,6 +32,18 @@ const sidebar: SidebarsConfig = {
           label: "Get a product",
           className: "api-method get",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/product-master/declare-product-shelf-life",
+          label: "Declare the shelf life of a product",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/product-master/get-product-shelf-life",
+          label: "Get the shelf life of a product",
+          className: "api-method get",
+        },
       ],
     },
     {
@@ -121,6 +133,18 @@ const sidebar: SidebarsConfig = {
           id: "api-reference/rest/product-master/record-pack-level-measurement",
           label: "Record a measurement of one pack",
           className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/product-master/declare-pack-level-stacking",
+          label: "Declare the stacking of a pack level",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/product-master/get-pack-level-stacking",
+          label: "Get the stacking of a pack level",
+          className: "api-method get",
         },
       ],
     },

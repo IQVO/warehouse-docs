@@ -2,7 +2,7 @@
 id: use-cases
 title: Use cases & ports
 sidebar_label: Use cases & ports
-description: The nineteen application-layer use cases, the outbound ports they depend on, and the adapters that satisfy them.
+description: The application-layer use cases (including the three WorkBatch ones), the outbound ports they depend on, and the adapters that satisfy them.
 ---
 
 # Use cases & ports
@@ -16,14 +16,14 @@ The application layer is one struct per use case, each holding its
 dependencies as plain fields. There is no DI container and no base class. Each
 use case depends only on the domain and on `ports` — never on an adapter.
 
-## The nineteen use cases
+## The use cases
 
 One file each in `internal/application/usecases/`.
 
 | # | Use case | Signature (abridged) | Raises | Endpoint |
 | --- | --- | --- | --- | --- |
 | 1 | `CreateTask` | `Execute(ctx, taskType, cpt, orderRef, required, fragile, giftWrap) (*Task, error)`; `ExecuteRelocation(ctx, cpt, orderRef, required, RelocationMove)` for RELOCATE work; `ExecuteReplenishment(ctx, cpt, orderRef, required, ReplenishmentMove)` for REPLENISH work ([ADR-0050](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0050-replenish-tasks-execute-pick-face-replenishment.md)) | `TaskCreated` | `POST /tasks` (behind the `Idempotency-Key` middleware when Postgres is wired, ADR-0028; RELOCATE and REPLENISH are not creatable there); also the `WorkReleased` consumer and `ArriveAtRebin` |
-| 2 | `ClaimNext` | `Execute(ctx, stationId, taskType) (*Task, error)` | `TaskClaimed` | `POST /stations/{stationId}/task-claims` |
+| 2 | `ClaimNext` | `Execute(ctx, stationId, taskType) (*Task, error)`; with `RequireCheckIn` (`CLAIM_REQUIRES_CHECKIN=true`) an empty station is refused with `ErrStationNotCheckedIn` ([ADR-0071](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0071-work-is-claimed-only-at-a-checked-in-station.md)) | `TaskClaimed` | `POST /stations/{stationId}/task-claims` |
 | 3 | `RenewLease` | `Execute(ctx, taskId, stationId) error` | — | `POST /tasks/{id}/lease-renewals` |
 | 4 | `CompleteTask` | `Execute(ctx, taskId, stationId) error`; `ExecuteWith(ctx, taskId, stationId, RelocationConfirmation) error` for a RELOCATE task ([ADR-0047](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0047-relocate-tasks-execute-slot-plan-moves.md)) or a REPLENISH task ([ADR-0050](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0050-replenish-tasks-execute-pick-face-replenishment.md)) | `TaskCompleted` (a RELOCATE task's carries the executed move: `sku`, `from_bin`, `to_bin`, `quantity`, `relocation_ref`; a REPLENISH task's the same with `request_ref`) | `POST /tasks/{id}/completions` (optional `quantity`, `fromBin`, `toBin`); MCP `complete_task` (same optional inputs) |
 | 5 | `SealPackage` | `Execute(ctx, taskId, stationId, contents) (*Package, error)` | `PackageSealed` | `POST /tasks/{id}/package-seals` |
@@ -41,12 +41,17 @@ One file each in `internal/application/usecases/`.
 | 17 | `GetPackagesByOrderRef` | `Execute(ctx, orderRef) ([]*Package, error)` | — | `GET /packages?orderRef=` ([ADR-0033](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0033-package-read-model.md)) |
 | 18 | `ApplyWorkReleased` | `Execute(ctx, WorkReleasedRequest) error` | `TaskCreated` (via `CreateTask`, once per CloudEvents `id`) | Kafka `WorkReleased` on `warehouse.work-planning.events`. Claims the event id in `processed_events`, resolves `path_id` through the catalogue (unknown path = error, retried then dead-lettered), saves the task, all in ONE `UnitOfWork` ([ADR-0036](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0036-transfer-task-types-and-facts.md)). RELOCATE-path work must carry `data.relocation` and nothing else may; a violation is `ErrRelocationMoveMissing` / `ErrRelocationMoveOnOtherPath` ([ADR-0047](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0047-relocate-tasks-execute-slot-plan-moves.md)); REPLENISH-path work must carry `data.replenishment` and nothing else may, a violation is `ErrReplenishmentMoveMissing` / `ErrReplenishmentMoveOnOtherPath` ([ADR-0050](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0050-replenish-tasks-execute-pick-face-replenishment.md)) |
 | 19 | `ApplyProductClassified` | `Execute(ctx, ProductClassifiedRequest) error` | — | Kafka `ProductClassified` on `warehouse.product-master.events`, only with `PRODUCT_CLASSIFICATION_MODE=kafka`. Claims the event id and runs the version-guarded `UpsertIfNewer` into `product_classification_copy` in ONE `UnitOfWork` ([ADR-0039](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0039-product-classification-local-copy.md)) |
+| 20 | `FormWorkBatch` | `Execute(ctx, stationId) (*FormWorkBatchOutcome, error)` | `WorkBatchFormed` | `POST /stations/{stationId}/work-batches`. Behind `PICK_BATCH_MODE=on`; any other mode returns `ErrBatchModeOff` (`503 batch-mode-off`). Claims the anchor through the same claimer as `ClaimNext`, then the hinted companions (per-task compare-and-set), forms the `WorkBatch` and saves it with the event in one `UnitOfWork`; an anchor without a pick face is claimed as an ordinary task and no batch forms ([ADR-0063](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md)). |
+| 21 | `RenewWorkBatchLease` | `Execute(ctx, batchId) error` | — | `POST /work-batches/{batchId}/lease-renewals`. LeaseTogether: renews every open member's task lease; every member is attempted even when one fails. |
+| 22 | `GetWorkBatch` | `Execute(ctx, batchId) (*WorkBatch, error)` | — | `GET /work-batches/{batchId}`; MCP `get_work_batch`. `ErrBatchNotFound` is `404 batch-not-found`. |
 
 Source: `internal/application/usecases/` (one file per use case;
 `consume_work_released.go` holds `ApplyWorkReleased`). The scheduler for
 `ExpireLeases` and `SweepCPTMisses` is the chart's sweeps CronJob, which calls
 the two REST endpoints every 5 minutes
 ([ADR-0037](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0037-sweeps-scheduled-by-cronjob-default-on.md)).
+
+`CompleteTask` and `ExpireLeases` also keep a task's work batch in step when a `WorkBatchRepo` is wired: a completion marks the member `COMPLETED` (the last one completes the batch and raises `WorkBatchCompleted`), and a lease expiry detaches the member (the last detach abandons the batch and raises `WorkBatchAbandoned`); each raises its batch event alongside the task's own events ([ADR-0063](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md)).
 
 The MCP tools `find_claimable_work` and `diagnose_stuck_tasks` read
 `TaskRepo` directly through a narrow query port (`mcp.TaskQueries`) rather
@@ -216,8 +221,9 @@ published.
 
 ## The outbound ports
 
-All in `internal/application/ports/ports.go` (plus the deliberately
-unimplemented `EquipmentCommandPort` in `equipment.go`, ADR-0015). The
+All in `internal/application/ports/ports.go` (plus the
+`EquipmentCommandPort` in `equipment.go`, ADR-0015, implemented by the
+material-flow-control REST adapter, ADR-0067). The
 application layer depends on these interfaces; adapters implement them.
 
 | Port | Methods | Implemented by |

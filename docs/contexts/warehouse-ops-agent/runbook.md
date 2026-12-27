@@ -50,26 +50,43 @@ listed so nobody goes looking for them:
 | Resources | requests `100m` / `128Mi`, limits `500m` / `256Mi` | `values.yaml` |
 | Security context | non-root user `1000`, all capabilities dropped, no privilege escalation | `values.yaml` |
 
-### In the kind cluster (warehouse-infra)
+### In the k3s cluster (warehouse-infra)
 
-warehouse-infra's `terraform/ops-agent.tf` computes the Helm values and
-ArgoCD owns the release (`terraform/argocd-apps.tf`); there is no
-`helm_release` for it any more. That overlay:
+warehouse-infra deploys the agent onto its k3s cluster (kube context
+`k3s-multipass`; kind is banned there, its ADR 0011). ArgoCD owns the release;
+the Helm values are the file `helm-values/warehouse-ops-agent.yaml` of
+warehouse-infra (no `terraform/ops-agent.tf` any more), and Terraform
+(`terraform/20-apps/main.tf`) adds only the image repository and tag and the
+Anthropic Secret. That values file:
 
-- pulls `ghcr.io/iqvo/warehouse-ops-agent:latest` with `pullPolicy: Always`;
-- sets every MCP endpoint from `terraform/mcp.tf` when `deploy_mcp_servers`
-  is true, and every `restUrls.*` and `reportsUrls.*` to the in-cluster
-  Services;
-- runs `llm.mode = "shadow"` with `credentials.existingSecret =
-  "warehouse-ops-agent-anthropic"`, a Terraform-managed Secret filled from
+- sets every one of the 28 upstream MCP endpoints (`upstreams.<name>.endpoint`)
+  and every `restUrls.*` and `reportsUrls.*` to the in-cluster Services, and
+  `upstreams.workforceManagement.a2aEndpoint` for the labor-reallocation act
+  slice;
+- sets `WES_WORK_PLANNING_A2A_URL` and `EXCEPTION_MANAGEMENT_A2A_URL` through
+  `extraEnv`, which switches the release act slice on (and the advisory
+  exception context, ADR 0028);
+- runs `llm.mode: shadow` with `credentials.existingSecret:
+  warehouse-ops-agent-anthropic`, a Terraform-managed Secret filled from
   `var.anthropic_api_key`;
-- routes `/api/warehouse-ops-agent` through Kong with the prefix stripped,
-  so `http://localhost:8000/api/warehouse-ops-agent/daily-brief` reaches the
-  router as `/daily-brief`.
+- sets `prometheus.url` (`http://prometheus-server.observability.svc.cluster.local:9090`)
+  and `runtimeSignals.lokiUrl` (`http://loki.observability.svc.cluster.local:3100`),
+  so `GET /runtime-signals` reads real telemetry there (see
+  [Troubleshooting](/contexts/warehouse-ops-agent/troubleshooting));
+- enables `gatewayApi` with `stripPath: true`: the `HTTPRoute`
+  `warehouse-ops-agent` routes `/api/warehouse-ops-agent` through Kong with the
+  prefix stripped, so `http://localhost:8000/api/warehouse-ops-agent/daily-brief`
+  reaches the router as `/daily-brief`, and the chart's second route
+  `warehouse-ops-agent-act` carries `/api/warehouse-ops-agent/act` and
+  `/api/warehouse-ops-agent/labor-reallocation` with the GET/OPTIONS-only
+  `cors-readonly` plugin.
 
-It sets neither `prometheus.url` nor `runtimeSignals.lokiUrl`, so
-`GET /runtime-signals` reports zeros there (see
-[Troubleshooting](/contexts/warehouse-ops-agent/troubleshooting)).
+The image is `ghcr.io/iqvo/warehouse-infra/warehouse-ops-agent:<sha>-arm64`
+from the lock file `terraform/targets/k3s.images.yaml`.
+Read on the live cluster on 2026-11-10 with read-only `kubectl`: the Deployment
+runs `ghcr.io/iqvo/warehouse-infra/warehouse-ops-agent:e33eb99-arm64`, its
+`PROMETHEUS_URL` and `LOKI_URL` are the two URLs above, and the two
+`HTTPRoute`s above exist.
 
 ## Probes and startup
 
@@ -100,7 +117,13 @@ Startup order in `cmd/agent/main.go` (`run`):
    status 1. In `shadow` or `on` mode it then calls `tools/list` on the
    allow-listed upstreams, bounded by 15 s. A failed discovery is logged
    (`llm reasoner: tool discovery failed for an upstream`) and is not fatal.
-6. Log `warehouse-ops-agent listening` with one
+   The `llm reasoner configured` line names the resolved model (the
+   `claude-sonnet-4-5` default when `LLM_MODEL` is empty).
+6. In `shadow` mode only, start the shadow sampler in its own goroutine
+   (`llm shadow sampler started`, with `interval` and `paths`). It never
+   delays readiness, takes its first sample one interval later, and stops
+   when the server has drained ([ADR 0038](https://github.com/IQVO/warehouse-ops-agent/blob/develop/docs/docs/adr/0038-shadow-sampler-and-genai-telemetry.md)).
+7. Log `warehouse-ops-agent listening` with one
    `*_endpoint_configured` boolean per MCP upstream and the number of path
    targets, then serve.
 
@@ -126,7 +149,10 @@ calls per path target (five when warehouse-planning is configured), each
 over a fresh MCP session with a 10 s timeout.
 In `shadow` or `on` mode each flow-balance request also makes up to six
 Anthropic calls, and the circuit breaker is per process, so every replica
-trips independently.
+trips independently. In `shadow` mode every replica also runs its own shadow
+sampler: one reasoner run per sampleable path target plus one daily brief
+every `LLM_SHADOW_SAMPLE_INTERVAL` (default 15 m), so N replicas sample N
+times.
 
 ## Upstream dependencies at a glance
 
@@ -178,7 +204,11 @@ should read `true`, and `GET /master-data-gaps` should stop answering
    `tools` list shows which allow-listed tools were discovered.
 3. In `shadow`, compare `ops_agent_llm_agreement_total{agree="true"}` with
    the total for `use_case="flow_balance_advisory"` before moving to `on`
-   ([Observability](/contexts/warehouse-ops-agent/observability)).
+   ([Observability](/contexts/warehouse-ops-agent/observability)). The shadow sampler supplies these
+   samples without organic traffic (`trigger="sampler"`); one
+   `llm shadow sample` log line per sample shows its `goal_id`, `pathId` and
+   `outcome`. Tune the rate with `llm.shadowSampleInterval` (at least `1m`),
+   and watch the spend on `gen_ai_client_token_usage`.
 4. To stop calling the model immediately, set `llm.mode` back to `off`.
    The deterministic policy is unchanged by the mode.
 
@@ -186,8 +216,8 @@ should read `true`, and `GET /master-data-gaps` should stop answering
 
 Update the key in the Secret the chart reads: `credentials.anthropicApiKey`
 (chart-managed Secret) or the external Secret named by
-`credentials.existingSecret` (in the kind cluster, `TF_VAR_anthropic_api_key`
-then `terraform apply` rewrites `warehouse-ops-agent-anthropic`). The key is
+`credentials.existingSecret` (in the k3s cluster, `TF_VAR_anthropic_api_key`
+then `terraform apply` of warehouse-infra's `terraform/20-apps` rewrites `warehouse-ops-agent-anthropic`). The key is
 read once at startup, so restart the Deployment afterwards. A chart-managed
 Secret change rolls the pod by itself through `checksum/secret`; an
 external Secret does not.

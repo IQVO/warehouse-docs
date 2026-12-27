@@ -12,7 +12,7 @@ This page is a copy of [`docs/docs/ddd/use-cases.md`](https://github.com/IQVO/in
 :::
 
 
-Nineteen use cases, one struct each, in `internal/application/usecases`. Each
+Twenty use cases, one struct each, in `internal/application/usecases`. Each
 depends only on the domain and on `application/ports` — never on an adapter.
 Dependencies are plain struct fields, wired once per binary in
 `cmd/inventory/main.go` (REST) and `cmd/mcp/main.go` (MCP, which wires
@@ -32,7 +32,7 @@ Dependencies are plain struct fields, wired once per binary in
 | 10 | `RegisterBin` | `PUT /bins/{binId}` | — | — (local topology master data, ADR 0025) |
 | 11 | `GetBin` | `GET /bins/{binId}` | — | — (read) |
 | 12 | `ConfirmPicksForOrder` | — (Kafka: `warehouse.fulfillment.events` `TaskCompleted`, ADR 0035, ADR 0036) | — | `StockPicked` per confirmed reservation via `ConfirmPick`: the picked line's reservation when the event carries `line_no`, otherwise only on the order's last pick (+ `ReservationExpired` via lazy expiry) |
-| 13 | `BookInboundReceiptLine` | — (Kafka: `warehouse.inbound-receiving.events` `ReceiptLineReceived`, ADR 0037) | — | `StockReceived` through `ReceiveStock` for a `Good` line (analytics topic); a `Damaged` line raises nothing |
+| 13 | `BookInboundReceiptLine` | — (Kafka: `warehouse.inbound-receiving.events` `ReceiptLineReceived`, ADR 0037) | — | `StockReceived` through `ReceiveStock` for a `Good` line (analytics topic); a `Damaged` line is held, not dropped: `HoldStock` books it as a HELD unit and raises `StockHeld` (ADR 0052) |
 | 14 | `AllocateTransferStock` | — (Kafka: `warehouse.network-inventory-planning.events` `TransferAllocationRequested`, ADR 0030) | — | `TransferStockAllocated` or `TransferStockAllocationRejected` (integration topic, through the outbox) |
 | 15 | `StageTransferReceipt` | `POST /transfers/{transferLineId}/receipt` | — | `TransferReceiptStaged` for a recognized `ALLOCATED` line (ADR 0033); a quarantine publishes nothing |
 | 16 | `StowTransferStock` | `POST /transfers/{transferLineId}/stowages` | — | `TransferStockStowed` — the only event that raises destination usable (ADR 0033) |
@@ -63,7 +63,9 @@ why the endpoint answers `202 Accepted` and not `201 Created`: there is no
 addressable resource to point a `Location` header at. The addressable resource
 — a `StockUnit` — is created later, at stow.
 
-**Fails when:** SKU is empty (400), quantity ≤ 0 (422).
+**Fails when:** SKU is empty (400 `empty-sku`), quantity ≤ 0 (422 `zero-quantity`; a
+negative quantity answers `zero-quantity` too, `NewPositiveQuantity` rejects every
+value ≤ 0).
 
 ## 2. StowStock(sku, qty, binId)
 
@@ -116,7 +118,10 @@ the aggregate is constructed *before* the bin is occupied, so an invalid stow
 never mutates bin occupancy. Bin and unit are then saved together, bin first,
 in the same transaction as the two events' outbox rows.
 
-**Fails when:** bin unknown (404), missing scan (400), quantity ≤ 0 (422), bin
+**Fails when:** bin unknown (404), missing scan (400 `empty-sku` / `empty-bin-id`:
+the handler builds the `SKU` and `BinId` value objects first, so the aggregate's
+`stow-requires-item-and-location` is unreachable over REST), quantity ≤ 0 (422
+`zero-quantity`), bin
 full (409), placement or segregation rule violated (409), a concurrent writer
 changed the bin first (409 `concurrent-modification`, ADR 0019).
 
@@ -134,6 +139,12 @@ the stow path); `http` makes the original synchronous call to facility-layout
   with `ErrHazmatZoneRequired` (409).
 - A `TemperatureSensitive` SKU stowed into a bin whose zone temperature class
   does not match is rejected with `ErrTemperatureClassMismatch` (409).
+- A stow (loose, container, case break, tote), a transfer stow or a REST
+  relocation into a bin facility-layout has taken out of service is rejected
+  with `ErrLocationOutOfService` (409 `location-out-of-service`, RETRYABLE)
+  until the bin returns; stock already in it stays booked and reservable, and
+  a completed RELOCATE or REPLENISH task is still booked
+  ([ADR 0060](https://iqvo.github.io/inventory-storage/docs/adr/0060)).
 - **Fail-open for unclassified/unknown bins:** `Known=false` (facility-layout
   has no record of that location — a 404 in `http` mode, an unseen or
   decommissioned slot in `kafka` mode) permits the stow.
@@ -181,9 +192,11 @@ The algorithm:
    (`isReplayOf`). When the request names its line (`lineNo`, ADR 0036) the line
    must match too, so two lines of one order with the same SKU and quantity stay
    two reservations; an `ACTIVE` reservation with no line still answers a
-   line-aware retry (no double hold across the deploy). This guard is
-   best-effort: two concurrent first attempts
-   can both pass it (see the code comment in `reserve_stock.go`).
+   line-aware retry (no double hold across the deploy). The whole request
+   runs in one transaction that first takes the demand lock (ADR 0059): this
+   read, its lazy expiry and the commit happen under it, so of two concurrent
+   first attempts the later one reads and returns the earlier one's
+   reservation.
 2. Load every `StockUnit` for the SKU.
 3. Sum `Usable()` across them; if the request exceeds the sum, fail early with
    `ErrInsufficientUsable` — **before** mutating anything.
@@ -203,7 +216,7 @@ A single reservation therefore **may span multiple bins** — covered by
 allocation is what makes a later revoke re-satisfiable from a different
 holding.
 
-**Fails when:** quantity ≤ 0 (422), empty `demandRef` (400
+**Fails when:** quantity ≤ 0 (422 `zero-quantity`), empty `demandRef` (400
 `missing-demand-ref`, in the handler), `lineNo` present but outside 1..2147483647 (400
 `invalid-line-no`; the use case entry point is `ExecuteForLine`, `Execute` is the
 same without a line), usable insufficient (409), SKU has no
@@ -278,7 +291,7 @@ flowchart TD
     B --> C{"counted vs system"}
     C -->|equal| D["CycleCountCompleted<br/>discrepancy: false"]
     C -->|counted above system<br/>overage| E["DiscrepancyDetected"]
-    E --> F["CycleCountCompleted<br/>discrepancy: true<br/><i>no upward reconciliation</i>"]
+    E --> F["CycleCountCompleted<br/>discrepancy: true<br/><i>+ OPEN CountOverage (ADR 0057)</i>"]
     C -->|counted below system<br/>shortfall| G["DiscrepancyDetected"]
     G --> H["mark affected units UNLOCATED<br/>+ ItemUnlocated per unit"]
     H --> I["CycleCountCompleted<br/>discrepancy: true"]
@@ -286,10 +299,15 @@ flowchart TD
 
 Two deliberate choices are visible here:
 
-- **Overage is reported, never auto-reconciled.** More stock present than
+- **Overage is recorded, never auto-booked.** More stock present than
   recorded means goods entered without a receipt; inventing `StockUnit`s to
-  match would corrupt the ledger. The discrepancy is raised for a separate
-  receiving/audit process.
+  match would corrupt the ledger, and the count carries no SKU. The surplus
+  is saved as an `OPEN` `CountOverage` (one per SKU of the optional `lines`
+  breakdown) and `ReconcileCountOverage` settles it: APPROVE books a loose
+  stock unit in the counted bin under the rules of a stow
+  (`BinStockLevelChanged` COUNT, `CountOverageReconciled`), REJECT books
+  nothing (`CountOverageRejected`); a decided overage is 409
+  `count-overage-closed` ([ADR 0057](https://iqvo.github.io/inventory-storage/docs/adr/0057-cycle-count-overage-reconciliation)).
 - **Shortfall marks whole units `UNLOCATED`**, not partial quantities. It is a
   conservative simplification that under-reports usable rather than
   over-reporting it, and it is recorded as such in the code.
@@ -467,9 +485,10 @@ Turns a counted receipt line from inbound-receiving into staged stock. A
 `condition=Good` line runs the **existing `ReceiveStock`** (rules are not
 duplicated): `StockReceived` on the analytics topic, the quantity staged and
 not yet usable, stow still the RF action — the same effect as
-`POST /stock-receipts`. A `Damaged` line is claimed but **not booked** in v1
-(outcome `DAMAGED_NOT_BOOKED`, INFO log, counted in
-`inventory.inbound_receipt_units{outcome=damaged_not_booked}`); units are
+`POST /stock-receipts`. A `Damaged` line is **held, not dropped** (outcome `HELD`,
+[ADR 0052](https://iqvo.github.io/inventory-storage/docs/adr/0052)): `HoldStock` books it as a HELD unit and raises `StockHeld` in the
+same transaction; it is counted in
+`inventory.inbound_receipt_units{outcome=held}`; units are
 counted only after the transaction commits, so a rolled-back attempt never
 inflates the counter.
 

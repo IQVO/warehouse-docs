@@ -440,6 +440,9 @@ Omitted from the diagram:
 
 ## Edge table
 
+Edges added on `develop` after the last pinned release are in
+[On develop, not yet in the reference images](#on-develop-not-yet-in-the-reference-images).
+
 ### Kafka (integration topics)
 
 | # | Upstream → Downstream | Pattern (U / D) | Technology | Status | Source |
@@ -917,6 +920,42 @@ different pattern for the downstream side. The edge table shows both:
   running cluster.
 - The retail-network ADR is `network-fulfillment` ADR **0009**. It was
   renumbered from 0002, and 0002 is now a "Moved" stub.
+
+## On develop, not yet in the reference images
+
+Re-read on 2026-12-27. "Pinned image" means the image tag recorded for the
+application in warehouse-infra `terraform/targets/k3s.images.yaml` (release run
+51986295614). The cluster itself was not queried. An edge is listed here when
+its code is on `develop` and at least one end is missing from the pinned images,
+or its switch is not set in warehouse-infra. The diagram above does not draw
+these edges.
+
+| # | Upstream → Downstream | Events | State |
+| --- | --- | --- | --- |
+| K80 | `equipment-management` → `fulfillment-execution` | `EquipmentSignedOn`, `EquipmentSignedOff`, `EquipmentAvailabilityChanged` | Consumer code is in the pinned `fulfillment-execution` image; `EQUIPMENT_CONSUMER_GROUP` is not set. `equipment-management` is not registered in `terraform/apps.yaml`, so nothing publishes. |
+| K81 | `facility-layout` → `fulfillment-execution` | `AisleAccessProfileDeclared`, `LocationSlotHandlingUnitDeclared`, location slot facts | Both ends are in the pinned images; `FACILITY_LAYOUT_CONSUMER_GROUP` and `EQUIPMENT_REQUIREMENTS` are not set, so wired-but-unused. |
+| K82 | `fulfillment-execution` → `wes-work-planning` | `PickShortReported` (fulfillment-execution ADR 0080) | Built on `develop`, in neither pinned image. |
+| K83 | `wes-work-planning` → `warehouse-planning` | `PathBacklogObserved` (wes-work-planning ADR 0060) | Built, not in the pinned images; off by default (`PATH_BACKLOG_INTERVAL`). |
+| K84 | `workforce-management` → `warehouse-planning` | `PathHeadcountSampled` (workforce-management ADR 0049) | Built, not in the pinned images; off by default (`PATH_HEADCOUNT_INTERVAL`). |
+| K85 | `warehouse-planning` → `workforce-management` | `PathProjectionUpdated` (warehouse-planning ADR 0031) | Built, not in the pinned images; the projection and `MOVE_RECOMMENDATIONS_ENABLED` are off. `CutoffAtRisk` and `CutoffRiskCleared` have no consumer. |
+| K86 | `pick-face-replenishment` → `wes-work-planning` | `ReplenishmentPriorityRaised` (wes-work-planning ADR 0061) | Built, not in the pinned images. |
+| K87 | `product-master` → `outbound-shipping` | `ProductStackingDeclared` and pack-level facts (outbound-shipping ADR 0020) | Built, not in the pinned images; `PRODUCT_CONSUMER_GROUP` is not set. |
+| K88 | `warehouse-planning` → `workforce-scheduling` | `LabourPlanCommitted` | `warehouse-planning` publishes it from its pinned image; `workforce-scheduling` is not registered in `terraform/apps.yaml`. |
+| K89 | `workforce-management` → `workforce-scheduling` | `AssociateShiftStarted`, `AssociateShiftEnded` | Built; `workforce-scheduling` is not deployed. |
+
+`workforce-scheduling` and `equipment-management` are built on `develop` and are
+not part of the diagram or of the twenty contexts documented here.
+`equipment-management` also ships a read-only MCP server (its ADR 0014,
+`mcp.enabled` false by default), and `warehouse-floor-client` has the sign-on,
+pre-use check, defect report and sign-off screens for it on `develop`
+([floor-client ADR 0002](https://github.com/IQVO/warehouse-floor-client/blob/develop/docs/docs/adr/0002-equipment-sign-on-in-the-floor-client.md)).
+Published
+with no consumer in the fleet's code: inventory-storage's `CountTaskRaised` and
+`CountTaskCompleted`, `LabourMoveRecommended`, `DespatchAdviceIssued`,
+`PalletBuildPlanned` and `ProductShelfLifeDeclared`. The retail-network edges of
+the same period (disruptions, delivery holds, route offers, sort plans and
+containers) are described on each context's page in the
+[network section](/network/contexts).
 
 ## Upstream: retail-network
 

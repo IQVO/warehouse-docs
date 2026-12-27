@@ -73,6 +73,21 @@ Every error is `application/problem+json` with
 | `409 concurrent-modification` | the plan's `version` changed between load and save | re-fetch and retry |
 | `500 internal-error` | anything unmapped, typically a Postgres outage or a query hitting `statement_timeout = 5s`. The detail is generic; the cause is in the `request failed` log line | check the log and the database |
 
+### Which refusals are replayed under the same `Idempotency-Key`
+
+Only an answer that was final for the request is stored and replayed
+(ADR 0016). A RETRYABLE refusal — `400 invalid-site-id` (no `siteId` and no
+default site configured), `409 approved-plan-conflict`, `409
+concurrent-modification` — is NOT stored: its key is released, so a retry with
+the same key executes the work again, and a different body under that key is a
+new request, not `409 idempotency-key-reused`. A FINAL refusal (`plan-not-found`,
+`plan-not-draft`, every request-validation slug) is stored and replayed
+byte-identically with `Idempotency-Replayed: true`; the same key with a
+different body is then a `409 idempotency-key-reused`. A 5xx is never stored.
+Automation may retry a released key immediately; a person who sees
+`approved-plan-conflict` or `concurrent-modification` should re-read the plan
+and retry consciously.
+
 There is no `412` in this service: no endpoint takes `If-Match` or returns
 an `ETag`. A browser call blocked before it reaches the API is CORS: add the
 console's origin to `CORS_ALLOWED_ORIGINS`.
@@ -93,7 +108,7 @@ console's origin to `CORS_ALLOWED_ORIGINS`.
 | `relocation matched no slot-plan move` | a relocation of no known move: `reason=unknown-plan` / `unknown-move` / `sku-mismatch` (the move reference names something this context does not have), `no-current-plan` / `no-matching-move` (no reference and the bins match no move of the site's Approved plan), `plan-not-approved`, `site-mismatch`, `reason-not-slotting` (the relocation's `reason` is not `SLOTTING`; checked first, before any plan is read) | the `source_ref`, `plan_id`, `reason` fields; `GET /slot-plans/{planId}` | expected for manual, consolidation and replenishment relocations; for slot-plan moves compare the RELOCATE task's `relocation_ref` with the plan's moves (`move_seq` is the 0-based position in the plan's SKU-ordered moves) |
 | `GET /slot-plans/{planId}` shows `movesExecuted: 0` although moves were done on the floor | the StockRelocated consumer is behind (the consumer always runs; it is not switched off) | `consumer running ... topic=warehouse.inventory.events`; group lag of `RELOCATION_CONSUMER_GROUP` | [execution progress](/contexts/slotting-optimization/runbook#execution-progress-adr-0010) |
 | `skipping a message that is not a valid CloudEvent` | a producer sent a non-CloudEvents value (e.g. the retired flat envelope) | the `topic` field | fix the producer; the message is committed past and lost for this copy |
-| `skipping an event that can never be applied` | the payload decoded but failed validation (bad SKU, unknown `state`, `version` below 1, unknown temperature class, negative capacity) | `type`, `event_id`, `error` | fix the producer's data; it is not retried |
+| `skipping an event that can never be applied` | the payload decoded but failed validation (bad SKU, unknown `state`, `version` below 1, unknown temperature class, negative capacity, a capacity above 1e9 kg or 1e6 m3) | `type`, `event_id`, `error` | fix the producer's data; it is not retried |
 | A new group id replays nothing | claims in `processed_events` are keyed by consumer name (`slotting-demand`, `slotting-product`, `slotting-layout`, `slotting-relocation`), not by group | `outcome=duplicate` for every message | follow [Rebuild a local copy](/contexts/slotting-optimization/runbook#rebuild-a-local-copy-from-the-producers-topics) |
 | A laptop consumer "steals" partitions from the cluster | the same group id on the shared broker | `kafka-consumer-groups.sh --describe` shows your host | use a group id nobody else uses |
 
@@ -110,7 +125,7 @@ console's origin to `CORS_ALLOWED_ORIGINS`.
 | `400 invalid-report-range` | `from` / `to` not RFC 3339, `from` not before `to`, or more than 366 days | the `detail` | fix the range (omit both for the last 30 days) |
 | `400 invalid-report-granularity` | `granularity` other than `day` | | omit it or send `day` |
 | `500 report-store-error` | the analytical query failed (database down, `statement_timeout = 15s` reached) | the `report query failed` ERROR line | fix the database or shorten the range |
-| `GET http://localhost:8000/api/slotting-optimization/reports/...` is `404` in the kind cluster | the chart renders no Kong route for the reports Service; the request reaches `cmd/api`, which has no `/reports` route | `kubectl get httproute -n warehouse-systems` | read the reports in-cluster (`port-forward svc/slotting-optimization-reports 8092:80`); a route needs a chart change |
+| `GET http://localhost:8000/api/slotting-optimization/reports/...` is `404` in the k3s cluster | the chart renders no Kong route for the reports Service; the request reaches `cmd/api`, which has no `/reports` route | `kubectl get httproute -n warehouse-systems` | read the reports in-cluster (`port-forward svc/slotting-optimization-reports 8092:80`); a route needs a chart change |
 | Plans generated before the analytics stream existed have no approval latency | ADR 0006: a plan is only visible from the events the topic still holds | `slot_plan_facts.generated_at IS NULL` | expected |
 
 ## What does not exist

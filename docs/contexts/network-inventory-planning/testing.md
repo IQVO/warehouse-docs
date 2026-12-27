@@ -18,28 +18,44 @@ This page is a copy of [`docs/docs/development/testing.md`](https://github.com/I
 | --- | --- | --- | --- | --- |
 | Unit | `internal/domain/**`, `internal/application/**`, `internal/analytics/report`, adapters with fakes, `cmd/*/main_test.go` | 338 `func Test...` across the module (unit, integration and fitness together) | `make test` | nothing |
 | HTTP adapter (httptest) | `internal/adapters/inbound/http/*_test.go` | handler, approve, simulate, transfers read, rebalance runs, policy/lane catalogues, reports, OTel metric and OpenAPI-contract tests | `make test` | nothing |
-| BDD acceptance (godog/Gherkin, ADR 0011) | `features/*.feature`, steps in `features_test.go`, `features_saga_test.go`, `features_facts_test.go`, `features_reports_test.go` | **8 feature files, 107 `Scenario`/`Scenario Outline` blocks, 188 executed scenarios, 1361 steps** | `make bdd` (also part of `make test`) | nothing (in-memory world) |
+| BDD acceptance (godog/Gherkin, ADR 0011) | `features/*.feature`, steps in `features_test.go`, `features_saga_test.go`, `features_facts_test.go`, `features_reports_test.go`, `features_catalogue_test.go`, `steps_rules_test.go` | **17 feature files, 236 `Scenario`/`Scenario Outline` blocks, 460 executed scenarios, 3413 steps** | `make bdd` (also part of `make test`) | nothing (in-memory world) |
 | Integration (testcontainers) | files tagged `//go:build integration` | 16 files | `make integration` | Docker |
 | Architecture fitness | `internal/architecture` | 14 tests | `make arch-test` | nothing |
-| Mutation | gremlins over `internal/domain/transfer`, `internal/analytics/report`, `internal/domain` | — | `make mutation`, `make mutation-full` | `gremlins` v0.6.0 |
+| Mutation | gremlins once per `internal/domain/*/` package (`packlevel`, `planning`, `transfer`) and `internal/analytics/report`; `internal/domain` whole in `mutation-full` | `.gremlins.yaml` | `make mutation`, `make mutation-full` | `gremlins` v0.6.0 |
 | Console remote | `web/src/**/*.test.ts(x)` (vitest + Testing Library) | — | `npm test` in `web/` | Node 22 and a sibling `warehouse-ui-kit` checkout |
 
 The BDD numbers come from a local run of `go test -run TestFeatures -count=1 -v .`
-on this branch: `188 scenarios (188 passed)`, `1361 steps (1361 passed)`.
+on this branch: `460 scenarios (460 passed)`, `3413 steps (3413 passed)`.
 
 ### BDD feature files
 
 | File | Scenario blocks | Covers |
 | --- | --- | --- |
 | `features/analytics_reports.feature` | 22 | the five `/reports/*` routes, ranges, redelivery |
-| `features/transfer_approval.feature` | 22 | approval, idempotency, fail-closed refusals, problem types |
+| `features/transfer_approval.feature` | 24 | approval, idempotency, fail-closed refusals, problem types |
 | `features/proposal_generation.feature` | 15 | planner rules on `POST /v1/transfer-proposal-runs` |
-| `features/transfer_lifecycle.feature` | 13 | allocation, rejection, pick, dispatch, arrival, stow |
+| `features/transfer_lifecycle.feature` | 21 | allocation, rejection, pick, dispatch, arrival, stow |
 | `features/transfer_queries.feature` | 12 | `GET /v1/transfers` filters, paging, 400/404/503 |
-| `features/simulation.feature` | 11 | fail-closed simulation |
-| `features/rebalance_catalogue.feature` | 11 | policy and lane catalogues (idempotent PUT, `If-Match`, 422/503) and the scheduled run proposing from them (ADR 0015) |
-| `features/rebalance_runs.feature` | 10 | run history and its `limit` |
+| `features/simulation.feature` | 13 | fail-closed simulation |
+| `features/rebalance_catalogue.feature` | 14 | policy and lane catalogues (idempotent PUT, `If-Match`, 422/503) and the scheduled run proposing from them (ADR 0015) |
+| `features/rebalance_runs.feature` | 11 | run history and its `limit` |
 | `features/health.feature` | 2 | `/healthz` |
+
+Eight further files, named `*_rules.feature`, pin rules the documentation states
+(use cases, aggregate canvas, troubleshooting problem-type table and ADRs 0007, 0013,
+0017, 0022, 0023), one rule per scenario title, with boundary values. Their steps
+are in `steps_rules_test.go`:
+
+| File | Scenario blocks | Rules |
+| --- | --- | --- |
+| `features/case_multiple_rules.feature` | 18 | ADR 0017: nearest case, ties up, never below one case, capped at the origin's whole cases, pack level of 1 is no case, effective-from inclusive, an unreadable pack view refuses |
+| `features/idempotency_rules.feature` | 11 | key 1..128 printable ASCII, two key headers refused, a reused key with any differing field is 409, a 4xx is stored and a 5xx never is |
+| `features/planning_rules.feature` | 15 | capacity window half-open, freshness budget, newest capacity plan and capability revision win, origin capacity covers all in-window demand, removed demand justifies nothing |
+| `features/rebalance_planning_rules.feature` | 13 | scheduled pass and planner: score strictly positive, tie order, headroom never promised twice, safety stock, target stock, unreadable catalogue is a FAILED run |
+| `features/saga_health_rules.feature` | 6 | stuck strictly after the per-state threshold, clock restarts at each transition, cancelled transfers unwatched |
+| `features/transfer_cancellation_rules.feature` | 14 | cancel from each state (ADR 0022/0023), 202 and the release command from `ALLOCATED`, replay, 409 from `PICKED` onwards, key rules |
+| `features/transfer_inbound_consumers_rules.feature` | 19 | ADR 0013: redelivery applied once, contradicting replies and facts dead-lettered, unknown transfers and out-of-order facts skipped, first arrival fact wins |
+| `features/transfer_query_rules.feature` | 6 | the twelve states of `transfer.AllStates()` (`RELEASING` included) as filters, an unknown state refused, `limit` 1 and 500, a page that exactly fills the limit has no `nextCursor` |
 
 ### Integration tests
 
@@ -94,11 +110,21 @@ specs in CI, and on the web side by `web/src/test/contract.test.ts`.
 
 ### Mutation testing
 
-`.gremlins.yaml` sets `workers: 1` and `timeout-coefficient: 30`. Its
-`threshold.efficacy` and `threshold.mutant-coverage` still hold the template
-placeholders `{{MEASURED_EFFICACY_MINUS_1}}` and
-`{{MEASURED_MUTANT_COVERAGE_MINUS_1}}`, so no numeric mutation threshold is
-configured today.
+`.gremlins.yaml` sets `workers: 1`, `timeout-coefficient: 30` and the plain-number
+thresholds `efficacy: 83` and `mutant-coverage: 88` (gremlins fails when the measured
+value is at or below them; a quoted value would be read as 0). `make mutation` and the
+CI `mutation-fast` job run gremlins once per package of the Makefile's `MUTATION_PKGS`
+(every `./internal/domain/*/` package) and `MUTATION_ANALYTICS_PKG`
+(`./internal/analytics/report/`), each against those thresholds; `MUTATION.md` has the
+per-package numbers.
+
+The model-based rapid tests these runs measure (`TestTransferSagaModelProp`,
+`TestCatalogueEntriesModelProp`, `TestTransferServiceModelProp`) each run random command
+sequences against an independent model and check every return, error, event and
+invariant, with a `...Coverage` twin that fails when an action never ran; `PBT.md`
+(section "Model-based coverage") classifies every package, following the fleet rule
+`.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every property test
+at 1000 checks per property (only the packages that import rapid).
 
 ### Chart tests
 
@@ -125,7 +151,7 @@ test that prints `SKIP` fails the job. Locally:
 | `make integration` | `go test -tags=integration ./... -race -count=1` |
 | `make bdd` | `go test ./... -run TestFeatures -v` |
 | `make arch-test` | `go test ./internal/architecture/... -v` |
-| `make mutation` | `gremlins unleash ./internal/domain/transfer` and `./internal/analytics/report` |
+| `make mutation` | `gremlins unleash` once per package: every `./internal/domain/*/` package, then `./internal/analytics/report/` (MUTATION.md) |
 | `make mutation-full` | `gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30` |
 | `make vuln` | `govulncheck ./...` |
 | `make check` | `fmt-check vet build lint test` |
@@ -146,7 +172,7 @@ test that prints `SKIP` fails the job. Locally:
 | `test` | push, PR | build, vet, then `make coverage` (race tests with the Makefile's coverage scope and 90% gate) |
 | `bdd` | push, PR | `go test ./... -run TestFeatures -v` |
 | `integration` | push, PR | `go test -tags=integration ./... -race -count=1` (a `postgres:16` service is provisioned, but the tests start their own containers) |
-| `mutation-fast` | push, PR | gremlins on `internal/domain/transfer` and `internal/analytics/report` |
+| `mutation-fast` | push, PR | `make mutation` (every `internal/domain` package and `internal/analytics/report`, one gremlins run each, under `ulimit -v 4000000`) |
 | `mutation` | schedule (Monday 06:00 UTC), dispatch | gremlins on `internal/domain`; opens or closes a `harness:red` issue |
 | `drift` | schedule, dispatch | deadcode, `go mod tidy -diff`, knip on `web/`, coverage-quality report |
 | `api-lint` | push, PR | Spectral on `apis/openapi.yaml` and `apis/asyncapi.yaml` |

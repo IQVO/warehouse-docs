@@ -17,10 +17,10 @@ at the top level (sub-tests and table rows are not counted), measured on `develo
 | Layer | Where | Size | Command |
 | --- | --- | --- | --- |
 | Unit | `internal/domain/...`, `internal/application/...`, adapters, `cmd/api` | 285 tests in 56 files without a build tag | `make test` |
-| BDD (godog / Gherkin) | `features/*.feature` + `features/features_*_test.go` (no Go file at the repo root, enforced by `TestNoGoFilesAtRepoRoot`) | 4 feature files, 66 scenarios and 471 steps once outlines are expanded | `make bdd` |
+| BDD (godog / Gherkin) | `features/*.feature` + `features/features_*_test.go` (no Go file at the repo root, enforced by `TestNoGoFilesAtRepoRoot`) | 9 feature files, 130 scenario definitions and 195 scenarios (1401 steps) once Outline Examples rows are expanded | `make bdd` |
 | Integration (testcontainers) | files tagged `//go:build integration` | 43 tests in 13 files | `make integration` |
 | Contract | `internal/adapters/inbound/http/contract_internal_test.go`, `internal/testing/repocontract`, golden JSON, `apis/*.yaml` linted by Spectral | see below | `make test`, CI `api-lint` |
-| Mutation | `.gremlins.yaml` over `internal/domain/...` | 4 packages | `make mutation` |
+| Mutation | `.gremlins.yaml` over `internal/domain/...` | 5 packages, one run each | `make mutation` |
 | Architecture fitness | `internal/architecture` | 23 tests across 10 files | `make arch-test` |
 | Evals | none in this repository | see below | |
 
@@ -41,12 +41,23 @@ adapters** (the same use cases `cmd/api` wires over Postgres and Kafka), and fee
 use cases with the payloads the producers' contracts define. It does not go through HTTP or Kafka. The clock is fixed
 and request ids are sequential (`repl-0001`, ...).
 
+The `*_rules.feature` and `pack_derived_rules.feature` files pin the rules the context documentation states and no
+scenario pinned yet: one rule per scenario, boundaries as Outline rows. Their steps are in
+`features/features_rules_test.go` (one `registerRulesSteps` call) and `features/features_pack_test.go`. The runner
+executes **211 scenarios** (`go test ./features -run TestFeatures -count=1 -v`, the `N scenarios` line); the table counts
+definitions (`^[[:space:]]*Scenario` in `features/`, 141 in all, Outlines count once).
+
 | Feature | Scenarios | Covers |
 | --- | --- | --- |
 | `detection.feature` | 26 | raising at or below the minimum, URGENT, reserved stock, fullest reserve bin and partial fills, rounding to a multiple, `NO_SOURCE`, stale and redelivered levels, invalid levels, zone and decommissioned filters, pick-face listing, manual requests and their refusals, one open request per face |
+| `detection_rules.feature` | 22 | trigger boundary (`projected == min`), source-bin ranking by usable stock, reserve-bin and pick-face eligibility, sweep, pick-face view, manual requests |
 | `forward_map.feature` | 5 | the forward map only moves forward in time (stale, equal-instant no-op, replacement, late older map, per-site stamps) |
 | `lifecycle.feature` | 16 | completion by a matching relocation, partial relocations, duplicates, relocations that are not ours, cancellation by slot plan or operator, listing and reading requests |
+| `lifecycle_rules.feature` | 14 | request facts and versions, final states, relocation matching, request-id shape, slot-plan cancellations, policy removal scope |
+| `consumer_rules.feature` | 8 | invalid payloads, version ordering, redelivery of slot plans, layout validation |
+| `pack_derived_rules.feature` | 21 | ADR 0009 pack-derived multiple: CASE level in force, re-derive, stale, repair |
 | `policies.feature` | 10 | declare, change with `If-Match`, stale and missing versions, bounds, removal cancelling open requests, paging |
+| `read_rules.feature` | 8 | policy invariants, list filters, limit, cursor, state and status validation, last-page paging |
 
 ## Integration (testcontainers)
 
@@ -80,12 +91,19 @@ There is no schemathesis job. The REST and event contracts are guarded by:
 
 ## Mutation (gremlins)
 
-`.gremlins.yaml`: one worker, `timeout-coefficient` 30, thresholds `efficacy: 90` and `mutant-coverage: 90`. Gremlins fails
-when the measured value is at or below the threshold, so the thresholds sit strictly below the measured 100 % / 100 % (no
-lived mutants) on the four domain packages `replenishment`, `policy`, `detection` and `shared`. `make mutation` runs
-those four, each on its own (the `mutation-fast` CI job, blocking on every PR). `make mutation-full` runs
-`./internal/domain` as a whole (the scheduled `mutation` job). A new package under `internal/domain/` must be added to
-`MUTATION_FAST_PKGS` in the Makefile and to the `mutation-fast` loop in `ci.yml`.
+`.gremlins.yaml`: one worker, `timeout-coefficient` 30, thresholds `efficacy: 99` and `mutant-coverage: 99`. Gremlins fails
+when the measured value is at or below the threshold, so the thresholds sit strictly below what every package measures (`MUTATION.md` has the per-package numbers).
+`make mutation` runs gremlins on each package of the Makefile's `MUTATION_FAST_PKGS`, which is every domain package
+(`replenishment`, `policy`, `packlevel`, `detection`, `shared`), each on its own; the `mutation-fast` CI job runs
+`make mutation`, blocking on every PR. `make mutation-full` runs `./internal/domain` as a whole (the scheduled
+`mutation` job). A new package under `internal/domain/` must be added to `MUTATION_FAST_PKGS` in the Makefile.
+
+The model-based rapid tests these runs measure (`TestRequestModelProp`, `TestPolicyModelProp`,
+`TestPackLevelSlotModelProp`, `TestIdempotencyKeyModelProp`, `TestServiceModelProp`) each run random command sequences
+against an independent model and check every return, error, event and invariant, with a `...Coverage` twin that fails
+when an action never ran; `PBT.md` (section "Model-based coverage") classifies every package, following the fleet rule
+`.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every property test at 1000 checks per property
+(only the packages that import rapid).
 
 ## Architecture fitness tests
 
@@ -128,7 +146,7 @@ dispatch.
 | `test` | `go build`, `go vet`, then `make coverage` (race, 90 % gate), uploads `coverage.out` | yes |
 | `bdd` | `go test ./... -run TestFeatures -v` | yes |
 | `integration` | `go test -tags=integration ./... -race -count=1` | yes |
-| `mutation-fast` | gremlins on the four domain packages | yes |
+| `mutation-fast` | `make mutation`: gremlins once per domain package | yes |
 | `mutation` | gremlins on `./internal/domain`; opens or closes a `harness:red` issue | only on schedule / dispatch |
 | `drift` | dead code, `go mod tidy -diff`, knip on `web/`, coverage-quality | only on schedule / dispatch, advisory |
 | `api-lint` | Spectral on both specs | yes |

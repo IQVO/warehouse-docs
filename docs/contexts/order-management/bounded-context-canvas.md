@@ -1,7 +1,7 @@
 ---
+id: bounded-context-canvas
 title: Bounded Context Canvas
 sidebar_label: Bounded Context Canvas
-sidebar_position: 2
 description: "ddd-crew Bounded Context Canvas v5 for order-management: purpose, classification, roles, every inbound and outbound message mapped to a real route, MCP tool or Kafka CloudEvents type."
 ---
 

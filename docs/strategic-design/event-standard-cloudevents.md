@@ -304,6 +304,25 @@ a suffix match) and these must be byte-identical on both sides:
 | `com.warehouse.wms.outbound-shipping.outboundload.LoadingStarted`, `...LoadClosed`, `...LoadReopened` | (published contract; yard-management is named by outbound-shipping ADR 0005 but has no handler) |
 | the other eight `com.warehouse.wms.outbound-shipping.` types (`LoadPlanned`, `LoadDoorAssigned`, `LoadCancelled`, `PackageStaged`, `PackageLoaded`, `PackageUnloaded`, `BillOfLadingIssued`, `BillOfLadingVoided`) | (analytics only by design; outbound-shipping's own projector reads them from its analytics topic) |
 
+### Types added on `develop` (2026-12-25 to 2026-12-27)
+
+The full `type` is `com.warehouse.<subdomain>.<context>.<entity>.<Name>`.
+Which end of each edge is deployed is on the
+[Context Map](/strategic-design/context-map#on-develop-not-yet-in-the-reference-images).
+
+| Producer | `<subdomain>.<context>.<entity>` | Names |
+| --- | --- | --- |
+| `equipment-management` | `wms.equipment-management.equipmenttype` / `equipmentunit` / `inspection` / `session` | `EquipmentTypeDefined`; `EquipmentUnitRegistered`, `EquipmentAvailabilityChanged`; `PreUseInspectionRecorded`; `EquipmentSignedOn`, `EquipmentSignedOff` |
+| `fulfillment-execution` | `wes.fulfillment-execution.task` | `PickShortReported`, `TaskWaitingForEquipment`, `TaskLeaseReleased` |
+| `inventory-storage` | `wms.inventory-storage.count` | `CountTaskRaised`, `CountTaskCompleted` |
+| `wes-work-planning` | `wes.work-planning.workpool` | `PathBacklogObserved` |
+| `workforce-management` | `wes.workforce-management.assignment` / `moverecommendation` | `PathHeadcountSampled`; `LabourMoveRecommended` |
+| `warehouse-planning` | `wes.warehouse-planning.shiftprojection` | `PathProjectionUpdated`, `CutoffAtRisk`, `CutoffRiskCleared` |
+| `pick-face-replenishment` | `wms.pick-face-replenishment.replenishment` | `ReplenishmentPriorityRaised` |
+| `outbound-shipping` | `wms.outbound-shipping.despatchadvice` / `palletbuildplan` | `DespatchAdviceIssued`; `PalletBuildPlanned` |
+| `product-master` | `wms.product-master.product` | `ProductStackingDeclared`, `ProductShelfLifeDeclared` |
+| `workforce-scheduling` | `wms.workforce-scheduling.schedule` / `coverage` / `adherence` / `timeoff` / `workrulepolicy` | `AssociateScheduled`, `AssociateUnscheduled`, `SchedulePublished`; `CoverageGapDetected`; `ScheduleAdherenceMissed`; `TimeOffApproved`; `WorkRulePolicyChanged` |
+
 ## 5. Consumer rules
 
 1. Decode with the SDK and `Validate()`. A message that is not a valid

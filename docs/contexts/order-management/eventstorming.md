@@ -1,7 +1,7 @@
 ---
+id: eventstorming
 title: EventStorming
 sidebar_label: EventStorming
-sidebar_position: 6
 description: "Design-level EventStorming of order-management in ddd-crew cheat-sheet notation: intake and allocation, hold and release, cancellation, re-promise and planned capacity, with code evidence and real hotspots."
 ---
 

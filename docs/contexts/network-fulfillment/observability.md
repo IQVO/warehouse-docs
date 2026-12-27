@@ -23,14 +23,14 @@ v1.47.0). Dashboards are in `warehouse-infra`, see below.
 | --- | --- | --- | --- |
 | `netfulfil` | OTLP/gRPC push (ADR 0019, 0020) | OTLP/gRPC push every 30 s, plus a Prometheus `GET /metrics` | JSON to stdout, one line per request, level from `LOG_LEVEL` |
 | `mcp` | OTLP/gRPC push (ADR 0020) | OTLP/gRPC push every 30 s | JSON to stdout, level from `LOG_LEVEL` |
-| `netfulfil-projector` | none | OTLP/gRPC push every 30 s (Go-runtime only, ADR 0020) | JSON to stdout, level from `LOG_LEVEL` |
+| `netfulfil-projector` | OTLP/gRPC push (consume, publish and database spans) | OTLP/gRPC push every 30 s (Go-runtime only, ADR 0020) | JSON to stdout, level from `LOG_LEVEL` |
 | `netfulfil-reports` | OTLP/gRPC push (ADR 0020) | OTLP/gRPC push every 30 s | JSON to stdout, one line per request, level from `LOG_LEVEL` |
 
 All four processes now call `telemetry.Setup` (ADR 0019 scoped this to
 `netfulfil` only; ADR 0020 closes that gap for the other three).
 `netfulfil-projector`'s admin HTTP surface stays unwired to otelchi — it
-serves nothing besides `GET /healthz` — so it reports Go-runtime metrics
-but no HTTP RED metrics; see ADR 0020 for why.
+serves nothing besides `GET /healthz` — so it reports no HTTP RED metrics
+(ADR 0020).
 
 ## OpenTelemetry export (all four processes)
 
@@ -52,36 +52,31 @@ first in `main`, before the HTTP handler is built:
 
 ### Traces
 
-`otelchi.Middleware` wraps the chi router (`Server.Routes` in `netfulfil`;
-`NewReportsRouter` in `netfulfil-reports`; `newRouter` in `mcp`), with
-`otelchi.WithChiRoutes` so the span/metric route label is the chi pattern
-up front rather than once per concrete path. Every request becomes one
-server span named `<METHOD> <route pattern>`, for example
-`GET /network-orders/{networkRef}` or
-`POST /network-orders/{networkRef}/shipment-confirmation`. An incoming
-`traceparent` header is honoured.
+`httpobs.UseObservability` ([ADR 0041](https://iqvo.github.io/network-fulfillment/docs/adr/0041-fleet-observability-standard-v2))
+wraps the REST, reports, MCP and A2A routers. Each request is one server span
+named after the chi route pattern; `/healthz` and `/readyz` are excluded from
+spans, request metrics and request logs. An incoming `traceparent` is honoured.
 
-There are no other spans. The order-management and inventory-storage HTTP
-clients use a plain `http.Client`, so outbound calls are not traced and no
-trace context is sent to order-management. The poller, the tickers, the
-outbox relay and the Kafka publishers open no spans.
+| Span | Where |
+| --- | --- |
+| `<METHOD> <route>` | inbound HTTP |
+| HTTP client spans (`otelhttp`) | order-management, inventory-storage, inbound-receiving, product-master, the retail network, reports |
+| SQL spans and `pgxpool.*` statistics (`otelpgx`) | every pool; statement text, never bound values; only under a parent span |
+| `kafka.publish <topic>` | each published message, dead letters included |
+| `kafka.consume <topic>` | each consumed message; replaying consumers span history only when it fails |
+| `mcp.tool <name>` | each MCP tool call (unknown names are `unknown`) |
+| `a2a.skill <id>` | each A2A skill call (unknown ids are `unknown`) |
+
+The poller and the tickers open no root span.
 
 **Trace context across the outbox** ([ADR 0022](https://iqvo.github.io/network-fulfillment/docs/adr/0022-trace-context-crosses-the-outbox)).
-In outbox mode `OutboxPublisher.Publish` injects the active span's W3C
-`traceparent` (and `tracestate` / `baggage` when present) into each
-`outbox_events.headers` row, after the CloudEvents `content-type`; the relay
-sends the stored headers with the Kafka message, so a consumer that extracts
-them continues the producer's trace. Today that covers events raised inside a
-REST request span (`NetworkOrderShipmentConfirmed` from the
-shipment-confirmation endpoint). Events raised by the poller and the tickers
-carry no `traceparent`, because those passes open no span. Direct mode (no
-`DATABASE_URL`) adds no trace header. This service's own consumers open no
-spans, so they do not extract.
+`OutboxPublisher.Publish` stores the active span's `traceparent` in the row;
+the publish span continues it and replaces it on the sent message.
 
 ### Metric instruments
 
 From `otelchi/metric` v0.12.3 (ADR-0013 Tier 1 item 2; server side, one set
-per request, on `netfulfil`, `netfulfil-reports` and `mcp`):
+per request, on `netfulfil`, `netfulfil-reports`, `mcp` and `a2a`):
 
 | Instrument | Type | Unit | Attributes |
 | --- | --- | --- | --- |
@@ -191,9 +186,9 @@ Every process uses `log/slog` with a JSON handler on stdout, at Info and
 above by default. All four honour `LOG_LEVEL` (`debug`, `info`,
 `warn`/`warning`, `error`; anything else is Info). `netfulfil` now logs one `http request` line per request
 (`RequestLogger`, same shape `netfulfil-reports` already used), stamped
-with the chi request id from `middleware.RequestID`; there is still no
-OTel trace id in log lines (the slog handler is plain, not
-trace-correlated).
+with the chi request id from `middleware.RequestID`. A line written inside a
+span carries `trace_id` and `span_id`. Decode, timestamp and database errors
+are described without the value that failed (ADR 0041).
 
 Messages worth knowing, with their fields (all from the code):
 
@@ -208,7 +203,8 @@ Messages worth knowing, with their fields (all from the code):
 | `poll demand failed` | ERROR | `err`, `since` | netfulfil | the gateway call failed; retried next tick |
 | `receive network demand failed` | ERROR | `networkRef`, `err` | netfulfil | one unit failed; the watermark will not advance |
 | `poll pass had failures; watermark not advanced` | WARN | `failures`, `of`, `since` | netfulfil | |
-| `acknowledgement deadlines at risk` | WARN | `examined`, `atRisk` | netfulfil | sweep found overdue `NEW` orders |
+| `acknowledgement deadlines missed` | WARN | `examined`, `overdue` | netfulfil | sweep found `NEW` orders past `acknowledgeBy` (`AcknowledgementDeadlineAtRisk` with `phase: OVERDUE`); the SLA was missed |
+| `acknowledgement deadlines approaching` | INFO | `examined`, `approaching` | netfulfil | sweep found `NEW` orders inside `ACK_DEADLINE_WARNING_LEAD` of `acknowledgeBy` (`phase: APPROACHING`, ADR 0040); still answerable, not a miss |
 | `overdue orders rejected` | WARN | `examined`, `rejected` | netfulfil | |
 | `orphaned holds swept` | WARN | `examined`, `cancelled`, `alreadyReleased`, `failed` | netfulfil | the orphaned-hold sweep acted on at least one hold; not logged on a pass that found nothing to do ([runbook](/contexts/network-fulfillment/runbook#a-held-order-is-stuck-in-order-management)) |
 | `orphaned-hold sweep failed` | ERROR | `err` | netfulfil | the sweep could not list the open holds; retried next tick |
@@ -225,7 +221,7 @@ Messages worth knowing, with their fields (all from the code):
 | `analytics: message is not a valid CloudEvent, sending to dead-letter topic` | WARN | `topic`, `partition`, `offset`, `error` | projector | |
 | `analytics: exhausted retries, sending to dead-letter topic` | WARN | `topic`, `dlq_topic`, `phase`, `ce_id`, `ce_type`, `attempts`, `error` | projector | |
 | `analytics consumer stopped` | ERROR | `error` | projector | the consumer loop exited; the process keeps serving `/healthz` |
-| `http request` | INFO, ERROR for 5xx | `method`, `path`, `status`, `duration_ms`, `bytes`, `request_id` | netfulfil, reports | one line per request |
+| `http request` | INFO, ERROR for 5xx | `method`, `path`, `route`, `status`, `duration_ms`, `bytes`, `request_id` | netfulfil, reports, mcp, a2a | one line per request |
 
 ## Dashboards
 
@@ -259,7 +255,7 @@ None of these exist yet; they follow from the code above.
 
 | Alert | Expression idea | Why |
 | --- | --- | --- |
-| Overdue acknowledgements | `/inbound-status` `overdue > 0`, or WARN `acknowledgement deadlines at risk` in Loki | the 24 h SLA is being missed |
+| Overdue acknowledgements | `/inbound-status` `overdue > 0`, or WARN `acknowledgement deadlines missed` in Loki | the 24 h SLA is being missed (the INFO `acknowledgement deadlines approaching` line is the early warning, not an alert) |
 | Poller stalled | `polls` not growing for 3 x `POLL_INTERVAL`, or `since` absent 5 min after start | the poller's failure mode is silence |
 | Demand failing | `failed` growing, or ERROR `receive network demand failed` | orders stay `NEW` until rejected as overdue |
 | Breaker open | `circuit_breaker_state{dependency="order-management"} == 2` (needs a scrape job first) | every hold, release and cancel is refused |

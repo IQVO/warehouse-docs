@@ -1,7 +1,7 @@
 ---
+id: domain-message-flow
 title: Domain Message Flow
 sidebar_label: Domain Message Flow
-sidebar_position: 5
 description: "ddd-crew Domain Message Flow Modelling: five business scenarios across contexts, every arrow a real REST route, MCP tool or Kafka CloudEvents type, prefixed cmd, evt or qry."
 ---
 

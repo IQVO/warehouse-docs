@@ -38,7 +38,7 @@ the other Deployments set `command`). The console remote has its own image
 otherwise `<release>-product-master` (`product-master.fullname` in
 `templates/_helpers.tpl`).
 
-In the kind cluster (warehouse-infra) the fullname is `product-master`, so the
+In the k3s cluster (warehouse-infra) the fullname is `product-master`, so the
 Services are `product-master`, `product-master-mcp` and
 `product-master-reports` in the `warehouse-systems` namespace. REST goes
 through Kong at `http://localhost:8000/api/product-master` (prefix stripped),
@@ -69,7 +69,7 @@ cluster boundary (ClusterIP Services, Kong at the edge).
 | Store | Used by | Tables | Migrations |
 | --- | --- | --- | --- |
 | OLTP Postgres (`DATABASE_URL`) | `cmd/api` (read-write), `cmd/mcp` (reads only) | `products`, `outbox_events`, `processed_events` | `internal/adapters/outbound/postgres/migrations/0001_products_outbox.up.sql`, embedded |
-| Analytical Postgres (`ANALYTICS_DATABASE_URL`, `product_master_analytics` in the kind cluster) | `cmd/product-projector` (only writer), `cmd/product-reports` (read-only pool) | `analytics_processed_events`, `product_facts`, `profile_states` | `analytics/migrations/0001_master_data_quality.up.sql`, embedded |
+| Analytical Postgres (`ANALYTICS_DATABASE_URL`, `product_master_analytics` in the k3s cluster) | `cmd/product-projector` (only writer), `cmd/product-reports` (read-only pool) | `analytics_processed_events`, `product_facts`, `profile_states` | `analytics/migrations/0001_master_data_quality.up.sql`, embedded |
 
 - `products`: one row per Product aggregate, SKU in the `C` collation (byte
   order, which the list cursor relies on), `version` guarding every update.
@@ -116,7 +116,7 @@ flowchart LR
   OUTBOX --> RELAY["outbox relay in cmd/api"]
   RELAY --> EV["warehouse.product-master.events"]
   RELAY --> AN["warehouse.product-master.analytics"]
-  EV --> SIB["inventory-storage, order-management,<br/>wes-work-planning, fulfillment-execution,<br/>slotting-optimization, inbound-receiving"]
+  EV --> SIB["inventory-storage, order-management,<br/>wes-work-planning, fulfillment-execution,<br/>slotting-optimization, inbound-receiving,<br/>pick-face-replenishment, network-inventory-planning,<br/>returns-processing"]
   AN --> PROJ["cmd/product-projector"]
   PROJ --> ADB[("analytical database")]
   PROJ -. "poison" .-> DLQ["warehouse.product-master.analytics.dlq"]
@@ -135,8 +135,8 @@ at stage E.
 
 | Topic | Direction | Who | Consumer group | Key | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `warehouse.product-master.events` | produced | outbox relay in `cmd/api` (always on) | n/a | SKU | Published Language: eight `com.warehouse.wms.product-master.product.*` types (five unit types and the three pack level types of ADR 0011), CloudEvents 1.0 structured mode. |
-| `warehouse.product-master.analytics` | produced | outbox relay in `cmd/api` | n/a | SKU | Same five unit events (not the pack level events), same CloudEvents `id`, dataschema `urn:warehouse:product-master:analytics:<EventName>:v1`. |
+| `warehouse.product-master.events` | produced | outbox relay in `cmd/api` (always on) | n/a | SKU | Published Language: ten `com.warehouse.wms.product-master.product.*` types (five unit types, the three pack level types of ADR 0011, `ProductStackingDeclared` of ADR 0019 and `ProductShelfLifeDeclared` of ADR 0020), CloudEvents 1.0 structured mode. |
+| `warehouse.product-master.analytics` | produced | outbox relay in `cmd/api` | n/a | SKU | Same five unit events (not the pack level events, `ProductStackingDeclared` or `ProductShelfLifeDeclared`), same CloudEvents `id`, dataschema `urn:warehouse:product-master:analytics:<EventName>:v1`. |
 | `warehouse.product-master.analytics` | consumed | `cmd/product-projector` | `ANALYTICS_CONSUMER_GROUP` (required, no default in the binary; the chart value `analytics.projector.consumerGroup` defaults to `product-master-analytics`) | | At-least-once; offsets committed only after the event is applied or dead-lettered. |
 | `warehouse.product-master.analytics.dlq` | produced | `cmd/product-projector` | n/a | original key | Poison messages, raw and unmodified, plus `x-dlq-*` headers. |
 
@@ -250,12 +250,12 @@ database (both are also in `apis/openapi.yaml` under the `Reports` tag):
 | `GET /healthz` | none | `{"status":"ok"}` |
 
 A failing analytical query returns `500` with problem type
-`report-store-error`; the SQL error is logged, never returned. In the kind
+`report-store-error`; the SQL error is logged, never returned. In the k3s
 cluster the chart's reports HTTPRoute exposes this service at
 `http://localhost:8000/api/product-master/reports/...`. A `404` from that path
 was recorded as a known issue on 2026-10-07, before the route moved into this
 chart; it has not been re-tested since (see
-[Bounded context](https://iqvo.github.io/product-master/docs/overview/context#deployed-kind-cluster)). In-cluster
+[Bounded context](https://iqvo.github.io/product-master/docs/overview/context#deployed-k3s-cluster)). In-cluster
 access always works:
 `kubectl -n warehouse-systems port-forward svc/product-master-reports 8092:80`.
 

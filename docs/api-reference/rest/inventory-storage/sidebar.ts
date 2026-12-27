@@ -70,6 +70,52 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "CountTasks",
+      link: {
+        type: "doc",
+        id: "api-reference/rest/inventory-storage/count-tasks",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "api-reference/rest/inventory-storage/set-count-policy",
+          label: "Set the count policy of a site",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/inventory-storage/get-count-policy",
+          label: "Read the count policy of a site",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/inventory-storage/list-count-tasks",
+          label: "List count tasks",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/inventory-storage/raise-count-task",
+          label: "Ask for a count of one bin",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/inventory-storage/get-count-task",
+          label: "Read one count task",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/inventory-storage/record-count-observations",
+          label: "Compare observed bin quantities with the ledger",
+          className: "api-method post",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "HeldStock",
       link: {
         type: "doc",

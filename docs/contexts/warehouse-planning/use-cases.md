@@ -1,7 +1,7 @@
 ---
 id: use-cases
 title: Use cases
-sidebar_position: 2
+sidebar_label: Use cases
 ---
 
 # Use cases

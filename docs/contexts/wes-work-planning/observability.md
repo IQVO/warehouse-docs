@@ -27,7 +27,7 @@ Every signal carries the resource attributes `service.name`
 `deployment.environment.name` (`ENVIRONMENT`). Propagation is W3C
 `traceparent` plus `baggage`, over HTTP and across Kafka headers.
 
-In the kind cluster the Collector's Prometheus exporter turns instrument
+In the k3s cluster the Collector's Prometheus exporter turns instrument
 names into series names (dots become underscores, plus unit and `_total`
 suffixes — for example `wes.work_units.released` is queried as
 `wes_work_units_released_total`).
@@ -39,6 +39,10 @@ suffixes — for example `wes.work_units.released` is queried as
 | Instrument | Type | Unit | Attributes | Emitted by | Source |
 |---|---|---|---|---|---|
 | `wes.work_units.released` | Int64 counter | `{work_unit}` | `path.id` | `cmd/wes` and `cmd/mcp`, once per work unit actually released by `ReleaseNextWork` (recorded in the use case after the commit, not in the handler) ([ADR-0013](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0013-standard-metrics-convention.md)) | `internal/adapters/outbound/telemetry/release_metrics.go` |
+| `wes.flow_sampler.signals_raised` | Int64 counter | `{event}` | `path.id`, `signal` (`BacklogThresholdBreached`, `PathThrottled`, `LaborReassignmentFlagged`) | `cmd/wes`: one per alarm the owner-side sampler committed (rising edge or reassert), recorded after the commit ([ADR-0057](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0057-owner-side-flow-sampler.md)) | `internal/adapters/outbound/telemetry/flow_sampler_metrics.go` |
+| `wes.flow_sampler.path_failures` | Int64 counter | `{path}` | — | `cmd/wes`: one per path whose sample failed (retried on the next tick) | `internal/adapters/outbound/telemetry/flow_sampler_metrics.go` |
+| `wes.path_backlog.siteless_units` | Int64 gauge | `{unit}` | — | `cmd/wes`: open work units with no site, left out of the backlog snapshots; recorded each pass ([ADR-0060](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0060-publish-path-backlog-by-cutoff.md)) | `internal/adapters/outbound/telemetry/path_backlog_metrics.go` |
+| `wes.path_backlog.publish_failures` | Int64 counter | `{path}` | — | `cmd/wes`: one per (site, path) snapshot that failed (retried on the next pass) | `internal/adapters/outbound/telemetry/path_backlog_metrics.go` |
 | `wes.outbox.lag_seconds` | Float64 observable gauge | `s` | — | `cmd/wes` (the relay is always on). Age of the oldest unpublished `outbox_events` row, 0 when drained; sampled by a query at each collection | `internal/adapters/outbound/postgres/outbox_metrics.go` |
 
 No `circuit_breaker.state` gauge is registered: no outbound client builds a
@@ -50,11 +54,11 @@ breaker and its gauge were removed
 
 | Instrument | Type | Unit | Attributes | Emitted by | Library |
 |---|---|---|---|---|---|
-| `http.server.request.duration` | Float64 histogram | `s` | `http.method`, `http.scheme`, `http.route` (chi pattern); scope attribute `service.name` | `cmd/wes`, `cmd/mcp`, `cmd/wes-reports` (the projector's admin mux is not instrumented) | `github.com/riandyrn/otelchi/metric` v0.12.3 |
+| `http.server.request.duration` | Float64 histogram | `s` | `http.method`, `http.scheme`, `http.route` (chi pattern); scope attribute `service.name` | `cmd/wes`, `cmd/mcp`, `cmd/a2a`, `cmd/wes-reports` (the projector's admin mux is not instrumented) | `github.com/riandyrn/otelchi/metric` v0.12.3 |
 | `http.server.active_requests` | Int64 up-down counter | — | same | same | same |
 | `db.client.operation.duration` | histogram | `s` | `db.system.name=postgresql`, `pgx.operation.type` | every binary with a Postgres pool | `github.com/exaring/otelpgx` v0.12.0 (pool tracer) |
 | `db.client.operation.errors` | Int64 counter | — | same | same | same |
-| `pgxpool.acquires`, `pgxpool.acquire_duration`, `pgxpool.acquired_connections`, `pgxpool.canceled_acquires`, `pgxpool.constructing_connections`, `pgxpool.empty_acquire`, `pgxpool.empty_acquire_wait_time`, `pgxpool.idle_connections`, `pgxpool.max_connections`, `pgxpool.max_idle_destroys`, `pgxpool.max_lifetime_destroys`, `pgxpool.new_connections`, `pgxpool.total_connections` | observable counters/gauges | — | `db.system.name`, `db.client.connection.pool.name` (`host:port/db`) | **`cmd/wes-projector` and `cmd/wes-reports` only** (`analyticsstore.RecordPoolStats`); the OLTP pool of `cmd/wes`/`cmd/mcp` registers no pool-stats instruments | `otelpgx.RecordStats` |
+| `pgxpool.acquires`, `pgxpool.acquire_duration`, `pgxpool.acquired_connections`, `pgxpool.canceled_acquires`, `pgxpool.constructing_connections`, `pgxpool.empty_acquire`, `pgxpool.empty_acquire_wait_time`, `pgxpool.idle_connections`, `pgxpool.max_connections`, `pgxpool.max_idle_destroys`, `pgxpool.max_lifetime_destroys`, `pgxpool.new_connections`, `pgxpool.total_connections` | observable counters/gauges | — | `db.system.name`, `db.client.connection.pool.name` (`host:port/db`) | every binary with a Postgres pool | `otelpgx.RecordStats` |
 | `go.memory.used`, `go.memory.limit`, `go.memory.allocated`, `go.memory.allocations`, `go.memory.gc.goal`, `go.goroutine.count`, `go.processor.limit`, `go.config.gogc` | runtime | various | — | all four binaries | `go.opentelemetry.io/contrib/instrumentation/runtime` v0.71.0 |
 
 The `http.route` attribute is the chi route pattern (`/paths/{pathId}/work-releases`),
@@ -64,17 +68,17 @@ never the raw path, so cardinality is bounded by the route table.
 
 | Span name | Kind | Where | Notable attributes |
 |---|---|---|---|
-| chi route pattern, e.g. `/paths/{pathId}/work-releases`, `/reports/throughput`, `/mcp` | server | otelchi middleware on the `cmd/wes`, `cmd/wes-reports` and `cmd/mcp` routers | HTTP semconv |
-| `kafka.publish warehouse.work-planning.events`, `kafka.publish warehouse.wes.analytics` | producer | `Publisher.Publish` / `AnalyticsPublisher.Publish` — **direct** publishing only (no `DATABASE_URL`) | `messaging.system=kafka`, `messaging.operation.name=publish`, `messaging.destination.name`, `messaging.batch.message_count`, `messaging.event_types` |
-| `kafka.consume <topic>` | consumer | integration consumer (5 topics), `ProductClassified` consumer, pack-level consumer, analytics projector | `messaging.kafka.offset`, partition, `messaging.message.id` (CloudEvents `id`), `cloudevents.event_type`, `cloudevents.event_source`; `product.sku` on the classification consumer |
-| `mcp.tool <name>` | internal | every MCP tool call | `mcp.tool.name` |
+| chi route pattern, e.g. `/paths/{pathId}/work-releases`, `/reports/throughput`, `/mcp`, `/a2a` | server | `httpobs.UseObservability` on the REST, reports, MCP and A2A routers; `/healthz` and `/readyz` excluded | HTTP semconv |
+| `kafka.publish warehouse.work-planning.events`, `kafka.publish warehouse.wes.analytics` | producer | `Publisher.Publish` / `AnalyticsPublisher.Publish` direct publishing, the outbox relay (one per message, child of the stored context) and dead-letter writes (`<topic>.dlq`) | `messaging.system=kafka`, `messaging.operation.name=publish`, `messaging.destination.name`, `messaging.batch.message_count`, `messaging.event_types` |
+| `kafka.consume <topic>` | consumer | integration consumer (5 topics), `ProductClassified` consumer, pack-level consumer, analytics projector, process-path catalogue (not for its boot replay unless a message fails) | `messaging.kafka.offset`, partition, `messaging.message.id` (CloudEvents `id`), `cloudevents.event_type`, `cloudevents.event_source`; `product.sku` on the classification consumer |
+| `mcp.tool <name>` | internal | every MCP tool call, including refused ones; unknown names report as `unknown` | `mcp.tool.name` |
 | `query …`, `prepare …`, `batch query …`, connect/acquire | client | otelpgx tracer on every pool | normalized SQL, never parameter values |
 
 Trace context crosses Kafka in the message headers
 (`internal/adapters/kafka/otelkafka`). Under the outbox the headers are
 captured when the row is **encoded inside the request's transaction**, so a
 consumer's `kafka.consume` span continues the HTTP request (or consumer)
-span that produced the event; the relay's later send adds no span of its own.
+span that produced the event; the relay's publish span is a child of that context and replaces the `traceparent` on the wire (a row stored without one is sent unchanged).
 The headers live in `outbox_events.headers` (JSONB, `[{"key","value"}]`)
 until the relay copies them onto the Kafka message. Two integration tests pin
 this against real Postgres and Kafka (fleet gap fix D27):
@@ -84,7 +88,7 @@ consumer extracting it parents on that span) and
 `TestOutboxTrace_RowWithoutTraceHeadersRelaysUnchanged` (a row stored without
 trace headers relays with none).
 
-The process-path catalogue consumer (`kafkacatalog`) creates no spans.
+A2A skills get one `a2a.skill <id>` span each (unadvertised ids report as `unknown`). Span statuses carry no client or payload text ([ADR-0059](https://github.com/IQVO/wes-work-planning/blob/develop/docs/docs/adr/0059-fleet-observability-standard-v2.md)).
 
 ## Logs
 
@@ -93,8 +97,8 @@ emitted inside a span carry `trace_id` and `span_id`
 (`telemetry.NewTraceHandler`). The OTel SDK's own diagnostics are bridged
 onto the same logger.
 
-The per-request access log (`internal/adapters/inbound/http/logging.go`,
-`cmd/wes` and `cmd/wes-reports`; message `http request`, `ERROR` for 5xx,
+The per-request access log (`internal/adapters/httpobs/logging.go`,
+`cmd/wes`, `cmd/wes-reports`, `cmd/mcp`, `cmd/a2a`; message `http request`, `ERROR` for 5xx,
 `INFO` otherwise) has these fields — captured from a real run:
 
 ```json
@@ -123,6 +127,8 @@ Messages worth alerting or searching on:
 | `outbox relay: row reached the attempt cap and is no longer claimed` | ERROR | one row failed `OUTBOX_MAX_ATTEMPTS` sends and is excluded from claims (ADR-0039); fields `outbox_id`, `topic`, `event_type`, `key`, `attempts`, `max_attempts`, `error`. Alert on it: an event was not delivered |
 | `outbox relay configured` | INFO | boot: the relay's `outbox_max_attempts` |
 | `housekeeping sweep failed` / `housekeeping sweep removed rows` | ERROR / INFO | retention sweeper outcome |
+| `flow sample pass raised signals` / `flow sample pass had failures` | INFO / WARN | owner-side flow sampler pass (ADR-0057); fields `sampled`, `skipped`, `failed`, `raised` (and `error`) |
+| `flow sampler configured` / `flow sampler disabled: ...` | INFO / WARN | boot: the sampler's `interval` and `reassert_interval`, or `FLOW_SAMPLER_INTERVAL=0` |
 | `retrying` / `succeeded after retry` | WARN / INFO | boot-time dial retry (`op` = `run migrations`, `ping postgres`, `connect to the process-path catalogue topic`, ...) |
 | `kafka consumer did not stop before the shutdown deadline` (and the same for `outbox relay`, `product classification consumer`) | WARN | drain exceeded the 5 s shutdown budget |
 | `outbox lag gauge unavailable` | WARN | an instrument could not be created; the service runs without it |

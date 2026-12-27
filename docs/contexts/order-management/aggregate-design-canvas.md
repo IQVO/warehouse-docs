@@ -1,7 +1,7 @@
 ---
+id: aggregate-design-canvas
 title: Aggregate Design Canvas
 sidebar_label: Aggregate Design Canvas
-sidebar_position: 4
 description: "ddd-crew Aggregate Design Canvas v1.1 for the Order aggregate — state transitions, every enforced invariant with the error that enforces it, corrective policies, handled commands, created events, throughput and size."
 ---
 

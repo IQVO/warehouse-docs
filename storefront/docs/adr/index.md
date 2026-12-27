@@ -10,10 +10,10 @@ slug: /adr
 
 The storefront section holds no ADRs of its own: each decision lives in the repo
 that made it. This index lists every ADR on `develop` of the eleven storefront repos
-(114 ADRs), with the **Status** copied from the ADR body (first sentence) and
+(125 ADRs), with the **Status** copied from the ADR body (first sentence) and
 a link to the file. ADR bodies are immutable; read them in their repo.
 
-Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-cart` 11, `checkout` 13, `customer-payments` 10, `storefront-bff` 12, `storefront-web` 10, `b2b-storefront-bff` 9, `b2b-storefront-web` 9, `payment-provider-simulator` 7.
+Per repo: `pricing` 13, `product-content` 11, `product-discovery` 12, `shopping-cart` 12, `checkout` 14, `customer-payments` 11, `storefront-bff` 13, `storefront-web` 11, `b2b-storefront-bff` 10, `b2b-storefront-web` 10, `payment-provider-simulator` 8.
 
 ## pricing
 
@@ -31,6 +31,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0010](https://github.com/IQVO/pricing/blob/develop/docs/adr/0010-accept-the-consolidated-tier-as-a-free-tier.md) | Accept the CONSOLIDATED delivery tier as a free tier | Accepted (2026-11-18). |
 | [0011](https://github.com/IQVO/pricing/blob/develop/docs/adr/0011-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-20). |
 | [0012](https://github.com/IQVO/pricing/blob/develop/docs/adr/0012-the-consumer-group-waits-for-its-topic-before-joining.md) | The consumer group waits for its topic before joining | Accepted (2026-12-15). |
+| [0013](https://github.com/IQVO/pricing/blob/develop/docs/adr/0013-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## product-content
 
@@ -46,6 +47,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0008](https://github.com/IQVO/product-content/blob/develop/docs/adr/0008-read-only-mcp-server.md) | A read-only MCP server | Accepted (2026-11-14). |
 | [0009](https://github.com/IQVO/product-content/blob/develop/docs/adr/0009-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a RETRYABLE refusal is not stored | Accepted (2026-11-20). |
 | [0010](https://github.com/IQVO/product-content/blob/develop/docs/adr/0010-the-consumer-waits-for-its-topic-before-joining.md) | The offer-availability consumer waits for its topic before joining its group | Accepted (2026-12-15). |
+| [0011](https://github.com/IQVO/product-content/blob/develop/docs/adr/0011-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## product-discovery
 
@@ -62,6 +64,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0009](https://github.com/IQVO/product-discovery/blob/develop/docs/adr/0009-read-only-mcp-server.md) | a read-only MCP server | Accepted (2026-11-14). |
 | [0010](https://github.com/IQVO/product-discovery/blob/develop/docs/adr/0010-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1) | Accepted (2026-12-06). |
 | [0011](https://github.com/IQVO/product-discovery/blob/develop/docs/adr/0011-the-consumers-wait-for-their-topics-before-joining.md) | The consumers wait for their topics before joining their groups | Accepted (2026-12-15). |
+| [0012](https://github.com/IQVO/product-discovery/blob/develop/docs/adr/0012-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## shopping-cart
 
@@ -78,6 +81,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0009](https://github.com/IQVO/shopping-cart/blob/develop/docs/adr/0009-read-only-mcp-server.md) | A read-only MCP server (authority L1, complete surface) | Accepted (2026-11-14). |
 | [0010](https://github.com/IQVO/shopping-cart/blob/develop/docs/adr/0010-accept-the-consolidated-tier-and-the-capacity-band.md) | Accept delivery-promise's CONSOLIDATED tier and carry the capacity band | Accepted (2026-11-18). |
 | [0011](https://github.com/IQVO/shopping-cart/blob/develop/docs/adr/0011-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-20). |
+| [0012](https://github.com/IQVO/shopping-cart/blob/develop/docs/adr/0012-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## checkout
 
@@ -96,6 +100,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0011](https://github.com/IQVO/checkout/blob/develop/docs/adr/0011-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-19). |
 | [0012](https://github.com/IQVO/checkout/blob/develop/docs/adr/0012-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1) | Accepted (2026-12-06). |
 | [0013](https://github.com/IQVO/checkout/blob/develop/docs/adr/0013-a-malformed-final-requote-fails-the-placement.md) | A malformed final requote fails the placement; a policy sweep never stops on one session | Accepted (2026-12-19, owner decision). |
+| [0014](https://github.com/IQVO/checkout/blob/develop/docs/adr/0014-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## customer-payments
 
@@ -111,6 +116,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0008](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0008-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-19). |
 | [0009](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0009-release-the-hold-when-a-package-is-lost-before-its-shipment.md) | Release the hold when a package is lost before its shipment news arrived | Accepted (2026-12-13). |
 | [0010](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0010-consumer-groups-wait-for-their-topics-before-joining.md) | Consumer groups wait for their topics before joining | Accepted (2026-12-14). |
+| [0011](https://github.com/IQVO/customer-payments/blob/develop/docs/adr/0011-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## storefront-bff
 
@@ -128,6 +134,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0010](https://github.com/IQVO/storefront-bff/blob/develop/docs/adr/0010-conversational-shopping-assistant.md) | A conversational shopping assistant inside the storefront edge | Accepted (2026-12-05). |
 | [0011](https://github.com/IQVO/storefront-bff/blob/develop/docs/adr/0011-assistant-rate-limits-and-shopper-feedback.md) | Assistant rate limits and shopper feedback | Accepted (2026-12-06). |
 | [0012](https://github.com/IQVO/storefront-bff/blob/develop/docs/adr/0012-assistant-evaluation-suites.md) | Evaluation suites for the shopping assistant | Accepted (2026-12-06). |
+| [0013](https://github.com/IQVO/storefront-bff/blob/develop/docs/adr/0013-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## storefront-web
 
@@ -143,6 +150,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0008](https://github.com/IQVO/storefront-web/blob/develop/docs/adr/0008-cart-id-query-parameter.md) | `/cart` and `/checkout` accept a `cartId` query parameter | Accepted. |
 | [0009](https://github.com/IQVO/storefront-web/blob/develop/docs/adr/0009-conversational-assistant-drawer.md) | Conversational assistant drawer | Accepted. |
 | [0010](https://github.com/IQVO/storefront-web/blob/develop/docs/adr/0010-ai-disclosure-feedback-and-client-address.md) | AI disclosure, reply feedback, the rate-limit wait and the forwarded client address | Accepted. |
+| [0011](https://github.com/IQVO/storefront-web/blob/develop/docs/adr/0011-observability.md) | Server-side observability with OpenTelemetry | Accepted. |
 
 ## b2b-storefront-bff
 
@@ -157,6 +165,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0007](https://github.com/IQVO/b2b-storefront-bff/blob/develop/docs/adr/0007-batch-delivery-estimates-capacity-band-and-consolidated-tier.md) | Batch delivery estimates, the capacity band and the CONSOLIDATED tier | Accepted (2026-11-18). |
 | [0008](https://github.com/IQVO/b2b-storefront-bff/blob/develop/docs/adr/0008-quick-order-and-bulk-quote.md) | Quick order and bulk quote | Accepted (2026-12-06). |
 | [0009](https://github.com/IQVO/b2b-storefront-bff/blob/develop/docs/adr/0009-no-agent-surfaces-in-v0-1-0.md) | No agent surfaces in v0.1.0 | Accepted (2026-12-06). |
+| [0010](https://github.com/IQVO/b2b-storefront-bff/blob/develop/docs/adr/0010-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 ## b2b-storefront-web
 
@@ -171,6 +180,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0007](https://github.com/IQVO/b2b-storefront-web/blob/develop/docs/adr/0007-adopt-the-fleet-rest-api-guideline.md) | Adopt the fleet REST API guideline | Accepted. |
 | [0008](https://github.com/IQVO/b2b-storefront-web/blob/develop/docs/adr/0008-cart-id-query-parameter.md) | `/cart` and `/checkout` accept a `cartId` query parameter | Accepted. |
 | [0009](https://github.com/IQVO/b2b-storefront-web/blob/develop/docs/adr/0009-quick-order-and-bulk-quote-pages.md) | Quick order and bulk quote pages | Accepted. |
+| [0010](https://github.com/IQVO/b2b-storefront-web/blob/develop/docs/adr/0010-observability.md) | Server-side observability with OpenTelemetry | Accepted. |
 
 ## payment-provider-simulator
 
@@ -183,6 +193,7 @@ Per repo: `pricing` 12, `product-content` 10, `product-discovery` 11, `shopping-
 | [0005](https://github.com/IQVO/payment-provider-simulator/blob/develop/docs/adr/0005-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class | Accepted (2026-11-21). |
 | [0006](https://github.com/IQVO/payment-provider-simulator/blob/develop/docs/adr/0006-mcp-surface-for-test-agents.md) | An MCP surface for test agents | Accepted (2026-12-02). |
 | [0007](https://github.com/IQVO/payment-provider-simulator/blob/develop/docs/adr/0007-delegated-test-tokens-and-two-more-scenarios.md) | Delegated test tokens with limits, and two more deterministic scenarios | Accepted (2026-12-02). |
+| [0008](https://github.com/IQVO/payment-provider-simulator/blob/develop/docs/adr/0008-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
 
 Two template artefacts worth knowing when you read them: `storefront-bff` ADR 0001 and
 `payment-provider-simulator` ADR 0001 carry the harness title "... is a bounded context of the

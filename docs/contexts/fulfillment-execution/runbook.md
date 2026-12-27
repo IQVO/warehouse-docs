@@ -21,7 +21,8 @@ detail is on [Configuration](/contexts/fulfillment-execution/configuration); fai
 
 One Helm chart, **`fulfillment-execution`** (`charts/fulfillment-execution`),
 one container image (`ghcr.io/iqvo/fulfillment-execution`, built from the
-`Dockerfile`; it contains the four binaries under `/app` plus
+`Dockerfile`; it contains the six binaries under `/app` — `execution`, `mcp`, `a2a`,
+`fulfillment-projector`, `fulfillment-reports` and `sweep` — plus
 `/app/migrations`). On every merge to `main` the CI `release` job publishes
 the image tag and the chart as `oci://ghcr.io/iqvo/fulfillment-execution`.
 
@@ -29,6 +30,7 @@ the image tag and the chart as `oci://ghcr.io/iqvo/fulfillment-execution`.
 | --- | --- | --- | --- | --- | --- | --- |
 | api | `<release>` (component `api`) | `cmd/execution` (image entrypoint) | always | `8080` (`HTTP_ADDR=:8080`) | ClusterIP `80` → `8080` | startup `/healthz` (2s × 30), liveness `/healthz` (every 10s), readiness **`/readyz`** (every 5s) |
 | mcp | `<release>-mcp` | `/app/mcp` | `mcp.enabled` (default `false`) | `8090` (`MCP_ADDR`) | ClusterIP `8090` → `8090` | startup, liveness and readiness all on `/healthz` |
+| a2a agent | `<release>-a2a` | `/app/a2a` | `a2a.enabled` (default `false`) | `8093` (`A2A_ADDR`) | ClusterIP `8093` → `8093` | startup, liveness and readiness all on `/healthz` |
 | analytics projector | `<release>-projector` | `/app/fulfillment-projector` | `analytics.enabled` (default `false`) | `8091` (admin, `ADMIN_ADDR`) | none | startup, liveness and readiness on `/healthz` (port `admin`) |
 | analytics reports | `<release>-reports` | `/app/fulfillment-reports` | `analytics.enabled` | `8080` (`HTTP_ADDR=:8080` from the chart) | ClusterIP `80` → `http` | startup, liveness and readiness on `/healthz` |
 | frontend (MFE remote) | `<release>-frontend` | nginx serving `web/` | `frontend.enabled` (default `false`) | `8080` | ClusterIP `80` | see `frontend-deployment.yaml` |
@@ -106,7 +108,7 @@ The full report contract is on [Throughput report](https://github.com/IQVO/fulfi
 
 | Database | Owner process | Migrations | Tables |
 | --- | --- | --- | --- |
-| OLTP (`DATABASE_URL`, `fulfillment_execution` in the kind cluster) | `cmd/execution` and `cmd/mcp` (both run migrations at boot) | `migrations/0001`–`0018` | `tasks`, `stations`, `packages`, `order_consolidations`, `processed_events`, `outbox_events`, `idempotency_keys`, `product_classification_copy` (`domain_events` from 0001 was dropped by 0018, [ADR-0045](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0045-drop-legacy-domain-events-table.md)) |
+| OLTP (`DATABASE_URL`, `fulfillment_execution` in the kind cluster) | `cmd/execution`, `cmd/mcp` and `cmd/a2a` (each runs migrations at boot) | `migrations/0001`–`0029` | `tasks`, `stations`, `packages`, `order_consolidations`, `processed_events`, `outbox_events`, `idempotency_keys`, `product_classification_copy`, `interleaving_hints` (0021), `pack_view` (0022, 0024), `work_batches` and `work_batch_members` (0027, [ADR-0063](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0063-work-batches-formed-at-assignment-behind-a-mode-gate.md); empty while `PICK_BATCH_MODE` is `off`) (`domain_events` from 0001 was dropped by 0018, [ADR-0045](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0045-drop-legacy-domain-events-table.md)) |
 | Analytical (`ANALYTICS_DATABASE_URL`) | `cmd/fulfillment-projector` (only writer, runs migrations); `cmd/fulfillment-reports` reads | `migrations/analytics/0001`–`0002` | `analytics_processed_events`, `analytics_consumed_events`, `analytics_pending_claims`, `throughput_rollup` |
 
 Migrations are golang-migrate `up` runs at process start (`internal/adapters/outbound/postgres/migrate.go`),
@@ -134,7 +136,8 @@ One broker for the whole platform (in-cluster; host access
 | --- | --- | --- | --- | --- | --- |
 | `warehouse.work-planning.events` | consume `WorkReleased` | `cmd/execution` | `WORK_RELEASED_CONSUMER_GROUP` (default `fulfillment-execution`) | **latest** | 3 in-process attempts (100ms → 2s jittered), then dead-letter; non-CloudEvents messages are dead-lettered at once. Offsets are committed only after the message is applied or dead-lettered; a shutdown mid-handle commits nothing and dead-letters nothing, so the message is redelivered and deduplicated ([ADR-0046](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0046-workreleased-consumer-commits-after-settle.md)). |
 | `warehouse.work-planning.events.dlq` | produce | `cmd/execution` (only with `EVENT_PUBLISHER=kafka`) | – | – | Original key/value/headers plus `x-dlq-error`, `x-dlq-original-topic`, `x-dlq-original-partition`, `x-dlq-original-offset`, `x-dlq-failed-at`. A failed DLQ write is logged and the loop goes on. |
-| `warehouse.product-master.events` | consume `ProductClassified` | `cmd/execution` (only with `PRODUCT_CLASSIFICATION_MODE=kafka`) | `PRODUCT_CLASSIFICATION_CONSUMER_GROUP` | **earliest** | Explicit commit after the transaction. Transient failure: retried on the same message forever (200ms → 5s), blocking that partition. Invalid payload or non-CloudEvent: WARN and commit past. No DLQ. |
+| `warehouse.product-master.events` | consume `ProductClassified` | `cmd/execution` (always on: `kafka` is the only accepted `PRODUCT_CLASSIFICATION_MODE`) | `PRODUCT_CLASSIFICATION_CONSUMER_GROUP` | **earliest** | Explicit commit after the transaction. Transient failure: retried on the same message forever (200ms → 5s), blocking that partition. Invalid payload or non-CloudEvent: WARN and commit past. No DLQ. |
+| `warehouse.product-master.events` | consume `ProductPackLevelDeclared`, `ProductPackLevelRetired` | `cmd/execution` (always on) | `PACK_VIEW_CONSUMER_GROUP` (must differ from the classification group) | **earliest** | Feeds the PackView (`pack_view`). Transient failure: retried on the same message forever (200ms → 5s). Invalid payload or non-CloudEvent: WARN and commit past. No DLQ ([ADR-0054](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0054-case-and-each-pick-scans-and-break-case-task.md)). |
 | `warehouse.process-path-management.events` | consume `ProcessPathCreated`/`Updated`/`Deactivated` | `cmd/execution` (only with `PATH_CATALOGUE_SOURCE=kafka`) | `fulfillment-execution-process-path-catalogue-<host>-<pid>-<nanos>` (new per process) | earliest | Full replay on every start into memory. Async commits every 1s. |
 | `warehouse.fulfillment.events` | produce `TaskCompleted`, `TaskCPTMissed`, `PackageManifested`, `TransferPicked`, `TransferDispatched`, `TransferArrived` | `cmd/execution` relay (rows written by `cmd/execution` and `cmd/mcp`) | – | – | Keyed by task id or package id (`kafka.Hash` balancer, `RequiredAcks=all`, 10ms batch). A RELOCATE task's `TaskCompleted` also carries `sku`, `from_bin`, `to_bin`, `quantity`, `relocation_ref` for inventory-storage ([ADR-0047](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0047-relocate-tasks-execute-slot-plan-moves.md)); a REPLENISH task's carries the same with `request_ref` ([ADR-0050](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0050-replenish-tasks-execute-pick-face-replenishment.md)). |
 | `warehouse.fulfillment.analytics` | produce every analytics event | same relay | – | – | Same writer settings. |
@@ -184,9 +187,10 @@ with the `/app/sweep` entrypoint ([ADR-0037](https://github.com/IQVO/fulfillment
 | CronJob | Schedule | Calls | Effect |
 | --- | --- | --- | --- |
 | `<release>-expire-leases` | `* * * * *` | `POST /task-lease-expirations` | Returns `{"freed":N}`; every freed task goes back to Pending and raises `LeaseExpired`. |
+| `<release>-equipment-waits` | `*/5 * * * *` | `POST /equipment-wait-sweeps` | Returns `{"reported":N}`; publishes one `TaskWaitingForEquipment` per Pending task whose equipment need nobody at its site holds, once per wait episode ([ADR-0079](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)); returns `{"reported":0}` and reads nothing unless `EQUIPMENT_REQUIREMENTS=on`. |
 | `<release>-sweep-cpt-misses` | `*/5 * * * *` | `POST /cpt-miss-sweeps` | Returns `{"reported":N}`; publishes one `TaskCPTMissed` per open task at or past its CPT, again on every pass until it completes. Kafka volume = overdue tasks × passes. |
 
-Both: `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 60`,
+All: `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 60`,
 `activeDeadlineSeconds: 120`, `backoffLimit: 0`. Each POST is cut after 15 s;
 connect errors, timeouts, 429 and 5xx are retried up to 4 attempts with a
 1 s → 8 s doubling backoff; any other non-2xx is not retried. A give-up exits
@@ -263,6 +267,18 @@ from the resulting `StockRelocated`; a move the ledger rejects is dead-lettered
 there. If the stock was not actually moved, leave the task Claimed: the lease
 lapses and the task goes back to the REPLENISH queue.
 
+**Turn the check-in claim rule off.** Work is claimed only at a checked-in
+station by default ([ADR-0071](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0071-work-is-claimed-only-at-a-checked-in-station.md)):
+a claim (`task-claims`, `work-batches`) at a station nobody is checked in at
+answers `409 station-not-checked-in`. For a single claimer that does not check
+in (an older floor client, a script), check its station in
+(`POST /stations/{stationId}/check-ins` with the operator's badge) rather than
+switching the rule off. To switch
+the rule off for a whole deployment, set `config.claimRequiresCheckin: "false"`
+in the chart values (or `CLAIM_REQUIRES_CHECKIN=false` through `extraEnv`,
+which wins) and roll the api pods; any value other than `true` or `false`
+refuses start. Turn it back on the same way once every claimer checks in.
+
 **Find and re-send outbox rows.** Stuck rows:
 `SELECT id, topic, event_type, attempts, last_error FROM outbox_events WHERE published_at IS NULL ORDER BY id LIMIT 20;`
 The relay retries them every interval by itself, up to `OUTBOX_MAX_ATTEMPTS`.
@@ -300,3 +316,72 @@ the upsert is version-guarded, so replaying is safe. Events whose CloudEvents
 id is already in `processed_events` are skipped, so this only refills rows
 that were lost together with their `processed_events` entries (for example a
 fresh database).
+
+**Turn equipment requirements on (shadow first).** The policy is `EQUIPMENT_REQUIREMENTS`
+([ADR-0072](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0072-tasks-need-equipment-derived-at-creation-matched-at-claim.md)); a task's needs are
+derived once, when it is created, and never change afterwards.
+
+1. Set `FACILITY_LAYOUT_CONSUMER_GROUP` and `EQUIPMENT_CONSUMER_GROUP` and flip `EQUIPMENT_REQUIREMENTS=shadow`. Optionally list the
+   sites with `EQUIPMENT_REQUIREMENTS_SITES` (empty means every site). The facility-layout consumer and the
+   equipment-management consumer start and a brand-new group replays its whole topic.
+2. Wait until the lag of both consumer groups (`warehouse.facility.events` and
+   `warehouse.equipment-management.events`) is 0: only then are the copies warm. A
+   task created before that is derived from a partial copy.
+3. Watch `fulfillment.equipment.needs_derived` (by task type and need) for what `on` would stamp, and
+   `fulfillment.equipment.needs_read_failures` (it must stay 0). Nothing is stamped and no creation fails
+   in `shadow`; a WARN `equipment needs not derived (shadow)` names a failed read.
+4. Flip to `on` when little equipment-sensitive work is Pending: tasks that already exist are not
+   re-derived and keep the capabilities they were created with. From then on new tasks carry the needs in
+   `requiredCapabilities`.
+5. In `on` a copy that cannot be read fails the creation: the `WorkReleased` is retried in-process and, once
+   the retries run out, dead-lettered (see replaying a dead-lettered `WorkReleased`, cause `derive equipment
+   needs`); fix the database, then replay it. Flipping back to `off` stops all derivation; tasks already
+   stamped keep their needs.
+6. At claim ([ADR-0074](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0074-equipment-sessions-and-unit-status-are-copied-locally-to-grant-station-capabilities.md)),
+   `shadow` answers exactly as `off` and counts what `on` would refuse
+   (`fulfillment.equipment.claim_would_refuse` by task type); read it together with the equipment consumer's
+   lag. In `on`, a claim made just after a person signed on to a unit can be refused with
+   `409 equipment-required` until the sign-on event is applied; it is RETRYABLE, so the same request under
+   the same key succeeds once the lag is 0. A persistent refusal for someone who did sign on means the
+   unit is not `AVAILABLE` or `IN_USE` in `equipment_unit_copy`, the session was ended, or the associate id
+   or the station on the sign-on is not the one checked in at the station.
+7. `fulfillment.equipment.grants_read_failures` must stay 0. A failed read of the copy falls back to the
+   registered capabilities (a WARN names it): equipment work is not claimable then and everything else is.
+
+8. A leased task goes back to the pool when its equipment goes away
+   ([ADR-0076](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0076-a-lease-is-released-when-the-equipment-it-needs-goes-away.md)). A sign-off that ended a session, or a unit that
+   left service while someone is signed on to it, releases every task leased at the affected station
+   whose equipment need the station no longer holds; a task that needs nothing in the `access:`, `hu:`
+   and `equip:` namespaces, or whose need another unit of the same person still meets, keeps its lease.
+   `shadow` releases nothing and counts `fulfillment.equipment.releases_would_apply` (by task type and
+   `release.reason`, with a DEBUG line per task); read it before the flip. In `on`, each release is counted in
+   `fulfillment.equipment.lease_releases`, publishes `TaskLeaseReleased` and `TaskAvailable` (and
+   `WorkBatchAbandoned` when it empties a batch), and the person's next renew or complete answers
+   `409 task-not-claimed`.
+9. The release runs inside the apply of the equipment event: if it fails, the whole event rolls back and the
+   consumer retries the same message without end (it never dead-letters), so the equipment copy lags
+   until the cause is fixed. The consumer's ERROR line for the failed apply names the message and the
+   cause. A deadlock error (`40P01`) in it is not expected: the release and the completion of a batch
+   member lock tasks in the same ascending id order (ADR 0076 decision 5), so one means a path that breaks that
+   order; report it with the line. Any other cause is the database or a code fault.
+10. To see what the equipment copy holds for a person without claiming anything, read
+    `GET /stations/<station id>/equipment`
+    ([ADR-0078](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0078-a-stations-equipment-is-readable-from-the-local-copies.md)). `registered` lists the units
+    the person checked in at that station signed on to, `granted` the ones whose unit is usable, and `effective`
+    the equipment capabilities a claim would match against. A unit that is registered but not granted is not
+    `AVAILABLE` or `IN_USE`; an empty `registered` for someone who did sign on means the sign-on event has not been
+    applied yet (check the consumer lag), the session was ended, or the associate id or station on it is not the
+    one checked in. The answer is `no-store`, and `policy` says which mode answered: under `shadow` the list shows
+    what `on` would use while claims still match the registered capabilities only; under `off` it is always
+    empty and the copy is not read. A `500` means the copy could not be read (the claim would have fallen back
+    silently; this read does not).
+11. A Pending task whose equipment need nobody at its site holds is reported by the equipment wait sweep
+   ([ADR-0079](https://github.com/IQVO/fulfillment-execution/blob/develop/docs/docs/adr/0079-a-task-waiting-for-equipment-nobody-holds-is-reported-once-by-a-sweep.md)): the
+   first pass that finds it uncovered only notes it (`tasks.equipment_wait_since`); once
+   `EQUIPMENT_WAIT_GRACE` (default 5 minutes) has run, the next pass publishes `TaskWaitingForEquipment` on both
+   topics, once, and stamps `equipment_wait_reported_at`. A claim, a release or a lease expiry clears both, so a
+   later wait is a new episode. `shadow` stores and publishes nothing and counts
+   `fulfillment.equipment.waits_would_report`; `on` counts `fulfillment.equipment.waits_reported`. The union of
+   every usable open session at the site can hide a task that no single truck can serve (one truck with
+   `access:LIFT_HIGH`, another with only `hu:pallet`): that task is not reported, and its CPT miss still re-fires
+   every pass. To report a task again by hand, clear both columns on it; there is no other reset.

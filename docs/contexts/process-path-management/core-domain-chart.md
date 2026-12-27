@@ -1,7 +1,7 @@
 ---
+id: core-domain-chart
 title: Core Domain Chart
 sidebar_label: Core Domain Chart
-sidebar_position: 3
 description: ddd-crew Core Domain Chart for process-path-management — a Generic subdomain, low business differentiation, moderate model complexity.
 ---
 

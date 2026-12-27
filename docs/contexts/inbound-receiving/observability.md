@@ -56,6 +56,8 @@ The repo defines **one custom (business) instrument**, `inbound_receiving.receip
 
 | Instrument | Type | Unit | Attributes | Emitted by |
 |---|---|---|---|---|
+| `inbound_receiving.advice.issued` | Int64 counter | `{advice}` | `within_sla` (`true`, `false`) | `telemetry.AdviceMetrics`, incremented by `CloseReceipt` once per receiving advice issued ([ADR 0023](https://iqvo.github.io/inbound-receiving/docs/adr/0023-receiving-advice-at-close-with-standard-discrepancy-vocabulary)); OTLP only. The KPI "% receipts with advice inside the SLA" is `true / (true + false)`; the same share is in `GET /reports/receiving-performance` (`advice` block) |
+| `inbound_receiving.advice.overdue` | Int64 counter | `{receipt}` | none | `telemetry.AdviceMetrics`, incremented by the housekeeping sweep once per Open receipt past the advice SLA (it also logs a WARN `receiving advice overdue` and raises `ReceivingAdviceOverdue`); OTLP only, exported by Prometheus-style backends as `inbound_receiving_advice_overdue_total` |
 | `inbound_receiving.receipts.units_received` | Int64 counter | `{unit}` | `outcome` (`good`, `damaged`; the receipt line's condition) | `telemetry.ReceiptMetrics`, created in `cmd/api/main.go` and incremented by `ReceiveLine` with the line quantity; OTLP only. The damaged share never becomes stock (ADR 0003) |
 | `http.server.request.duration` | Float64Histogram (buckets 5 ms … 10 s) | `s` | `http.method`, `http.scheme`, `http.route` (chi pattern, e.g. `/asns/{asnNumber}`) | otelchi `NewServerRequestDuration` on the api, mcp and reports routers |
 | `go.memory.used` | UpDownCounter (observable) | `By` | `go.memory.type` (`stack`, `other`) | contrib runtime (api, mcp, reports, projector) |
@@ -78,20 +80,26 @@ gateway's metrics for 4xx/5xx rates. The instrumentation scope also carries
 
 ## Traces
 
-| Binary | Span source | Span name |
-|---|---|---|
-| `cmd/api` | `otelchi.Middleware("inbound-receiving", WithChiRoutes)` | the chi route pattern, e.g. `/asns`, `/asns/{asnNumber}/cancellations`, `/receipts/{receiptId}/lines`, `/readyz` |
-| `cmd/mcp` | `otelchi.Middleware("inbound-receiving-mcp")` | the mount pattern (`/mcp/*` or `/*`), one span per Streamable HTTP request; individual tool calls do not get their own span |
-| `cmd/inbound-reports` | `otelchi.Middleware("inbound-receiving-reports")` | `/reports/receiving-performance`, `/reports/freshness`, `/healthz` |
+HTTP server spans come from the shared `internal/adapters/httpobs` chain on all
+HTTP binaries (named by route pattern; `/healthz` and `/readyz` excluded).
 
-There are no manual spans (`tracer.Start`) anywhere in `cmd/` or `internal/`,
-and no database or Kafka client instrumentation: the outbox relay, the
-consumers and the projector produce no spans.
+| Span | Source |
+|---|---|
+| `query ...`, `pool.acquire` | otelpgx on every pgxpool (statement text only; errors reduced to SQLSTATE) |
+| `kafka.publish <topic>` | outbox relay and dead-letter publishes |
+| `kafka.consume <topic>` | every consumer, one per handling attempt |
+| `kafka.commit <topic>` | only a failed offset commit |
+| `mcp.tool <name>` | every `tools/call` |
+| `a2a.skill <id>` | every skill call |
+
+Client-chosen tool and skill names that are not advertised are `unknown`. The
+chart sets `OTEL_SERVICE_NAME` per component.
 
 ## Logs
 
 All four binaries log JSON to stdout via `log/slog` (`LOG_LEVEL`, default
-`info`). Log lines are not correlated with trace ids. Fields worth indexing:
+`info`). Lines written under a span carry `trace_id` and `span_id`. `error` fields never
+quote payload or row values. Fields worth indexing:
 
 | Message | Level | Fields | Binary |
 |---|---|---|---|

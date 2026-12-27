@@ -83,3 +83,13 @@ The REST contract is `apis/node-topology/openapi.yaml`, rendered under the
 - [WMS/WES integration](/network/integration/wms-wes-integration): how a
   warehouse-systems site becomes a vendor node, through the Vendor API only.
 - The domain-wide [Context Map](/network/strategic-design/context-map).
+
+## On develop since 2026-12-25
+
+- **Disruption declarations** ([ADR 0024](https://github.com/IQVO/node-topology/blob/develop/docs/adr/0024-disruption-declarations.md)): a `Disruption` (weather, strike, closure or other) over nodes, lanes or regions, with a span, an expected delay and a revision. New events `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded`, consumed by `order-sourcing` and `delivery-promise`.
+- **Deployment:** node-topology's side is in the pinned image; neither consumer's pinned image has the handling yet.
+
+Read from the repository's `develop` branch and the image pins in warehouse-infra
+`terraform/targets/k3s.images.yaml` on 2026-12-27; the cluster was not queried. The
+other pages of this context, derived from the network model, do not describe this
+yet. The REST reference does.

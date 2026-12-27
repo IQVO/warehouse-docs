@@ -60,16 +60,18 @@ Meter `github.com/claudioed/inventory-storage`
 | --- | --- | --- | --- | --- | --- |
 | `inventory.reservations` | Int64 counter | `{reservation}` | `outcome` = `created` \| `revoked` | `cmd/inventory` (`ReserveStock`, `RevokeReservation`), `cmd/mcp` (`revoke_reservation`) | Reservations made against usable inventory and revoked. Source: `internal/adapters/outbound/telemetry/metrics.go`. |
 | `inventory.pick_confirmations` | Int64 counter | `{reservation}` | `outcome` = `confirmed` \| `expired` \| `already_picked` \| `revoked` | `cmd/inventory`, TaskCompleted consumer | Reservations settled by a completed PICK task. Source: `pick_metrics.go`. |
-| `inventory.inbound_receipt_units` | Int64 counter | `{unit}` | `outcome` = `booked` \| `damaged_not_booked` | `cmd/inventory`, inbound-receipt consumer | Units on `ReceiptLineReceived` lines, booked (Good) or counted but not booked (Damaged). Source: `inbound_receipt_metrics.go`. |
+| `inventory.inbound_receipt_units` | Int64 counter | `{unit}` | `outcome` = `booked` \| `held` \| `staged_overflow` | `cmd/inventory`, inbound-receipt consumer | Units on `ReceiptLineReceived` lines, booked (Good) or held out of usable stock (Damaged, [ADR 0052](https://iqvo.github.io/inventory-storage/docs/adr/0052)). `staged_overflow`: a Good line refused because it would overflow the staged total, committed past ([ADR 0058](https://iqvo.github.io/inventory-storage/docs/adr/0058)). Source: `inbound_receipt_metrics.go`. |
+| `inventory.held_units` | Int64 up-down counter | `{unit}` | `reason` = `DAMAGED` \| `QC_PENDING` \| `SUSPECT` \| `OTHER` | `cmd/inventory`, inbound-receipt consumer and disposition endpoint | Units currently held out of usable stock: `+` on a hold, `-` when a RELEASE, RETURN_TO_VENDOR or SCRAP settles it (a REWORK moves units between reasons). Moved only after the transaction commits. Source: `held_stock_metrics.go`. |
+| `inventory.staged_stow_overdraw_units` | Int64 counter | `{unit}` | none | `cmd/inventory`, `POST /stowages`, container first stow and tote fill | Units a stow placed with no staged stock to draw from ([ADR 0058](https://iqvo.github.io/inventory-storage/docs/adr/0058)): stock received before the staged ledger existed, or a stow no receipt booked. A stow is never refused for it, so this counter is the only place the gap shows. Counted after commit. Source: `staged_stock_metrics.go`. |
 | `circuit_breaker.state` | Int64 gauge | `{state}` | `dependency` = `facility-layout` | `cmd/inventory` with `LOCATION_LOOKUP_MODE=http` | 0 closed, 1 half-open, 2 open; recorded on every state change. Source: `circuit_breaker_metrics.go`. |
 
 ### Library instruments
 
 | Instrument | Type / unit | Attributes | Emitted by |
 | --- | --- | --- | --- |
-| `http.server.request.duration` | Float64 histogram, `s` (buckets 5 ms … 10 s) | `http.method`, `http.scheme`, `http.route` (chi pattern). **No status-code attribute** in otelchi v0.12.3. | `cmd/inventory`, `cmd/inventory-reports`, `cmd/mcp` (otelchi) |
-| `http.server.active_requests` | Int64 up-down counter | same | `cmd/inventory-reports`, `cmd/mcp` only (the OLTP router does not register it) |
-| `pgxpool.acquires`, `pgxpool.acquire_duration` (`ns`), `pgxpool.acquired_connections`, `pgxpool.idle_connections`, `pgxpool.total_connections`, `pgxpool.max_connections`, `pgxpool.empty_acquire`, `pgxpool.empty_acquire_wait_time` (`ns`), `pgxpool.canceled_acquires`, `pgxpool.constructing_connections`, `pgxpool.new_connections`, `pgxpool.max_idle_destroys`, `pgxpool.max_lifetime_destroys` | observable counters / gauges | `db.system.name`, `db.client.connection.pool.name` (`host:port/db`) | `cmd/inventory-projector` and `cmd/inventory-reports` only (`analyticsstore.RecordPoolStats`); the OLTP pool records traces but no pool metrics |
+| `http.server.request.duration` | Float64 histogram, `s` (buckets 5 ms … 10 s) | `http.method`, `http.scheme`, `http.route` (chi pattern). **No status-code attribute** in otelchi v0.12.3. | `cmd/inventory`, `cmd/inventory-reports`, `cmd/mcp`, `cmd/a2a` (otelchi) |
+| `http.server.active_requests` | Int64 up-down counter | same | the same four |
+| `pgxpool.acquires`, `pgxpool.acquire_duration` (`ns`), `pgxpool.acquired_connections`, `pgxpool.idle_connections`, `pgxpool.total_connections`, `pgxpool.max_connections`, `pgxpool.empty_acquire`, `pgxpool.empty_acquire_wait_time` (`ns`), `pgxpool.canceled_acquires`, `pgxpool.constructing_connections`, `pgxpool.new_connections`, `pgxpool.max_idle_destroys`, `pgxpool.max_lifetime_destroys` | observable counters / gauges | `db.system.name`, `db.client.connection.pool.name` (`host:port/db`) | every binary that opens a pgxpool |
 | `go.memory.used`, `go.memory.limit`, `go.memory.allocated`, `go.memory.allocations`, `go.memory.gc.goal`, `go.goroutine.count`, `go.processor.limit`, `go.config.gogc`, `go.schedule.duration` | runtime | — | all four (`go.opentelemetry.io/contrib/instrumentation/runtime` v0.71.0) |
 
 The projector's admin server is a plain `net/http` mux: it emits no HTTP
@@ -79,8 +81,11 @@ metrics or spans.
 
 | Span name | Kind | Where | Notes |
 | --- | --- | --- | --- |
-| chi route pattern, e.g. `/reservations/{id}` | server | `cmd/inventory`, `cmd/inventory-reports`, `cmd/mcp` (otelchi) | One per HTTP request; MCP requests appear under `/mcp` or `/*`. |
-| `mcp.tool <tool name>` | internal | `cmd/mcp` (`internal/adapters/inbound/mcp/tools.go`) | Attribute `mcp.tool.name`; status `Error` when the tool returns an error. |
+| chi route pattern, e.g. `/reservations/{id}` | server | `cmd/inventory`, `cmd/inventory-reports`, `cmd/mcp`, `cmd/a2a` (otelchi) | One per HTTP request, probes excluded; MCP requests appear under `/mcp` or `/*`. |
+| `mcp.tool <tool name>` | internal | `cmd/mcp` (`internal/adapters/inbound/mcp/tracing.go`) | Attribute `mcp.tool.name` (`unknown` for a tool the server does not offer); status `Error` when the call fails, without error text ([ADR 0061](https://github.com/IQVO/inventory-storage/blob/develop/docs/docs/adr/0061-fleet-observability-standard-v2.md)). |
+| `kafka.consume <topic>` | consumer | every Kafka consumer | Parented on the producer's trace context; status `Error` on a failed or skipped message. |
+| `kafka.publish <topic>` | producer | outbox relay and dead-letter writers | One per message. |
+| HTTP client spans | client | facility-layout lookup, MCP reports client | W3C context propagated. |
 | `kafka.publish warehouse.inventory.events` | producer | direct (no-outbox) integration publish | Attributes `messaging.system=kafka`, `messaging.destination.name`, `messaging.operation.name=publish`, `messaging.message.event_type`. |
 | `kafka.publish warehouse.inventory.analytics` | producer | direct analytics publish | Same messaging attributes. |
 | `kafka.consume warehouse.inventory.analytics` | consumer | `cmd/inventory-projector` | Parent extracted from the message's W3C headers. |
@@ -100,7 +105,7 @@ the record is written with a span on the context
 
 | Message | Fields | Source |
 | --- | --- | --- |
-| `http request` (INFO; ERROR for 5xx) | `method`, `path`, `status`, `duration_ms`, `bytes`, `request_id` (chi `X-Request-Id`) | `internal/adapters/inbound/http/logging.go` (API and reports) |
+| `http request` (INFO; ERROR for 5xx) | `method`, `path`, `status`, `duration_ms`, `bytes`, `request_id` (chi `X-Request-Id`) | `internal/adapters/httpobs/logging.go` (API, reports, MCP, A2A; never for `/healthz` or `/readyz`) |
 | `event publisher configured` | `publisher`, `integration_topic`, `analytics_topic`, `brokers` | startup (`publisher` is always the transactional outbox + relay) |
 | `outbox relay: send failed, stopping this pass at the failed row` (WARN) | `outbox_id`, `topic`, `attempts`, `error` | relay |
 | `outbox relay: row reached the attempt cap and is excluded from future claims; ...` (ERROR) | `outbox_id`, `topic`, `event_type`, `key`, `attempts`, `max_attempts`, `error` | relay, once per row when it reaches `OUTBOX_MAX_ATTEMPTS` ([ADR 0038](https://github.com/IQVO/inventory-storage/blob/develop/docs/docs/adr/0038-outbox-relay-attempt-cap.md)) |
@@ -139,5 +144,6 @@ empty; use the Kong 5xx panel or the `http request` log lines with
 | Consumer lag | lag of groups `inventory-storage-confirm-pick`, `inventory-storage-transfer-allocation`, `inventory-analytics` and the configured product-master / inbound-receipt groups | Those consumers retry a failing message in place; lag is the only symptom. |
 | Analytics freshness | `GET /reports/flow-accuracy/freshness` → `lagSeconds` above an agreed bound | Projector down or behind. |
 | Pick confirmations expiring | rate of `inventory_pick_confirmations_total{outcome="expired"}` | Picks completing after their reservation expired; stock was already returned to usable. |
-| Damaged receipts | rate of `inventory_inbound_receipt_units_total{outcome="damaged_not_booked"}` | Inbound quality signal. |
+| Damaged receipts | rate of `inventory_inbound_receipt_units_total{outcome="held"}` | Inbound quality signal. |
+| Held stock ageing | `inventory_held_units` by `reason` staying above zero | Damaged or suspect units waiting for a disposition. |
 | HTTP latency | p95 of `http_server_request_duration_seconds` by `http_route` | Note: the OLTP pool's `statement_timeout` is 5 s. |

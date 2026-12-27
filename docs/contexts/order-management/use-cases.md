@@ -1,7 +1,7 @@
 ---
+id: use-cases
 title: Use Cases
 sidebar_label: Use Cases
-sidebar_position: 1
 description: The thirteen application-layer use cases, their HTTP, MCP, Kafka and housekeeping triggers, the events they raise and their failure modes.
 ---
 

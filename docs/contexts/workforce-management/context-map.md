@@ -2,7 +2,6 @@
 id: context-map
 title: Context map
 sidebar_label: Context map
-sidebar_position: 2
 description: What is actually wired between this service and its siblings today, and what is only strategically related.
 ---
 
@@ -70,10 +69,10 @@ deployment sets `INSTALLED_CAPACITY_MODE=http`; the service default,
 | --- | --- | --- | --- | --- | --- |
 | → `wes-work-planning` | WFM upstream | Customer/Supplier, Published Language; consumer-side translation into `LaborPlanObserved` | Kafka `warehouse.workforce.events`, `com.warehouse.wes.workforce-management.shiftplan.ShiftPlanCommitted` | live (always on) | here: `internal/adapters/outbound/kafka/publisher.go`; there: `wes-work-planning/internal/adapters/inbound/kafka/consumer.go` |
 | → `warehouse-planning` | WFM upstream | Customer/Supplier, Published Language | same topic and type | live (always on) | there: `warehouse-planning/internal/adapters/inbound/kafka/labor_capacity_consumer.go` (group `warehouse-planning-labor-capacity`) |
-| ← `fulfillment-execution` | WFM downstream | Open Host Service upstream, Conformist here | REST `GET /capacity/{capability}`, fail-loud | live in the kind cluster (`INSTALLED_CAPACITY_MODE=http`); service default `permissive` rejects every commit | here: `internal/adapters/outbound/fulfillmentexecution/client.go`; there: `fulfillment-execution/internal/adapters/inbound/http/handlers.go` (`GetInstalledCapacityHandler`) |
+| ← `fulfillment-execution` | WFM downstream | Open Host Service upstream, Conformist here | REST `GET /capacity/{capability}`, fail-loud | live in the k3s cluster (`INSTALLED_CAPACITY_MODE=http`); service default `permissive` rejects every commit | here: `internal/adapters/outbound/fulfillmentexecution/client.go`; there: `fulfillment-execution/internal/adapters/inbound/http/handlers.go` (`GetInstalledCapacityHandler`) |
 | ← `process-path-management` | WFM downstream | Published Language, Conformist | Kafka `warehouse.process-path-management.events`, `com.warehouse.wes.process-path-management.processpath.ProcessPath{Created,Updated,Deactivated}` | live (always on; the only catalogue source) | `internal/adapters/outbound/kafkacatalog/consumer.go` |
 | ← `labor-performance` (events) | WFM downstream | Published Language, Conformist + ACL (`taskTypeForPathId`) | Kafka `warehouse.labor-performance.events`, `com.warehouse.wes.labor-performance.performance.TaskPerformanceRecorded` | live (`LABOR_PERFORMANCE_MODE=kafka-cache`, the service default) | `internal/adapters/outbound/laborperformancecache/consumer.go` |
-| ← `labor-performance` (REST) | WFM downstream | Open Host Service upstream, Conformist + ACL here | REST `GET /task-types/{taskType}/performance`, fail-open | wired but unused in the kind cluster (it runs `kafka-cache`) | `internal/adapters/outbound/laborperformance/client.go`; there: `labor-performance/internal/adapters/inbound/http/server.go` |
+| ← `labor-performance` (REST) | WFM downstream | Open Host Service upstream, Conformist + ACL here | REST `GET /task-types/{taskType}/performance`, fail-open | wired but unused in the k3s cluster (it runs `kafka-cache`) | `internal/adapters/outbound/laborperformance/client.go`; there: `labor-performance/internal/adapters/inbound/http/server.go` |
 | → `warehouse-ops-agent` | WFM upstream | Open Host Service | MCP `get_staffing_gap`, `propose_path_heads`; REST `GET /reports/labor` (+ `/freshness`) | live | there: `internal/adapters/outbound/mcpclient/workforce_management.go`, `internal/adapters/outbound/restclient/reports_clients.go` |
 | → `warehouse-console` | WFM upstream | Open Host Service (presentation composition, not a domain edge) | REST via the `workforce_mfe` remote; REST `GET /reports/labor` | live | there: `src/features/context-reports/workforceManagement.config.tsx`; here: `web/` ([ADR 0011](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0011-adopt-fleet-mfe-console-architecture.md)) |
 | `fulfillment-execution` at the task level | — | **Separate Ways** | none | deliberately absent | [ADR 0002](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0002-stop-at-the-path-boundary.md) |
@@ -93,7 +92,7 @@ ways, each selected by an env var (see [Integration](https://github.com/IQVO/wor
 - the live installed capacity from `fulfillment-execution` on every
   `CommitShiftPlan` ([ADR 0014](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0014-installed-capacity-ceiling.md));
 - measured rates and idle share from `labor-performance`, either from its
-  topic (`kafka-cache`, as in the kind cluster) or over HTTP
+  topic (`kafka-cache`, as in the k3s cluster) or over HTTP
   ([ADR 0012](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0012-measured-rate-feed-for-propose-path-plan.md),
   [0019](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0019-labor-performance-cache-consumer.md),
   [0020](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0020-idle-share-staffing-signal.md));

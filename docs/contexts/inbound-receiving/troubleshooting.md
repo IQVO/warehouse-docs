@@ -27,7 +27,7 @@ see [Observability](/contexts/inbound-receiving/observability) for their fields.
 | Pod never answers `/healthz`, restarts after ~15–20 s with `run migrations (after 5 attempts): ...` or `ping postgres (after 5 attempts): ...` | Postgres unreachable or wrong DSN; the listener starts only after migrations + first ping | `retrying` WARN lines (`op`, `attempt`, `err`) | fix DSN/network/credentials; the budget is 5 attempts with 1+2+4+8 = 15 s of backoff and is not configurable |
 | Migration fails with a lock or `prepared statement` error | `DATABASE_URL` points at PgBouncer in transaction mode and no `MIGRATIONS_DATABASE_URL` is set | which DSN the Secret holds | add the direct DSN under the `MIGRATIONS_DATABASE_URL` key (api, mcp) / make `ANALYTICS_DATABASE_URL` direct (projector) |
 | Migration error `Dirty database version 1` | a previous migration failed half-way | `SELECT * FROM schema_migrations` | fix the cause, set `dirty = false` on the right version, restart |
-| `/readyz` is `200` but writes return `422 unknown-sku` / `unknown-dock-door` right after deploy | readiness never waits for the local-copy consumers; a new group is still replaying the source topic | `product registered processed` / `location slot event processed` INFO lines still streaming | wait for the replay, or run `permissive` until the copy is filled |
+| `/readyz` is `200` but writes return `422 unknown-sku` right after deploy | readiness never waits for the local-copy consumers; a new group is still replaying the source topic | `product registered processed` / `location slot event processed` INFO lines still streaming | wait for the replay (there is no `permissive` mode any more, ADR 0011) |
 | `/readyz` returns `503` | `{"status":"not_ready"}`: shutdown has started (pod `Terminating`, expected). A `dependency-unavailable` problem (`detail: not ready: postgres, kafka`): that dependency does not answer (cached 3 s) | `readiness: dependency is not ready` WARN lines with the cause | restore the named dependency; the pod turns ready by itself |
 | Pod restarts with `product-consumer stopped unexpectedly` / `outbox relay stopped unexpectedly` | a worker returned on its own (usually the broker became unreachable); the service exits so the orchestrator restarts it | the ERROR line before the exit | restore Kafka; expected during a broker outage |
 | MCP tools return nothing although REST shows data (local) | `cmd/mcp` points at a different `DATABASE_URL` than `cmd/api` | the DSN of each | point both at the same Postgres |
@@ -36,11 +36,12 @@ see [Observability](/contexts/inbound-receiving/observability) for their fields.
 
 | Status / slug | Cause | Check | Fix |
 |---|---|---|---|
-| `400 idempotency-key-required` | `POST /asns`, `/receipts` or `/receipts/{receiptId}/lines` sent without `Idempotency-Key` | request headers | send a unique key (≤ 255 chars) per logical request |
-| `400 malformed-request` | invalid JSON, unknown field, unparsable `If-Match`, body over the limit, or a key longer than 255 chars | request body/headers | fix the request |
+| `400 idempotency-key-required` | `POST /asns`, `/receipts` or `/receipts/{receiptId}/lines` sent without `Idempotency-Key` | request headers | send a unique key (1-128 printable ASCII characters) per logical request |
+| `400 malformed-request` | invalid JSON, unknown field, unparsable `If-Match` or body over the limit | request body/headers | fix the request |
 | `400 idempotency-key-invalid` | the key is not 1-128 printable ASCII characters | the request's `Idempotency-Key` header | send a UUID |
 | `409 idempotency-key-reused` | the same key was used earlier with a different method + path + body (SHA-256 fingerprint) | `idempotency_keys.request_hash` for that key | use a new key for a new request; a true retry must resend identical bytes |
-| Retry with the same key returns the **old** response | intended: a committed key replays its stored status, headers and body | `idempotency_keys.status_code` | none; 5xx responses are never stored, so they can be retried with the same key |
+| Retry with the same key returns the **old** response | intended: a committed key replays its stored status, headers and body (a 2xx, or a `FINAL` refusal such as a validation problem) | `idempotency_keys.status_code` | none; 5xx responses and `RETRYABLE` refusals (`concurrent-modification`, `unknown-asn`, `unknown-sku`, ... listed in the OpenAPI `Idempotency-Key` parameter and [ADR 0027](https://iqvo.github.io/inbound-receiving/docs/adr/0027-idempotency-replay-classes-a-retryable-refusal-is-not-stored)) are never stored, so they can be retried with the same key |
+| A `409`/`422`/`412` refusal is NOT replayed, the retry runs the request again | intended: the problem type is `RETRYABLE` (nothing committed, the answer depends on state that can change); its key row was rolled back | `SELECT count(*) FROM idempotency_keys WHERE key = '<key>'` is 0 | retry with the same key once the state allows; a different body under that key is a new request |
 | `500` with `idempotency key vanished while replaying; retry the request` in the log | two concurrent requests with one key and the first rolled back | log `idempotency store failed` | retry the request |
 | `409 concurrent-modification` | another request saved the same aggregate between load and save (version guard) | — | re-fetch (`GET`) and retry |
 | `412 version-mismatch` | `If-Match` carried a stale version | compare with the current `ETag` | re-fetch and resend with the new `ETag` |
@@ -51,11 +52,11 @@ see [Observability](/contexts/inbound-receiving/observability) for their fields.
 | `409 receipt-already-open` | the ASN already has an open receipt (unique partial index `receipts_one_open_per_asn`) | `GET /receipts?asnNumber=...&state=Open` | continue the open receipt |
 | `409 receipt-closed` | line received on a closed receipt | `GET /receipts/{receiptId}` | open a new receipt only if the ASN is still receivable |
 | `422 unknown-sku` | `PRODUCT_MODE=kafka` and the SKU is not in `known_skus` | `SELECT * FROM known_skus WHERE sku = ...`; product consumer logs | register the product in product-master; wait for the event |
-| `422 unknown-dock-door` | `DOCK_DOOR_MODE=kafka` and the door is not an `Inbound`/`Both` door in `dock_doors` | `GET /docks`; dock-door consumer logs | register/flag the door in facility-layout |
+| `GET /docks` lists fewer doors than expected (no write answers `unknown-dock-door`: nothing emits it since ADR 0019, although `apis/openapi.yaml` still lists it) | a receipt takes its door from the appointment copy; `dock_doors` only feeds `GET /docks`, and a door is listed only when it is an `Inbound`/`Both` dock in facility-layout and the dock-door consumer has replayed its event | `GET /docks`; dock-door consumer logs (`location slot event processed`) | register/flag the door in facility-layout; wait for the replay |
 | `422 unknown-asn`, `unknown-appointment`, `asn-not-on-appointment`, `line-not-on-asn` | a referenced aggregate or line does not exist / is not covered | the referenced resource | fix the reference |
 | `400` validation slugs (`invalid-sku`, `invalid-quantity`, `invalid-window`, `window-in-past`, `duplicate-sku`, …) | domain value rejected | `detail` of the problem | fix the input |
 | `500 internal-error` | any unmapped error (usually the database) | api logs around the request | fix the dependency |
-| Browser call blocked by CORS | origin not in `CORS_ALLOWED_ORIGINS` (default only `http://localhost:5173`) | browser console | add the origin; in kind Kong's CORS plugin handles browsers |
+| Browser call blocked by CORS | origin not in `CORS_ALLOWED_ORIGINS` (default only `http://localhost:5173`) | browser console | add the origin; in k3s Kong's CORS plugin handles browsers |
 
 ## Kafka and the outbox
 
@@ -68,7 +69,7 @@ see [Observability](/contexts/inbound-receiving/observability) for their fields.
 | Every event appears on two topics | intended: `FanoutEncoder` writes an integration row and an analytics row with the same `id` | `outbox_events.topic` | none |
 | Local-copy consumer lag grows, same `partition`/`offset` in `handling failed; retrying the same message` | a transient error (usually Postgres) — the loop never skips | ERROR lines | fix the dependency; the message is retried with 200 ms → 5 s backoff |
 | A product/door event seems ignored | not a CloudEvent, malformed payload or invalid value: logged at WARN and committed past (no DLQ for these consumers) | `skipping ...` WARN lines | fix the producer; replay by resetting the group offset |
-| A consumer is silent although its topic now has events | it started before its topic existed and kafka-go does not pick the topic up later | no `product registered processed` lines; the topic exists | restart the pod (create or seed the topics before the first start). Known limit, still open (ADR 0011): `/readyz` pings the broker topic-less and the worker does not fail on a missing consumed topic, so nothing alerts on it |
+| A consumer is silent although its topic now has events | it started before its topic existed — before ADR 0028 the group joined against the missing topic and never picked it up | no `product registered processed` lines; the topic exists | nothing to do on current builds: the consumer waits for the topic before joining (ADR 0028) and picks it up once it appears, no restart needed. On a pre-0028 build, restart the pod. `/readyz` pings the broker topic-less by design (ADR 0011: topics are never required) |
 
 ## Analytics
 

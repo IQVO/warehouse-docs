@@ -1,4 +1,5 @@
 ---
+id: ubiquitous-language
 title: Ubiquitous Language
 sidebar_label: Ubiquitous Language
 description: The exact vocabulary of the Order Management bounded context, with definitions and where each term lives in code.

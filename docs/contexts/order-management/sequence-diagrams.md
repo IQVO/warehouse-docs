@@ -1,7 +1,7 @@
 ---
+id: sequence-diagrams
 title: Sequence Diagrams
 sidebar_label: Sequence Diagrams
-sidebar_position: 9
 description: "UML sequence diagrams for every command and query use case of order-management (REST, MCP and Kafka entry points), traced from the use-case function bodies on develop."
 ---
 
@@ -515,8 +515,9 @@ sequenceDiagram
 Source: `internal/adapters/inbound/kafka/product_classification_consumer.go`,
 `internal/application/usecases/product_classification.go`,
 `internal/adapters/outbound/productclassificationcopy/postgres.go`,
-`cmd/order/product_classification.go`. Omits: OpenTelemetry spans and the
-in-memory configuration (no `DATABASE_URL`, no `UnitOfWork`). There is no
+`cmd/order/product_classification.go`. Omits: OpenTelemetry spans. (The
+in-memory configuration no longer exists: `DATABASE_URL` is mandatory and
+the copy is always Postgres-backed with a `UnitOfWork`, ADR 0055.) There is no
 dead-letter topic: the payload is a full-state replacement, so the next
 `ProductClassified` for the SKU repairs the copy
 ([ADR 0036](https://iqvo.github.io/order-management/docs/adr/0036-product-classification-local-copy)).

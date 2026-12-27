@@ -28,13 +28,13 @@ This page is a copy of [`docs/docs/operations/troubleshooting.md`](https://githu
 | Approval → 422 `facts-incomplete` | The current snapshot refuses (stale or missing facts), a site is missing or not enabled for its direction, the destination shows no in-window demand for the SKU, or the origin capacity cannot cover its own demand plus the quantity. | `detail` names the rule. | Refresh the facts or pick another pair; the approval re-validates against current facts by design. |
 | Approval → 422 `invalid-approval` | A missing field, non-positive quantity, origin = destination, missing `proposalAsOf` or empty policy version. | `detail`. | Fix the request. |
 | Approval → 422 `proposal-expired` | The 24h expiry computed at approval is not after "now" (clock problem). | Server clock. | — |
-| Approval → 409 `idempotency-key-reused` | The `Idempotency-Key` was used before with a different origin, destination, SKU, quantity, policy version, `proposalAsOf` or operator reason (the fingerprint is method + path + SHA-256 of the whole body). | `SELECT transfer_id, idempotency_key FROM inter_warehouse_transfer WHERE idempotency_key = '<key>';` | Send a fresh key per logical approval. A replay with the byte-identical body answers the stored 200 with the header `Idempotency-Replayed: true`. |
+| Approval → 409 `idempotency-key-reused` | The `Idempotency-Key` was used before with a different origin, destination, SKU, quantity, policy version, `proposalAsOf` or operator reason (the fingerprint is method + path + SHA-256 of the whole body) within the 24-hour window a stored answer is kept for (ADR 0024's addendum). | `SELECT transfer_id, idempotency_key FROM inter_warehouse_transfer WHERE idempotency_key = '<key>';` | Send a fresh key per logical approval. A replay with the byte-identical body answers the stored 200 with the header `Idempotency-Replayed: true`. Past the 24h window the key is free again: the same body executes once more, a different body is a new request. |
 | Approval → 400 `idempotency-key-required` | Header missing. | — | Send `Idempotency-Key`. |
 | Approval → 503 `approval-unavailable` | Any other failure: reading the read models or writing the transaction. | API logs, Postgres health. | Retry with the same key once the database is healthy. |
 | Transfer stays `ALLOCATING` | inventory-storage never replied, the relay is off, or `TRANSFER_REPLY_CONSUMER_GROUP` is empty. | `outbox_events` row for `TransferAllocationRequested` has `published_at`? Reply consumer running? `find_stuck_transfers` with `state=ALLOCATING`. | Enable the relay / consumer; check inventory-storage's allocation consumer. The health check flags it after 1h. |
 | Transfer `UNFULFILLABLE` | inventory-storage rejected: `ORIGIN_SITE_UNKNOWN`, `INSUFFICIENT_USABLE` or `IDEMPOTENCY_CONFLICT`. | `rejectionReason` on `GET /v1/transfers/{id}`. | Terminal; approve a new transfer if appropriate. |
 | Transfer stays `ALLOCATED` | No `TransferPicked` from fulfillment-execution: the pick `WorkDemandReleased` was not consumed by wes-work-planning, or `TRANSFER_FACT_CONSUMER_GROUP` is empty. | `outbox_events` for `WorkDemandReleased` (key `<transferId>:pick`); fact consumer boot log. | Check WES knows `TRANSFER_PICK_PATH_ID`; enable the fact consumer. |
-| Transfer stays `PICKED`, no dispatch work | `TRANSFER_DISPATCH_PATH_ID` (or its offset) is not configured: the PICKED transition commits, the dispatch demand is withheld and the fact is skipped. | WARN on the fact consumer; no `<transferId>:dispatch` row in `outbox_events`. | Configure the dispatch path. There is no automatic re-release; the missing demand has to be re-issued by hand (re-publishing is not possible because the row was never written). |
+| Transfer stays `PICKED`, no dispatch work | `TRANSFER_DISPATCH_PATH_ID` (or its offset) is not configured: the PICKED transition commits, the dispatch demand is withheld (`dispatch_withheld = true`) and the fact is skipped. | WARN on the fact consumer; no `<transferId>:dispatch` row in `outbox_events`; `SELECT transfer_id FROM inter_warehouse_transfer WHERE dispatch_withheld` lists it. | Configure the dispatch path and restart. The withheld-dispatch sweep (`DISPATCH_RELEASE_SWEEP_INTERVAL`, default 1m) writes the same dispatch demand and clears the flag ([ADR 0026](https://github.com/IQVO/network-inventory-planning/blob/develop/docs/docs/adr/0026-withheld-dispatch-is-released-later.md)). If the transfer stays withheld, check the boot log for `dispatch release sweep running`. |
 | Transfer stays `IN_TRANSIT` | Neither `TransferArrived` nor inventory-storage's `TransferReceiptStaged` arrived. | Reply and fact consumers' WARN/ERROR lines. | Check the destination receiving flow. |
 | A fact is ignored | It was a replay, out of order, or for an unknown `transfer_ref`. A fact that failed the aggregate's checks (wrong line, site, SKU, quantity) is dead-lettered instead (row below). | WARN `skipping deterministic ...` with `transfer_id`. | Expected for replays; otherwise check the producer. |
 | A transfer reply or fact lands on `warehouse.inventory.events.dlq` / `warehouse.fulfillment.events.dlq` | The message could never apply: a malformed payload, or one the aggregate refuses (`ErrReplyRefused`: other line id, origin, SKU, allocation total, no reservation id or expiry, unknown rejection reason; `ErrFactRefused`: impossible quantity, foreign line, wrong site/SKU). It was dead-lettered and committed past (ADR 0013); the partition keeps flowing and the transfer keeps its state. | ERROR `transfer-reply-consumer: dead-lettering a message that can never be applied` (or `transfer-fact-consumer: ...`) with `error`, `dlq_topic`, `partition`, `offset`; DLQ headers `x-dlq-consumer`, `x-dlq-error`. | Fix the producer's payload. See "Drain a transfer DLQ" in the [Runbook](/contexts/network-inventory-planning/runbook). |
@@ -57,8 +57,14 @@ outbound HTTP calls and uses no ETags.
 
 Every REST error is `application/problem+json` with
 `type = https://warehouse.example/problems/<slug>`
-(`internal/adapters/inbound/http/handler.go`, `transfers_read.go`,
-`reports_handler.go`).
+(`internal/adapters/inbound/http/problems.go`, `transfers_read.go`,
+`reports_handler.go`). Every slug carries a replay class
+([ADR-0024](https://github.com/IQVO/network-inventory-planning/blob/develop/docs/docs/adr/0024-every-problem-type-has-a-replay-class.md)): a FINAL
+refusal is stored under its `Idempotency-Key` and replayed on retry; a
+RETRYABLE one (marked R below: `facts-incomplete`, `below-one-case`,
+`transfer-not-found`, `version-mismatch`, `concurrent-modification`, and every
+5xx) is NOT stored — the key is released and a retry under the same key
+executes again, so check the live state instead of expecting a replay.
 
 | Slug | Status | Route(s) |
 | --- | --- | --- |
@@ -70,9 +76,15 @@ Every REST error is `application/problem+json` with
 | `idempotency-key-required` | 400 | approve |
 | `idempotency-key-reused` | 409 | approve |
 | `config-incomplete` | 503 | approve |
-| `invalid-approval` | 422 | approve |
-| `facts-incomplete` | 422 | approve |
+| `invalid-approval` | 422 | approve (FINAL: replays from the store) |
+| `facts-incomplete` | 422 | approve (R: not stored — after the facts arrive, retry the SAME key) |
 | `proposal-expired` | 422 | approve |
+| `below-one-case` | 422 | approve (R: the origin's headroom can recover) |
+| `pack-levels-unavailable` | 503 | approve, generate |
+| `invalid-cancel` | 422 | cancellation (FINAL: replays from the store) |
+| `transfer-not-found` | 404 | cancellation, `GET /v1/transfers/{id}` (R on cancellation: the transfer arrives by another request) |
+| `cancel-refused` | 409 | cancellation (FINAL: PICKED onwards never returns) |
+| `cancel-unavailable` | 503 | cancellation |
 | `approval-unavailable` | 503 | approve |
 | `rebalance-runs-unavailable` | 503 | `GET /v1/rebalance-runs` |
 | `invalid-limit` | 400 | every paged `GET` (`limit` outside 1–500) |

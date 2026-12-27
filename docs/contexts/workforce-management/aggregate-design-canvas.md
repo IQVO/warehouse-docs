@@ -2,7 +2,6 @@
 id: aggregate-design-canvas
 title: Aggregate design canvas
 sidebar_label: Aggregate design canvas
-sidebar_position: 10
 description: ddd-crew Aggregate Design Canvas v1.1 for ShiftPlan, AssociateShift and LaborAssignment — state transitions, invariants with the Err values that enforce them, commands, events, throughput and size.
 ---
 
@@ -147,6 +146,7 @@ invariants below) and the infrastructure-only `SetVersion`.
 | No assignment while on break | `associate.ErrOnBreak` in `CanBeAssigned` |
 | No mutation after the shift ended (certify, breaks, hours, assignment) | `associate.ErrShiftEnded` |
 | Logged hours never exceed `MAX_HOURS_PER_SHIFT` | `associate.ErrMaxHoursExceeded` in `LogHours` |
+| Hours to log are never negative or NaN | `associate.ErrInvalidHours` in `LogHours` |
 | Non-empty identity and certification values | `shared.ErrEmptyAssociateId`, `shared.ErrEmptyCertification` |
 | No lost update between two writers | `ports.ErrConcurrentModification` from the version-guarded `AssociateRepo.Save` (infrastructure, [ADR 0021](https://github.com/IQVO/workforce-management/blob/develop/docs/docs/adr/0021-optimistic-concurrency-version-column.md)) |
 

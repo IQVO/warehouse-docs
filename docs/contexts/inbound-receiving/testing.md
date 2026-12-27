@@ -24,30 +24,51 @@ every push and pull request into `develop`/`main`.
 | Adapter unit tests | `internal/adapters/**/*_test.go` (httptest handlers, MCP tools + `testdata/tool_registry.golden.json`, Kafka consumers with fake readers, encoders with golden CloudEvents, relay, telemetry, memory store) | `make test` | nothing |
 | Analytics rules | `internal/analytics/report/report_test.go` (range parsing, day windows, percentiles, freshness) | `make test` | nothing |
 | Composition roots | `cmd/*/main_test.go` (env validation, admin mux, drain delay; the in-memory doubles come from `cmd/api/testdoubles_test.go`) | `make test` | nothing |
-| BDD acceptance (godog) | `features/*.feature`, steps in `features_test.go` + `features_wave2_test.go` | `make bdd` (also part of `make test`) | nothing: in-memory adapters behind an `httptest` server and a stepping clock |
+| BDD acceptance (godog) | `features/*.feature`, steps in `features_test.go` + the sibling `features_*_test.go` files (rule steps in `features_rules_test.go`) | `make bdd` (also part of `make test`) | nothing: in-memory adapters behind an `httptest` server and a stepping clock |
 | Architecture fitness | `internal/architecture/*_test.go` (including `TestRuntimeBinaryHasNoInMemoryAdapters`) | `make arch-test` (also part of `make test`) | nothing |
 | Integration (testcontainers) | files with `//go:build integration`, including `cmd/api/e2e_integration_test.go` (`TestRunOnRealPostgresAndKafka`) | `make integration` | Docker |
-| Mutation | gremlins over `internal/domain` | `make mutation` / `make mutation-full` | `gremlins` v0.6.0 |
+| Mutation | gremlins once per `internal/domain` package | `make mutation` / `make mutation-full` | `gremlins` v0.6.0 |
 | Frontend remote | `web/` (vitest + Testing Library) | `npm test` in `web/` | Node 22, sibling `warehouse-ui-kit` checkout |
 | Chart render tests | `charts/inbound-receiving/tests/render_test.sh`, `charts/inbound-receiving/tests/test_service_selectors.py` | `bash .../render_test.sh`, `python3 .../test_service_selectors.py` (CI `chart-tests`) | `helm`, PyYAML |
 
-There are **76** `*_test.go` files; 19 of them are integration-tagged.
+There are **170** `*_test.go` files; 32 of them are integration-tagged.
 
 ### BDD features
 
-7 feature files, **71** scenarios (8 of them Scenario Outlines, expanded by
-their Examples tables). godog runs with `Strict: true`, so an undefined or
-pending step fails the suite.
+19 feature files, **226** scenario definitions (35 of them Scenario Outlines),
+which the runner executes as **342** scenarios once every Examples row is
+expanded (the `N scenarios` line of `go test . -run TestFeatures -count=1 -v`).
+godog runs with `Strict: true`, so an undefined or pending step fails the suite.
+BDD-only statement coverage over `./internal/...`
+(`go test . -run TestFeatures -count=1 -coverpkg=./internal/...`) is 77.5 %.
 
-| Feature file | Feature | Scenarios |
+The four `*_rules.feature` files pin the rules written in the documentation
+(canvas invariants, use cases, troubleshooting, ADR 0017, `apis/openapi.yaml`)
+one rule per scenario, with boundaries as Outline rows (at the limit accepted,
+one past it refused).
+
+| Feature file | Feature | Scenario definitions |
 |---|---|---|
 | `register_asn.feature` | Register an ASN | 11 |
-| `dock_appointments.feature` | Appointment writes answer 410; the appointments local copy fed by dock-scheduling (ADR 0019) | 10 |
-| `receiving.feature` | Receive goods against an ASN | 12 |
-| `idempotent_replays.feature` | Idempotent creating requests | 5 |
+| `register_asn_cartons.feature` | Register an ASN with cartons (ADR 0012) | 8 |
+| `asn_timeliness.feature` | ASN timeliness and flat S-O-I ASNs (ADR 0025) | 8 |
+| `asn_rules.feature` | ASN rules from the documentation: number, supplier ref, quantity and line-number bounds, cancel and `If-Match` rules, `ASNRegistered` / `ASNCancelled` payloads | 16 |
+| `dock_appointments.feature` | Appointment writes answer 410; the appointments local copy fed by dock-scheduling (ADR 0019) | 14 |
+| `receiving.feature` | Receive goods against an ASN | 13 |
+| `receiving_rules.feature` | Receipt rules from the documentation: discrepancy kinds, running-total bounds, atomic open, receipt events, closed-receipt scans | 25 |
+| `receiving_advice.feature` | Receiving advice at close, with the standard discrepancy vocabulary (ADR 0023) | 11 |
+| `carton_receiving.feature` | Receive cartons by scan (ADR 0012) | 13 |
+| `carton_discrepancies.feature` | Carton discrepancies (ADR 0012, ADR 0014) | 13 |
+| `receipt_carton_discrepancies.feature` | Carton discrepancies are part of the receipt (ADR 0015) | 4 |
+| `gs1_label_receiving.feature` | GS1 logistic-label receiving (ADR 0024) | 7 |
+| `dock_to_stock.feature` | Dock-to-stock KPI (ADR 0021) | 9 |
+| `feeds_rules.feature` | Local copies and dock-to-stock rules from the documentation: appointment and pack-level copies, dock-to-stock edge cases | 18 |
+| `dock_door_registry.feature` | Dock-door registry fed by facility-layout | 10 |
+| `idempotent_replays.feature` | Idempotent creating requests | 6 |
 | `list_receipts_and_docks.feature` | Listing receipts, appointments and dock doors | 17 |
-| `dock_door_registry.feature` | Dock-door registry fed by facility-layout | 12 |
+| `operations_rules.feature` | Operational rules from the documentation: idempotency, list problem slugs, `/readyz`, the reports service | 22 |
 | `probes.feature` | Health probe | 1 |
+| **Total** | | **226** (342 executed) |
 
 ### Integration suites
 
@@ -65,6 +86,8 @@ gate (enforced by the fitness tests below).
 | `internal/adapters/outbound/outbox/relay_integration_test.go` | relay draining Postgres to Kafka |
 | `internal/adapters/outbound/outbox/relay_cap_integration_test.go` | relay attempt cap over real Postgres: a poison row is excluded after N failures and the good row behind it (same key) publishes; the re-arm SQL; `0` = unlimited ([ADR 0007](https://iqvo.github.io/inbound-receiving/docs/adr/0007-outbox-relay-attempt-cap)) |
 | `internal/adapters/outbound/outbox/outbox_trace_integration_test.go` | trace continuity across the outbox, real Postgres + Kafka: `TestOutboxTrace_TraceparentCrossesTheOutboxToKafka`, `TestOutboxTrace_RowWithoutTraceHeadersRelaysUnchanged` ([ADR 0009](https://iqvo.github.io/inbound-receiving/docs/adr/0009-trace-context-crosses-the-outbox)) |
+| `internal/adapters/inbound/http/idempotency_replay_classes_test.go`, `idempotency_replay_adapter_test.go`, `idempotency_replay_classes_integration_test.go`, `replay_catalogue_test.go` | the fleet replay-class suite (FINAL stored and replayed, RETRYABLE released so the retry executes, 2xx stored, 5xx and panic never stored, an OUTCOME stand-in keeps its writes) run over the in-memory store and, in the integration build, over Postgres; every problem type declares a class; the ADR 0027 table and the OpenAPI text equal the catalogue; the middleware names no slug ([ADR 0027](https://iqvo.github.io/inbound-receiving/docs/adr/0027-idempotency-replay-classes-a-retryable-refusal-is-not-stored)) |
+| `internal/adapters/inbound/http/idempotency_retryable_integration_test.go` | the real router over Postgres: a genuine optimistic-lock race (`concurrent-modification` loser has no key row, its retry executes, is stored and replayed), `unknown-asn` then the ASN arrives under the same key, a FINAL refusal still replayed |
 | `internal/adapters/outbound/postgres/sweeper_integration_test.go` | OLTP housekeeping sweeper: only expired idempotency keys, PUBLISHED outbox rows past retention and old `processed_events` marks go (unpublished rows of any age stay); multi-batch loop; `0` disables a part; `Run` sweeps at start and stops on cancel ([ADR 0010](https://iqvo.github.io/inbound-receiving/docs/adr/0010-housekeeping-sweeper)) |
 | `internal/adapters/outbound/analyticsstore/sweeper_integration_test.go` | analytics sweeper: expired `analytics_processed_events` marks go in batches, the newest mark (freshness) always stays; retention / interval `0` disable it |
 | `internal/adapters/outbound/kafka/publisher_integration_test.go` | `RelaySink` against a real broker |
@@ -113,7 +136,8 @@ measured value is ≤ the threshold). The file records the 2026-10-08
 measurement: shared 12 mutants, asn 52, appointment 38, receipt 57, all 100 %
 efficacy and coverage, so a single surviving mutant fails the gate.
 
-- `make mutation`: gremlins on each of `./internal/domain/{receipt,asn,appointment,shared}`.
+- `make mutation` (the CI `mutation-fast` job): gremlins once per package of the Makefile's `MUTATION_FAST_PKGS`, which is every domain package: `receipt`, `asn`, `policy`, `appointment`, `shared`. `MUTATION.md` has the per-package numbers.
+- The model-based rapid tests these runs measure (`TestReceiptModelProp`, `TestAsnModelProp`, `TestReceivingPolicyModelProp`, `TestReceivingRouterModelProp`) each run random command sequences against an independent model and check every return, error, event and invariant, with a `...Coverage` twin that fails when an action never ran; `PBT.md` (section "Model-based coverage") classifies every package, following the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every property test at 1000 checks per property (only the packages that import rapid).
 - `make mutation-full`: `gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30`.
 
 ### Not present
@@ -150,7 +174,7 @@ lefthook (`lefthook.yml`) runs `fmt-check`, `vet` and `lint` on pre-commit and
 | Job | Runs | When |
 |---|---|---|
 | `lint` | golangci-lint v2.14.0 | push + PR |
-| `guide-lint` | `scripts/harness/guide_lint.py`, `test_hook.py` (advisory, `continue-on-error`) | push + PR |
+| `guide-lint` | `scripts/harness/guide_lint.py`, `repo_lint.py` and the harness tests, `scripts/test_pinned_consumers.py` (blocking) | push + PR |
 | `complexity` | golangci-lint with only `gocyclo,gocognit,cyclop,funlen,nestif` + an informational gocyclo report | push + PR |
 | `test` | build, vet, then `make coverage` (`go test ./... -race` with the Makefile's coverage scope, domain + application, and the **90 %** gate) | push + PR |
 | `bdd` | `go test ./... -run TestFeatures -v` | push + PR |
@@ -166,7 +190,8 @@ lefthook (`lefthook.yml`) runs `fmt-check`, `vet` and `lint` on pre-commit and
 | `web` | in `web/`: `npm run lint`, `npx tsc -b`, `npm test`, `npm run build` (after building `warehouse-ui-kit` from its `develop`) | push + PR |
 | `arch-test` | `go test ./internal/architecture/... -v` | push + PR |
 | `trivy-scan` | builds the image, Trivy SARIF upload + blocking gate on CRITICAL/HIGH with a fix | PR only |
-| `docker-publish` | build, push to GHCR, cosign sign, SBOM attest | push to `main` |
+| `ci-gate` | one verdict over every blocking job above (`needs` lists them; a PR-only job skipped on push counts as passed); fails with one `::error::` line per red job | push + PR |
+| `docker-publish` | build, push to GHCR, cosign sign, SBOM attest; `needs: [ci-gate]` | push to `main` |
 | `release` | version tag, Helm chart package, GitHub release | push to `main` after `docker-publish` |
 
 Other workflows: `docs.yml` builds this site on PRs touching `docs/**` or
