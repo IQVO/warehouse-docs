@@ -2,7 +2,6 @@
 id: core-domain-chart
 title: Core domain chart
 sidebar_label: Core domain chart
-sidebar_position: 11
 ---
 
 # Core domain chart

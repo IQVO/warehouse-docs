@@ -2,7 +2,6 @@
 id: eventstorming
 title: EventStorming
 sidebar_label: EventStorming
-sidebar_position: 16
 ---
 
 # EventStorming (design level)

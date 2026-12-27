@@ -2,7 +2,6 @@
 id: class-diagram
 title: Class diagrams
 sidebar_label: Class diagrams
-sidebar_position: 18
 ---
 
 # Class diagrams

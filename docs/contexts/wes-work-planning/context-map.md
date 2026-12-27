@@ -2,7 +2,6 @@
 id: context-map
 title: Context map
 sidebar_label: Context map
-sidebar_position: 1
 description: "ddd-crew context map of Work Planning & Release: every Kafka and REST edge wired today, with upstream/downstream roles, context-mapping patterns, technology and code evidence."
 ---
 

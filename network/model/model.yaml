@@ -39,6 +39,11 @@ meta:
     never consumes a retailnetwork.* topic. The only channel between the two
     organizations is the Vendor API (Open Host Service + Published Language)
     of vendor-connectivity, called by the fleet's network-fulfillment.
+  release_marks: >-
+    `release: develop` on a published or consumed event means the code is merged
+    to the repository's develop branch and is in no release tag (checked
+    2026-12-27). Aggregate, policy and business texts say "Unreleased" for the
+    same state. No mark means released. Released does not mean deployed.
 
 conventions:
   cloudevents:
@@ -179,6 +184,7 @@ contexts:
       - Every postal prefix maps to exactly one delivery station per assignment version.
       - A service area declares how it is served, NETWORK_ROUTE (the station's own routes) or CARRIER_HANDOFF (declared carrier options). The carrier operates a delivery mode, never a node (RN-0010, ADR 0010).
       - A pickup point is a PICKUP_POINT node with capability COLLECTION, operated NETWORK or PARTNER; it names its serving delivery station, is a route stop and never a lane endpoint, and may be a checkout destination that carries no address (RN-0011, ADR 0011).
+      - "A disruption is a declared fact with a scope and a span, not a node or lane state: it changes no lifecycle, and consumers decide what it does (node-topology ADR 0024)."
     aggregates:
       - name: Node
         root_id: nodeId
@@ -274,6 +280,22 @@ contexts:
         events: [RegionDefined]
         throughput_estimate: "rare"
         size_estimate: "single digits (eight in the reference network)"
+      - name: Disruption
+        root_id: disruptionId
+        description: "A declared forecast (weather, strike, closure or other) over nodes, lanes or regions, with a span and an expected delay. Released in v0.1.14."
+        states: [DECLARED, ENDED]
+        transitions:
+          - [DECLARED, DECLARED, ReviseDisruption]
+          - [DECLARED, ENDED, EndDisruption]
+        value_objects: ["DisruptionKind(WEATHER|STRIKE|CLOSURE|OTHER)", "Scope{nodeIds, laneIds, regionIds}", "Span{startsAt, endsAt}", "expectedDelayMinutes"]
+        invariants:
+          - {rule: "the scope holds 1 to 200 ids, each named once and each existing", error: ErrUnknownScopeNode}
+          - {rule: "a revision number is strictly higher than the current one", error: ErrStaleDisruptionRevision}
+          - {rule: "ENDED is terminal", error: ErrDisruptionEnded}
+        commands: [DeclareDisruption, ReviseDisruption, EndDisruption]
+        events: [DisruptionDeclared, DisruptionRevised, DisruptionEnded]
+        throughput_estimate: "low"
+        size_estimate: "one per declaration; ended rows are kept"
     read_models: []
     policies:
       - {name: DefaultCapabilitiesByType, rule: "node capabilities are derived from node_types, never typed by hand"}
@@ -289,6 +311,8 @@ contexts:
       - {from: network-ops planner, type: cmd, channel: "REST POST /lanes/{laneId}/cost-declarations", routes: ["POST /lanes/{laneId}/cost-declarations"], message: "DeclareLaneCost", relationship: UI}
       - {from: network-ops planner, type: cmd, channel: "REST POST /lanes/{laneId}/emission-declarations", routes: ["POST /lanes/{laneId}/emission-declarations"], message: "DeclareLaneEmission", relationship: UI}
       - {from: any context, type: qry, channel: "REST GET /nodes/{nodeId}, GET /nodes, GET /lanes, GET /service-areas/{postalPrefix}, GET /regions, GET /regions/{regionId}", routes: ["GET /nodes/{nodeId}", "GET /nodes", "GET /lanes", "GET /service-areas/{postalPrefix}", "GET /regions", "GET /regions/{regionId}"], message: "GetNode, ListNodes, ListLanes, ResolveServiceArea, ListRegions, GetRegion", relationship: OHS}
+      - {from: network-ops planner, type: cmd, channel: "REST POST /disruptions, POST /disruptions/{disruptionId}/revisions, POST /disruptions/{disruptionId}/endings", routes: ["POST /disruptions", "POST /disruptions/{disruptionId}/revisions", "POST /disruptions/{disruptionId}/endings"], message: "DeclareDisruption, ReviseDisruption, EndDisruption", relationship: UI}
+      - {from: network-ops planner, type: qry, channel: "REST GET /disruptions, GET /disruptions/{disruptionId}", routes: ["GET /disruptions", "GET /disruptions/{disruptionId}"], message: "ListDisruptions, GetDisruption", relationship: OHS}
     rest:
       - "POST /nodes"
       - "GET /nodes/{nodeId}"
@@ -307,6 +331,11 @@ contexts:
       - "POST /regions"
       - "GET /regions"
       - "GET /regions/{regionId}"
+      - "POST /disruptions"
+      - "POST /disruptions/{disruptionId}/revisions"
+      - "POST /disruptions/{disruptionId}/endings"
+      - "GET /disruptions"
+      - "GET /disruptions/{disruptionId}"
     publishes:
       - {event: NodeRegistered, entity: node, data: [nodeId, nodeType, subtype, operator, vendorId, vendorNodeCode, regionId, timezone, postalCode, countryCode, "servingStationNodeId (nullable; set only on a PICKUP_POINT)"], consumers: [offer-availability, delivery-promise, order-sourcing, linehaul-transportation, last-mile-delivery, node-performance, vendor-connectivity, seller-inbound, shipping-and-tracking, customer-returns]}
       - {event: NodeOperationalProfileDeclared, entity: node, data: [nodeId, profileRevision, timezone, operatingHoursByDay, holidays, handlingTimeMinutes, cutoffs, throughputCap, sortDwellMinutes, inbound, declaredBy], consumers: [delivery-promise, order-sourcing, linehaul-transportation, node-performance, vendor-connectivity, seller-inbound]}
@@ -319,7 +348,18 @@ contexts:
       - {event: LaneClosed, entity: lane, data: [laneId, closedAt], consumers: [linehaul-transportation, delivery-promise, order-sourcing]}
       - {event: ServiceAreaAssigned, entity: servicearea, data: [postalPrefix, deliveryStationNodeId, regionId, assignmentVersion, "deliveryMode (optional; absence is NETWORK_ROUTE)", "carriers (optional; 1 to 4 CarrierOption entries, CARRIER_HANDOFF only)"], consumers: [delivery-promise, order-sourcing, last-mile-delivery, shipping-and-tracking, customer-returns]}
       - {event: RegionDefined, entity: region, data: [regionId, code, name], consumers: [delivery-promise, order-sourcing]}
-    reasons: []   # no closed vocabulary: NodeSuspended.reason is free text (non-blank)
+      - {event: DisruptionDeclared, entity: disruption, data: [disruptionId, revision, kind, nodeIds, laneIds, regionIds, startsAt, endsAt, expectedDelayMinutes], consumers: [delivery-promise, order-sourcing]}
+      - {event: DisruptionRevised, entity: disruption, data: [disruptionId, revision, kind, nodeIds, laneIds, regionIds, startsAt, endsAt, expectedDelayMinutes], consumers: [delivery-promise, order-sourcing]}
+      - {event: DisruptionEnded, entity: disruption, data: [disruptionId, revision, endedAt], consumers: [delivery-promise, order-sourcing]}
+    reasons:
+      - name: DisruptionKind
+        fields: [DisruptionDeclared.kind, DisruptionRevised.kind]
+        about: "What kind of disruption was declared. NodeSuspended.reason stays free text."
+        values:
+          - {value: WEATHER, meaning: "Weather."}
+          - {value: STRIKE, meaning: "A strike."}
+          - {value: CLOSURE, meaning: "A forecast closure; it closes nothing by itself."}
+          - {value: OTHER, meaning: "Anything else."}
     consumes: []
     sync_calls: []
     ul:
@@ -342,6 +382,7 @@ contexts:
       - {term: Lane Emission, definition: "The planner's declared carbon emission of moving one package-unit across a lane on one departure, in grams of CO2-equivalent (0 to 10000000). A declaration, never a measurement; 0 is legal, and a lane never declared on also reads 0 but publishes nothing.", code: "lane.Lane.EmissionPerUnitG"}
       - {term: Region, definition: "A largely self-sufficient partition of the network.", code: "region.Region"}
       - {term: Service Area, definition: "The postal prefixes one delivery station serves.", code: "servicearea.ServiceArea"}
+      - {term: Disruption, definition: "A declared forecast that part of the network will run late for a span: a scope of nodes, lanes and regions and an expected delay.", code: "disruption.Disruption"}
 
   # =========================================================================
   - id: offer-availability
@@ -524,6 +565,8 @@ contexts:
       - A tracking number may belong to several assignments: one delivery, loss or return of a package judges every promise that shares it, each on its own window (delivery-promise ADR 0025).
       - A CARRIER_HANDOFF service area is promised with the carrier's declared transit plus measured actuals, exactly as a lane leg (declared and measured); never a synchronous carrier call on the promise hot path (RN-0010, ADR 0010).
       - A quote or estimate may name a pickupPointId as the destination; the search resolves the point to its serving delivery station and the window is the point's collection window, and no ship-to address is carried for the group (RN-0011, ADR 0011).
+      - "Unreleased: with the promise policy field disruptions = apply (default off), the expected delay of a matching disruption is added to quotes and a CONFIRMED promise that would miss its window is held AT_RISK (DISRUPTION) and cleared when the window is reachable again (delivery-promise ADR 0038)."
+      - "Unreleased: GET /promises/{promiseId}/later-days offers later delivery days with room; the reschedule itself is decided and not implemented (delivery-promise ADR 0037)."
     aggregates:
       - name: DeliveryOffer
         root_id: offerId
@@ -579,7 +622,7 @@ contexts:
           - {rule: "KEPT, BROKEN, RELEASED and CANCELLED are terminal", error: ErrPromiseClosed}
           - {rule: "a promise covers lines shippable from one node (ship-complete group)", error: ErrGroupSpansNodes}
         commands: [MakePromise, ConfirmPromise, FlagPromiseAtRisk, RevisePromise, JudgePromise, CancelPromise, ReleaseExpiredHolds]
-        events: [PromiseMade, PromiseConfirmed, PromiseAtRisk, PromiseRevised, PromiseKept, PromiseBroken, PromiseReleased, PromiseCancelled]
+        events: [PromiseMade, PromiseConfirmed, PromiseAtRisk, PromiseRevised, PromiseRiskCleared, PromiseKept, PromiseBroken, PromiseReleased, PromiseCancelled]
         throughput_estimate: "medium-high: one per shipment group at checkout"
         size_estimate: "one row per group + revisions"
       - name: PromiseBook
@@ -638,6 +681,7 @@ contexts:
       - {name: CloseBooksAtCutoff, rule: "a clock job closes every OPEN book at its cutoffAt (CloseBook). Holds are already refused from holdDeadline, before the job runs, and confirm and release stay legal on a CLOSED book"}
       - {name: PromisePolicyParameters, rule: "the versioned PromisePolicy record (POST /promise-policies, event PromisePolicyPublished) carries policyVersion ('v' + version), version, offerTtlMinutes, holdTtlMinutes, packagesPerOrder, capacitySharePercent, transitWindowDays (default 28), transitServiceLevelPercent (default 90), minTransitObservations (default 20), the calibration fields of ADR 0020 targetOnTimeProbabilityPercent (default 95, 50..99, ONE value for every tier), minCalibrationObservations (default 50, 10..10000), calibrationWindowDays (default 28, 1..365) and maxCalibrationBufferMinutes (default 720, 0..2880; 0 switches the buffer off and keeps the confidence), orderDeadlines[{tier, regionId?, localTime}] and publishedAt. The current policy is the highest version. Without a published policy version 0 applies: offerTtl 10, holdTtl 15, packagesPerOrder 1, capacitySharePercent 100, transitWindowDays 28, transitServiceLevelPercent 90, minTransitObservations 20, targetOnTimeProbabilityPercent 95, minCalibrationObservations 50, calibrationWindowDays 28, maxCalibrationBufferMinutes 720, no deadlines. holdExpiresAt = now + holdTtlMinutes; each order needs packagesPerOrder packages of room on the pickup and on every linehaul departure of the witness path"}
       - {name: MeasuredTransit, rule: "ADR 0014: TransitActualsView pairs LoadDeparted/LoadArrived by loadId into observed transits per (origin, destination) (ring of 200, read-side pruned to transitWindowDays). When a pair has at least minTransitObservations in-window observations and its transitServiceLevelPercent nearest-rank transit exceeds a departure leg's scheduled transit (arrivesAt - departsAt), the leg's arrival becomes arrivesAt + (measured - scheduled): one-sided, measured transit never promises earlier than the timetable. A candidate whose witness path used at least one measured adjustment is quoted basis MEASURED; the pickup leg counts as a departure leg; below minTransitObservations the timetable stands. A carrier leg is measured the same way (delivery-promise ADR 0026, RN-0010): PackageHandedToCarrier opens a pairing row of the measured-transit ring keyed by tracking number under (handoffNodeId, area-prefixed destination), paired by PackageDelivered; the quote uses the carrier option's declared transitMinutes under the same one-sided rule, carrierDeliveryWindowHours bounds the promised window, and the hot path never calls the carrier"}
+      - {name: DisruptionDelayAndHold, rule: "Unreleased. DisruptionDeclared, DisruptionRevised and DisruptionEnded are always projected (higher revision wins, ending is terminal); only with disruptions = apply does the sweep flag and clear DISRUPTION and do quotes carry the maximum matching delay (ADR 0038)"}
     inbound:
       - {from: customer-ordering, type: qry, channel: "REST POST /delivery-quotes (in-org)", routes: ["POST /delivery-quotes"], message: "QuoteDeliveryOffers", relationship: Customer/Supplier}
       - {from: customer-ordering, type: cmd, channel: "REST POST /promises, POST /promises/{promiseId}/confirmations, POST /promises/{promiseId}/cancellations (in-org)", routes: ["POST /promises", "POST /promises/{promiseId}/confirmations", "POST /promises/{promiseId}/cancellations"], message: "MakePromise, ConfirmPromise, CancelPromise", relationship: Customer/Supplier}
@@ -659,6 +703,8 @@ contexts:
       - {from: node-topology, type: evt, channel: "Kafka retailnetwork.node-topology.events", message: "NodeRegistered, NodeOperationalProfileDeclared, NodeActivated, NodeSuspended, NodeRetired, LaneOpened, LaneClosed, ServiceAreaAssigned, RegionDefined", relationship: Conformist}
       - {from: offer-availability, type: evt, channel: "Kafka retailnetwork.offer-availability.events", message: "CatalogItemCreated, CatalogItemDiscontinued, ListingCreated, ListingAvailabilityChanged, ListingSuppressed, ListingRestored", relationship: Conformist}
       - {from: node-performance, type: evt, channel: "Kafka retailnetwork.node-performance.events", message: "NodeScorecardUpdated, NodeTierEligibilityChanged", relationship: Conformist}
+      - {from: node-topology, type: evt, channel: "Kafka retailnetwork.node-topology.events", message: "DisruptionDeclared, DisruptionRevised, DisruptionEnded", relationship: Conformist}
+      - {from: customer-ordering, type: qry, channel: "REST GET /promises/{promiseId}/later-days", routes: ["GET /promises/{promiseId}/later-days"], message: "ListLaterDays", relationship: OHS}
     rest:
       - "POST /delivery-quotes"
       - "POST /delivery-estimates"
@@ -675,6 +721,7 @@ contexts:
       - "GET /reports/promise-precision?from=&to="
       - "GET /reports/quote-conversion?from=&to="
       - "GET /reports/freshness"
+      - "GET /promises/{promiseId}/later-days"
     publishes:
       - {event: PromiseMade, entity: promise, data: [promiseId, offerId, tier, nodeId, pickupDepartureId, shipBy, deliverByEarliest, deliverByLatest, basis, confidence (optional), consolidationEligible (optional), policyVersion, holdExpiresAt, "lines(catalogItemId, quantity, ownerRef (optional, omitted when operator-owned))"], consumers: [analytics only]}
       - {event: PromiseConfirmed, entity: promise, data: [promiseId, orderId, groupNo], consumers: [analytics only]}
@@ -688,6 +735,7 @@ contexts:
       - {event: PromiseUnkeepable, entity: promise, data: [promiseId, orderId, groupNo, reason], consumers: [customer-ordering]}
       - {event: DeliveryOfferQuoted, entity: deliveryoffer, data: [offerId, tier, destinationPostalPrefix, nodeId, deliverByEarliest, deliverByLatest, basis, confidence (optional), consolidationEligible (optional), policyVersion, expiresAt, capacityBand (optional)], consumers: [analytics only]}
       - {event: PromisePolicyPublished, entity: promisepolicy, data: [policyVersion, version, offerTtlMinutes, holdTtlMinutes, packagesPerOrder, capacitySharePercent, transitWindowDays, transitServiceLevelPercent, minTransitObservations, targetOnTimeProbabilityPercent, minCalibrationObservations, calibrationWindowDays, maxCalibrationBufferMinutes, orderDeadlines, publishedAt], consumers: [analytics only]}
+      - {event: PromiseRiskCleared, entity: promise, data: [promiseId, orderId, groupNo, clearedReason, clearedAt], consumers: [customer-ordering]}
     reasons:
       - name: PromiseBrokenCause
         fields: [PromiseBroken.cause, "rest:Judgement.cause"]
@@ -710,6 +758,7 @@ contexts:
           - {value: BOOKING_FAILED, meaning: "linehaul-transportation could not book the group's package on any departure (BookingFailed)."}
           - {value: BOOKING_MOVED, meaning: "The group's package was rebooked on another departure (BookingMoved)."}
           - {value: PREDICTED_LATE, meaning: "The FlagPredictedLate sweep found a departure of the witness path past its expected arrival with no arrival seen (delivery-promise ADR 0021). The promise stays AT_RISK until it is judged, even if the load arrives later; it is re-promised only when its window is no longer reachable."}
+          - {value: DISRUPTION, meaning: "Unreleased: a declared disruption makes the path miss its window; the promise is held and cleared when the window is reachable again."}
       - name: PromiseReleaseReason
         fields: [PromiseReleased.reason, "rest:Promise.releaseReason"]
         about: "Why a PROVISIONAL promise was RELEASED."
@@ -764,6 +813,9 @@ contexts:
       - {event: FulfillmentShipped, from: order-sourcing}
       - {event: PackageLost, from: shipping-and-tracking}
       - {event: PackageReturned, from: shipping-and-tracking}
+      - {event: DisruptionDeclared, from: node-topology, release: develop}
+      - {event: DisruptionRevised, from: node-topology, release: develop}
+      - {event: DisruptionEnded, from: node-topology, release: develop}
     sync_calls: []
     ul:
       - {term: Delivery Offer, definition: "A quoted delivery window for an item, quantity, destination and tier, valid until it expires.", code: "offer.DeliveryOffer"}
@@ -815,6 +867,7 @@ contexts:
       - The shopper's choice of a CONSOLIDATED delivery day needs no checkout field: the choice is the offerId of the group. The group stores the tier, the chosen local delivery day and delivery-promise's consolidationEligible answer, and the placed order carries them (customer-ordering ADR 0013).
       - Only this context owns both the shopper and the ship-to, so it derives an opaque consolidation key that lets order-sourcing merge the groups of one shopper and one address without ever seeing the address (customer-ordering ADR 0012).
       - One package may carry several groups: a tracking number belongs to a set of groups, and one package event closes every group that shares it (customer-ordering ADR 0012).
+      - "Unreleased: after checkout a shipment group can move to a later day or be held, at most 7 days ahead, with DELIVERY_CHANGE_POLICY = later-day (default off). No redirect and no new address (customer-ordering ADR 0023)."
     aggregates:
       - name: CustomerOrder
         root_id: orderId
@@ -903,6 +956,8 @@ contexts:
       - {name: CancelIsARequest, rule: "CancelOrder moves every unlocked group (PROMISED) to CANCELLATION_REQUESTED and publishes CustomerOrderCancelled for exactly those groups; locked, shipped and delivered groups are untouched, so the order status does not change on the request. FulfillmentCancelled (ConfirmGroupCancelled) makes the group CANCELLED, and the order becomes CANCELLED when no group remains outside CANCELLED. FulfillmentCancelRefused (RefuseGroupCancellation) returns the group to LOCKED with the refusal reason, because the vendor ships and the shopper's path is then a return. A repeat request (every group already CANCELLATION_REQUESTED or CANCELLED) changes and publishes nothing; a DELIVERED, LOST or RETURNED order is refused with ErrStatusRegression (customer-ordering ADR 0002 A3, A4, A23)"}
       - {name: OrderStatusDerivedFromGroups, rule: "the order status is never set directly: after every command it is derived from the groups that are not CANCELLED, first match wins: none left CANCELLED; every counted group closed (DELIVERED, LOST or RETURNED) DELIVERED when all delivered, else PARTIALLY_DELIVERED when some were, else LOST when any is lost, else RETURNED; some group DELIVERED PARTIALLY_DELIVERED; every group SHIPPED, LOST or RETURNED SHIPPED; some SHIPPED, LOST or RETURNED PARTIALLY_SHIPPED; some LOCKED IN_FULFILLMENT; otherwise PLACED. A LOST or RETURNED group did ship, so beside open groups it counts as shipped progress. Group states: PROMISED (not locked), LOCKED, SHIPPED, DELIVERED, LOST, RETURNED, CANCELLATION_REQUESTED, CANCELLED (customer-ordering ADR 0002 A1, A19, A23, REST OrderStatus and GroupStatus)"}
       - {name: ShipmentWinsOverUnlockedAndCancelRequested, rule: "FulfillmentShipped moves a group from PROMISED, LOCKED or CANCELLATION_REQUESTED to SHIPPED: a shipment on a PLACED order is accepted even when the lock event has not been seen (cross-topic reordering), and a vendor that ships wins over a pending cancel request. SHIPPED again is a no-op; DELIVERED, LOST and RETURNED are a status regression and CANCELLED is illegal, both recorded and skipped by the consumer, never retried (customer-ordering internal/domain/customerorder MarkGroupShipped; ADR 0002 A7, A21)"}
+      - {name: DeliveryChangeChoreography, rule: "Unreleased. A request records REQUESTED and publishes DeliveryChangeRequested; last-mile-delivery answers DeliveryHoldAccepted or DeliveryHoldRefused; this context then publishes DeliveryChangeApplied or DeliveryChangeRefused. The only synchronous call is the later-days read (ADR 0023)"}
+      - {name: DisruptionDelayNotice, rule: "Unreleased. A group that turns at risk with reason DISRUPTION decides one ShopperNoticeDecided of family DISRUPTION_DELAY; the policy row is optional and defaults to NOBODY (ADR 0024)"}
     inbound:
       - {from: shopper / storefront, type: cmd, channel: "REST POST /checkout", routes: ["POST /checkout"], message: "PlaceOrder", relationship: OHS}
       - {from: shopper / storefront, type: cmd, channel: "REST POST /orders/{orderId}/cancellations", routes: ["POST /orders/{orderId}/cancellations"], message: "CancelOrder", relationship: OHS}
@@ -918,6 +973,10 @@ contexts:
       - {from: order-sourcing, type: evt, channel: "Kafka retailnetwork.order-sourcing.events", message: "FulfillmentLocked, FulfillmentShipped, FulfillmentUnsourceable", relationship: Conformist}
       - {from: delivery-promise, type: evt, channel: "Kafka retailnetwork.delivery-promise.events", message: "PromiseAtRisk, PromiseRevised, PromiseKept, PromiseBroken", relationship: Customer/Supplier}
       - {from: shipping-and-tracking, type: evt, channel: "Kafka retailnetwork.shipping-and-tracking.events", message: "LabelIssued, PackageScanned, PackageDelivered, PackageExceptionRaised, PackageEtaWindowAssigned, PackageDeliveryPointFlagged", relationship: Conformist}
+      - {from: shopper (storefront), type: cmd, channel: "REST POST /orders/{orderId}/delivery-changes", routes: ["POST /orders/{orderId}/delivery-changes"], message: "RequestDeliveryChange", relationship: UI}
+      - {from: shopper (storefront), type: qry, channel: "REST GET /orders/{orderId}/delivery-change-options", routes: ["GET /orders/{orderId}/delivery-change-options"], message: "GetDeliveryChangeOptions", relationship: UI}
+      - {from: last-mile-delivery, type: evt, channel: "Kafka retailnetwork.last-mile-delivery.events", message: "DeliveryHoldAccepted, DeliveryHoldRefused", relationship: Customer/Supplier}
+      - {from: delivery-promise, type: evt, channel: "Kafka retailnetwork.delivery-promise.events", message: "PromiseRiskCleared", relationship: Conformist}
     rest:
       - "POST /checkout"
       - "GET /orders/{orderId}"
@@ -931,15 +990,20 @@ contexts:
       - "GET /orders?shopperId="
       - "GET /notification-policy"
       - "PUT /notification-policy"
+      - "GET /orders/{orderId}/delivery-change-options"
+      - "POST /orders/{orderId}/delivery-changes"
     publishes:
       - {event: CustomerOrderPlaced, entity: customerorder, data: [orderId, shopperId, destinationPostalPrefix, placedAt, consolidationKey (optional), groups(groupNo, promiseId, tier, witnessNodeId, shipBy, deliverByEarliest, deliverByLatest, chosenDeliveryDay (optional), consolidationEligible (optional), lines(lineNo, catalogItemId, quantity))], consumers: [order-sourcing, delivery-promise, customer-returns]}
       - {event: CustomerOrderCancelled, entity: customerorder, data: [orderId, reason, cancelledAt, groupNos], consumers: [order-sourcing, delivery-promise]}
       # as built (customer-ordering ADR 0017): the entity segment is order, not customerorder; delivered outside the network by the storefront, and consumed inside it by customer-returns only
       - {event: ShopperNoticeDecided, entity: order, data: [orderId, groupNo, family, notifier, policyVersion, noticeKey, decidedAt, "fact(deliverByLatest (optional), etaStart (optional), etaEnd (optional), reason (optional), status (optional))"], consumers: [customer-returns]}
+      - {event: DeliveryChangeRequested, entity: customerorder, data: [changeId, orderId, groupNo, promiseId, assignmentId, kind, notBeforeDate, trackingNumbers], consumers: [last-mile-delivery], release: develop}
+      - {event: DeliveryChangeApplied, entity: customerorder, data: [changeId, orderId, groupNo, promiseId, assignmentId, kind, notBeforeDate, trackingNumbers], consumers: ["none yet (the delivery-promise reschedule is not implemented)"], release: develop}
+      - {event: DeliveryChangeRefused, entity: customerorder, data: [changeId, orderId, groupNo, promiseId, assignmentId, kind, notBeforeDate, trackingNumbers, reason], consumers: ["none"], release: develop}
     reasons:
       # CustomerOrderCancelled.reason and the cancel-refused reason stay free text
       - name: ShopperNoticeFamily
-        fields: [ShopperNoticeDecided.family, "rest:NotificationPolicyRow.family"]
+        fields: [ShopperNoticeDecided.family]
         about: "The family of fact a shopper notice was decided for (customer-ordering ADR 0017). One event per family occurrence, whatever the notifier."
         values:
           - {value: DELAY_EXPECTED, meaning: "A promise revision moved the window later; the fact carries the revised deliverByLatest."}
@@ -949,6 +1013,7 @@ contexts:
           - {value: GROUP_DELIVERED, meaning: "The group became DELIVERED; the fact carries the group status."}
           - {value: GROUP_LOST, meaning: "The group became LOST; the fact carries the group status."}
           - {value: GROUP_RETURNED, meaning: "The group became RETURNED; the fact carries the group status."}
+          - {value: DISRUPTION_DELAY, meaning: "Unreleased: a group turned at risk because of a declared disruption."}
         consumers:
           - {context: customer-returns, uses: [GROUP_SHIPPED, GROUP_DELIVERED, GROUP_LOST, GROUP_RETURNED], rule: "the four terminal families set the status of the OrderGroupView row (the status of the fact wins over the family); GROUP_SHIPPED and GROUP_DELIVERED make the group authorizable. The other families are ignored."}
       - name: ShopperNoticeNotifier
@@ -958,6 +1023,12 @@ contexts:
           - {value: MARKETPLACE, meaning: "The storefront delivers the notice."}
           - {value: SELLER, meaning: "The seller should deliver it; delivery is deferred, no seller consumer exists."}
           - {value: NOBODY, meaning: "Drop the notice; the fact still flows. The default of every family (policy version 0)."}
+      - name: DeliveryChangeKind
+        fields: [DeliveryChangeRequested.kind, DeliveryChangeApplied.kind, DeliveryChangeRefused.kind]
+        about: "Unreleased. What the shopper asked for; both resolve to a notBeforeDate."
+        values:
+          - {value: LATER_DAY, meaning: "Deliver on a later offered day."}
+          - {value: HOLD, meaning: "Hold the group some days."}
     consumes:
       - {event: FulfillmentLocked, from: order-sourcing}
       - {event: FulfillmentShipped, from: order-sourcing}
@@ -978,9 +1049,13 @@ contexts:
       - {event: PackageReturned, from: shipping-and-tracking}
       - {event: PackageEtaWindowAssigned, from: shipping-and-tracking}
       - {event: PackageDeliveryPointFlagged, from: shipping-and-tracking}
+      - {event: DeliveryHoldAccepted, from: last-mile-delivery, release: develop}
+      - {event: DeliveryHoldRefused, from: last-mile-delivery, release: develop}
+      - {event: PromiseRiskCleared, from: delivery-promise}
     sync_calls:
       - {to: delivery-promise, type: qry, message: QuoteDeliveryOffers, channel: "REST POST /delivery-quotes"}
       - {to: delivery-promise, type: cmd, message: "MakePromise, ConfirmPromise, CancelPromise", channel: "REST POST /promises, POST /promises/{promiseId}/confirmations, POST /promises/{promiseId}/cancellations"}
+      - {to: delivery-promise, type: qry, channel: "REST GET /promises/{promiseId}/later-days", message: "ListLaterDays", why: "Unreleased: the shopper is offered only later days the delivery station can take (ADR 0023)"}
     ul:
       - {term: Shopper, definition: "The (synthetic) customer placing orders.", code: "shopper.Shopper"}
       - {term: Customer Order, definition: "What the shopper bought, with a promise per shipment group.", code: "order.CustomerOrder"}
@@ -994,6 +1069,7 @@ contexts:
       - {term: Notifier, definition: "Who the notification policy names to deliver a notice: MARKETPLACE, SELLER or NOBODY. An instruction to the side that delivers; the network sends nothing.", code: "notice.Notifier"}
       - {term: Shopper Notice, definition: "The decided fact that a notice family occurred for an order group, stamped with the notifier and the policy version and published as ShopperNoticeDecided; a fact, not a notification.", code: "notice.ShopperNoticeDecided"}
       - {term: Checkout, definition: "The act of turning a cart into a customer order, promising every group.", code: "order.PlaceOrder"}
+      - {term: Delivery Change, definition: "Unreleased: a shopper's request to move one shipment group to a later day or hold it, REQUESTED then APPLIED or REFUSED.", code: "order.DeliveryChange"}
 
   # =========================================================================
   - id: order-sourcing
@@ -1018,6 +1094,7 @@ contexts:
       - In-region nodes are preferred as a bounded trade, never as a filter: the effective cost of a candidate is its estimate plus the published cross-region surcharge, and an in-region candidate within the cheapest effective cost plus the policy's deviation percent beats a cross-region one. With no policy published the ordering is by cost and then the ordinal penalties, unchanged (order-sourcing ADR 0011, ADR 0014, gap G26).
       - Groups of one shopper and one address that chose a CONSOLIDATED delivery day may be merged at release into ONE carrier release with followers, when the published policy allows it; every member keeps its own events. Only CONSOLIDATED groups merge, a merge never moves the carrier's node, and a merge is an optimisation, never a blocker: a group that does not fit releases alone (order-sourcing ADR 0015).
       - A CONSOLIDATED group is searched inside the window the shopper's day allows and released at the latest pickup that still reaches that day, so it stays QUEUED, and reachable for a merge, as long as possible (order-sourcing ADR 0016).
+      - "Unreleased: the sourcing policy lever avoidDisrupted (default false) ranks undisrupted candidates first within a budget tier and never excludes one (order-sourcing ADR 0027)."
     aggregates:
       - name: FulfillmentAssignment
         root_id: assignmentId
@@ -1123,6 +1200,7 @@ contexts:
       # caller inferred: the spec names no caller for the read; attributed to the same operator
       - {from: network-ops planner, type: qry, channel: "REST GET /sourcing-policy", routes: ["GET /sourcing-policy"], message: "GetSourcingPolicy", relationship: UI}
       - {from: network-ops planner, type: cmd, channel: "REST POST /assignments/{assignmentId}/reoptimisations", routes: ["POST /assignments/{assignmentId}/reoptimisations"], message: "ReoptimiseAssignment", relationship: UI}
+      - {from: node-topology, type: evt, channel: "Kafka retailnetwork.node-topology.events", message: "DisruptionDeclared, DisruptionRevised, DisruptionEnded", relationship: Conformist}
     rest:
       - "GET /assignments?state=&nodeId=&orderId="
       - "GET /assignments/{assignmentId}"
@@ -1241,6 +1319,9 @@ contexts:
       - {event: DeliveryWaveCancelled, from: last-mile-delivery}
       - {event: BookingFailed, from: linehaul-transportation}
       - {event: BookingMoved, from: linehaul-transportation}
+      - {event: DisruptionDeclared, from: node-topology, release: develop}
+      - {event: DisruptionRevised, from: node-topology, release: develop}
+      - {event: DisruptionEnded, from: node-topology, release: develop}
     sync_calls: []
     ul:
       - {term: Fulfillment Assignment, definition: "The decision of which node and path fulfil one shipment group.", code: "assignment.FulfillmentAssignment"}
@@ -1477,6 +1558,8 @@ contexts:
       - A departure's booked packages never exceed its capacity.
       - A package is on at most one open load at a time.
       - A cancelled departure is announced before its cutoff wherever possible, so promises can be revised.
+      - "Without a sort plan every behaviour is as before. A sort plan maps each delivery station to one departure and sort position (linehaul ADR 0021, released in v0.1.11)."
+      - "Unreleased: a container is closed with a manifest and loaded whole; a package scanned the wrong way is refused (409 package-misrouted) and recorded."
     aggregates:
       - name: Departure
         root_id: departureId
@@ -1524,6 +1607,42 @@ contexts:
         events: [LoadClosed, LoadDeparted, LoadArrived]
         throughput_estimate: "high (per package add)"
         size_estimate: "one per departure"
+      - name: SortPlan
+        root_id: "nodeId + date"
+        description: "Which departure and sort position serve each delivery station at one sort node on one local date; replaced whole. Released in v0.1.11."
+        states: []
+        transitions: []
+        invariants:
+          - {rule: "one entry per destination station", error: ErrValidation}
+        commands: [PublishSortPlan]
+        events: [SortPlanPublished]
+        throughput_estimate: "low"
+        size_estimate: "one per sort node and date"
+      - name: Container
+        root_id: containerId
+        description: "Unreleased. A bag, cage or pallet for one destination station, closed with a manifest and loaded onto a load, all packages or none."
+        states: [OPEN, CLOSED, LOADED]
+        transitions:
+          - [OPEN, CLOSED, CloseContainer]
+          - [CLOSED, LOADED, LoadContainer]
+        invariants:
+          - {rule: "a package is in at most one OPEN or CLOSED container", error: ErrPackageAlreadyContained}
+          - {rule: "the container matches the load's origin and route", error: ErrContainerDestinationMismatch}
+        commands: [OpenContainer, ScanPackage, CloseContainer, LoadContainer]
+        events: [ContainerClosed, ContainerLoaded]
+        throughput_estimate: "high (per package scan)"
+        size_estimate: "many per sort node per day"
+      - name: Misroute
+        root_id: misrouteId
+        description: "Unreleased. The record of one refused scan of a package heading the wrong way."
+        states: []
+        transitions: []
+        invariants:
+          - {rule: "an unknown destination is never checked", error: ErrPackageMisrouted}
+        commands: [RecordMisroute]
+        events: [PackageMisrouted]
+        throughput_estimate: "low"
+        size_estimate: "one per refused scan"
     read_models:
       - {name: NodeProfileView, source: "node-topology NodeRegistered, NodeOperationalProfileDeclared, NodeActivated, NodeSuspended, NodeRetired"}
       - {name: LaneView, source: "node-topology LaneOpened, LaneClosed"}
@@ -1546,6 +1665,10 @@ contexts:
       - {from: node-topology, type: evt, channel: "Kafka retailnetwork.node-topology.events", message: "NodeRegistered, NodeOperationalProfileDeclared, NodeActivated, NodeSuspended, NodeRetired, LaneOpened, LaneClosed", relationship: Conformist}
       - {from: order-sourcing, type: evt, channel: "Kafka retailnetwork.order-sourcing.events", message: "FulfillmentReleasedToNode, FulfillmentReassigned, FulfillmentLocked, FulfillmentCancelled", relationship: Customer/Supplier}
       - {from: shipping-and-tracking, type: evt, channel: "Kafka retailnetwork.shipping-and-tracking.events", message: "LabelIssued", relationship: Conformist}
+      - {from: network-ops planner, type: cmd, channel: "REST PUT /sort-plans/{nodeId}/{date}", routes: ["PUT /sort-plans/{nodeId}/{date}"], message: "PublishSortPlan", relationship: UI}
+      - {from: network-ops planner, type: qry, channel: "REST GET /sort-plans/{nodeId}/{date}", routes: ["GET /sort-plans/{nodeId}/{date}"], message: "GetSortPlan", relationship: UI}
+      - {from: "sort-centre and station operators (human/scanner)", type: cmd, channel: "REST POST /containers, POST /containers/{containerId}/packages, POST /containers/{containerId}/closures, POST /loads/{loadId}/containers", routes: ["POST /containers", "POST /containers/{containerId}/packages", "POST /containers/{containerId}/closures", "POST /loads/{loadId}/containers"], message: "OpenContainer, ScanPackage, CloseContainer, LoadContainer", relationship: UI}
+      - {from: "sort-centre and station operators (human/scanner)", type: qry, channel: "REST GET /containers/{containerId}", routes: ["GET /containers/{containerId}"], message: "GetContainer", relationship: UI}
     rest:
       - "POST /lane-schedules"
       - "POST /lane-schedules/{laneId}/retirements"
@@ -1558,6 +1681,13 @@ contexts:
       - "POST /loads/{loadId}/dispatches"
       - "POST /loads/{loadId}/receipts"
       - "PUT /departures/{departureId}/capacity"
+      - "PUT /sort-plans/{nodeId}/{date}"
+      - "GET /sort-plans/{nodeId}/{date}"
+      - "POST /containers"
+      - "GET /containers/{containerId}"
+      - "POST /containers/{containerId}/packages"
+      - "POST /containers/{containerId}/closures"
+      - "POST /loads/{loadId}/containers"
     publishes:
       - {event: DepartureScheduled, entity: departure, data: [departureId, laneId, kind, originNodeId, destinationNodeId, cutoffAt, departsAt, arrivesAt, capacityPackages], consumers: [delivery-promise, order-sourcing]}
       - {event: DepartureCapacityChanged, entity: departure, data: [departureId, capacityPackages, bookedPackages, remainingPackages], consumers: [delivery-promise, order-sourcing]}
@@ -1569,6 +1699,10 @@ contexts:
       - {event: LoadArrived, entity: load, data: [loadId, departureId, destinationNodeId, trackingNumbers, arrivedAt, departureKind, nodeType], consumers: [shipping-and-tracking, last-mile-delivery, delivery-promise]}
       - {event: BookingMoved, entity: departure, data: [assignmentId, fromDepartureId, toDepartureId], consumers: [delivery-promise, order-sourcing]}
       - {event: BookingFailed, entity: departure, data: [assignmentId, departureId, reason], consumers: [delivery-promise, order-sourcing]}
+      - {event: SortPlanPublished, entity: sortplan, data: [nodeId, date, revision, entries], consumers: ["none yet"]}
+      - {event: ContainerClosed, entity: container, data: [containerId, nodeId, kind, destinationStationNodeId, trackingNumbers, closedAt], consumers: ["none yet"], release: develop}
+      - {event: ContainerLoaded, entity: container, data: [containerId, loadId, departureId, nodeId, destinationStationNodeId, packageCount, loadedAt], consumers: [analytics only], release: develop}
+      - {event: PackageMisrouted, entity: misroute, data: [misrouteId, trackingNumber, nodeId, destinationStationNodeId, containerId, containerStationNodeId, loadId, departureId, plannedDepartureId, detectedAt], consumers: ["none yet"], release: develop}
     reasons:
       - name: BookingFailedReason
         fields: [BookingFailed.reason]
@@ -1578,6 +1712,13 @@ contexts:
           - {value: DEPARTURE_CANCELLED, meaning: "The departure is CANCELLED."}
           - {value: DEPARTURE_CLOSED, meaning: "The departure is no longer SCHEDULED, or its cutoff has passed."}
           - {value: DEPARTURE_FULL, meaning: "The departure has no remaining capacity."}
+      - name: ContainerKind
+        fields: [ContainerClosed.kind]
+        about: "Unreleased. The physical kind of a container."
+        values:
+          - {value: BAG, meaning: "A bag."}
+          - {value: CAGE, meaning: "A cage."}
+          - {value: PALLET, meaning: "A pallet."}
     consumes:
       - {event: NodeRegistered, from: node-topology}
       - {event: NodeOperationalProfileDeclared, from: node-topology}
@@ -1600,6 +1741,9 @@ contexts:
       - {term: Default Outbound Lane, definition: "The lane a pickup departure uses, chosen by linehaul-transportation among the node's open ground lanes (sort centre first, then shortest nominal transit, then lowest lane id); node-topology declares none.", code: "schedule.DefaultOutboundLane"}
       - {term: Load, definition: "The packages consolidated onto one departure.", code: "load.Load"}
       - {term: Lane Schedule, definition: "The weekly template that generates a lane's departures.", code: "schedule.LaneSchedule"}
+      - {term: Sort Plan, definition: "The mapping of each delivery station to a departure and sort position at one sort node on one date.", code: "sortplan.SortPlan"}
+      - {term: Container, definition: "Unreleased: a bag, cage or pallet for one station, loaded with one scan.", code: "container.Container"}
+      - {term: Misroute, definition: "Unreleased: a refused scan of a package into a container or load that does not lead to its station.", code: "misroute.Misroute"}
 
   # =========================================================================
   - id: last-mile-delivery
@@ -1620,6 +1764,8 @@ contexts:
       - A package is delivered at most once; a failed attempt returns it to the station for the next wave.
       - At route start every stop gets a day-of ETA window of at most two hours, spread linearly over what is left of the wave's delivery window. It is a deterministic spread, not a prediction (this context holds no travel-time data and no stop sequencer), it never revises a promise, and it is never retracted.
       - A delivery point that accumulates two counted failed attempts inside 60 days is flagged to the network. The point is identified only by the opaque stopKey; the flag changes no route, no ETA and no promise (last-mile-delivery ADR 0014).
+      - "Unreleased: a route planned without a partner is offered to ranked partners, one open offer at a time; a route nobody takes is UNCOVERED and its packages are freed. No amounts are carried (last-mile-delivery ADR 0025)."
+      - "Unreleased: a package that has not arrived at the station can be held for a shopper's delivery change (last-mile-delivery ADR 0026)."
     aggregates:
       - name: DeliveryWave
         root_id: waveId
@@ -1659,9 +1805,9 @@ contexts:
         size_estimate: "stations x waves/day x horizon"
       - name: Route
         root_id: routeId
-        description: "One delivery service partner's van route within one wave: ordered stops."
-        states: [PLANNED, OUT_FOR_DELIVERY, COMPLETED]
-        transitions: [[PLANNED, OUT_FOR_DELIVERY, StartRoute], [OUT_FOR_DELIVERY, COMPLETED, CompleteRoute]]
+        description: "One delivery service partner's van route within one wave: ordered stops. Unreleased: it can be planned UNASSIGNED and offered to ranked partners."
+        states: [UNASSIGNED, PLANNED, OUT_FOR_DELIVERY, COMPLETED, UNCOVERED]
+        transitions: [[UNASSIGNED, PLANNED, AcceptOffer], [UNASSIGNED, UNCOVERED, ExhaustOffers], [PLANNED, OUT_FOR_DELIVERY, StartRoute], [OUT_FOR_DELIVERY, COMPLETED, CompleteRoute]]
         entities: ["Stop{stopNo, trackingNumbers[], outcome}", "Attempt{trackingNumber, outcome, outcomeDetail (optional), failureReason, at}"]
         invariants:
           - {rule: "stops <= van capacity of the partner", error: ErrRouteOverCapacity}
@@ -1672,8 +1818,8 @@ contexts:
           - {rule: "PlanRoute needs the wave INDUCTION_CLOSED (ErrIllegalTransition), an ACTIVE partner of the wave's station (ErrPartnerInactive, ErrPartnerStationMismatch) and packages inducted in the wave and on no other route (ErrPackageNotInducted, ErrPackageAlreadyRouted); StartRoute needs the wave DISPATCHED (ADR 0002 A12, A14)", error: ErrIllegalTransition}
           - {rule: "a route completes only when every package has an attempt", error: ErrRouteIncomplete}
           - {rule: "outcomeDetail, when reported, pairs with the outcome: FAILED carries NOT_HOME, ACCESS_PROBLEM or OTHER, DELIVERED carries SAFE_PLACE_USED; empty means not reported (a legacy client) and never replaces failureReason", error: ErrValidation}
-        commands: [PlanRoute, StartRoute, RecordAttempt, CompleteRoute]
-        events: [RoutePlanned, PackageOutForDelivery, PackagePickupOut, StopEtaWindowAssigned, DeliveryAttempted]
+        commands: [PlanRoute, OfferRoute, AcceptOffer, DeclineOffer, StartRoute, RecordAttempt, CompleteRoute]
+        events: [RoutePlanned, RouteOffered, RouteOfferAccepted, RouteOfferDeclined, RouteOfferExpired, RouteUncovered, PackageOutForDelivery, PackagePickupOut, StopEtaWindowAssigned, DeliveryAttempted]
         throughput_estimate: "high (per stop)"
         size_estimate: "routes per wave"
       - name: DeliveryServicePartner
@@ -1721,6 +1867,8 @@ contexts:
       - {name: CarrierAreaRefusal, rule: "a ServiceAreaAssigned whose deliveryMode is CARRIER_HANDOFF is not wave territory (RN-0010): StationView marks the prefix carrier-served, InductPackage refuses a package whose destination prefix is carrier-served (no wave, no stop capacity), and the package leaves at the handoff node through shipping-and-tracking's HandToCarrier"}
       - {name: PointIsOneStop, rule: "a pickup point is one stop of a station route with its own stop identity, the pickupPointId, never an address key (RN-0011): many packages for one point take one unit of stop capacity"}
       - {name: PickupInductionDormant, rule: "last-mile-delivery ADR 0017: an induction has a kind, DELIVERY or PICKUP. StartRoute raises PackageOutForDelivery for DELIVERY packages and PackagePickupOut for PICKUP packages, on the same topic and under the same key (the routeId). A COLLECTED attempt is legal only for a PICKUP package; FAILED stays legal for both kinds, and a third FAILED attempt of a pickup package raises the existing PackageReturnInitiated unchanged. Activation-gated and dormant by default: every writer of this context (arrival, retry, sweep, re-induct) passes DELIVERY and nothing asks for a PICKUP yet, so no PackagePickupOut and no COLLECTED outcome is produced today. The reverse label carries the same stopKey as the outbound label, so a pickup stop would group with the delivery stop"}
+      - {name: OfferCascade, rule: "Unreleased. One open offer per UNASSIGNED route with a TTL (default 900 s) capped by the delivery window; decline or expiry moves to the next partner; a sweep every 30 s expires offers and makes exhausted or out-of-window routes UNCOVERED (ADR 0025)"}
+      - {name: DeliveryHold, rule: "Unreleased. DeliveryChangeRequested is answered DeliveryHoldAccepted or DeliveryHoldRefused (ALREADY_AT_STATION, DATE_PASSED); placement then skips waves before notBeforeDate (ADR 0026)"}
     inbound:
       # caller inferred for close-induction, cancel, POST /partners and deactivations (ADR 0003 names only the station planner and the driver app as UI callers; sibling of the wave and route commands)
       - {from: "station planner (human)", type: cmd, channel: "REST POST /waves, POST /waves/{waveId}/induction-closures, POST /waves/{waveId}/dispatches, POST /waves/{waveId}/cancellations, POST /routes, POST /partners, POST /partners/{dspId}/deactivations", routes: ["POST /waves", "POST /waves/{waveId}/induction-closures", "POST /waves/{waveId}/dispatches", "POST /waves/{waveId}/cancellations", "POST /routes", "POST /partners", "POST /partners/{dspId}/deactivations"], message: "ScheduleWave, CloseInduction, DispatchWave, CancelWave, PlanRoute, ContractPartner, DeactivatePartner", relationship: UI}
@@ -1735,6 +1883,9 @@ contexts:
       - {from: node-topology, type: evt, channel: "Kafka retailnetwork.node-topology.events", message: "NodeRegistered, ServiceAreaAssigned", relationship: Conformist}
       # caller inferred: ADR 0012 names the report questions, not a client; the routes are served by cmd/lm-reports on :8092, not cmd/api
       - {from: network analysts (human), type: qry, channel: "REST GET /reports/route-efficiency, GET /reports/attempt-outcomes, GET /reports/eta-window, GET /reports/wave-utilisation, GET /reports/freshness (cmd/lm-reports, :8092)", routes: ["GET /reports/route-efficiency", "GET /reports/attempt-outcomes", "GET /reports/eta-window", "GET /reports/wave-utilisation", "GET /reports/freshness"], message: "GetRouteEfficiencyReport, GetAttemptOutcomesReport, GetEtaWindowReport, GetWaveUtilisationReport, GetReportFreshness", relationship: UI}
+      - {from: "station planner (human)", type: cmd, channel: "REST POST /routes/{routeId}/offers", routes: ["POST /routes/{routeId}/offers"], message: "OfferRoute", relationship: UI}
+      - {from: delivery service partner driver app, type: cmd, channel: "REST POST /routes/{routeId}/offers/{offerId}/acceptances, POST /routes/{routeId}/offers/{offerId}/declines", routes: ["POST /routes/{routeId}/offers/{offerId}/acceptances", "POST /routes/{routeId}/offers/{offerId}/declines"], message: "AcceptOffer, DeclineOffer", relationship: UI}
+      - {from: customer-ordering, type: evt, channel: "Kafka retailnetwork.customer-ordering.events", message: "DeliveryChangeRequested", relationship: Customer/Supplier}
     rest:
       - "POST /waves"
       - "GET /waves?stationNodeId=&serviceDate="
@@ -1755,6 +1906,9 @@ contexts:
       - "GET /reports/eta-window?from=&to="
       - "GET /reports/wave-utilisation?from=&to="
       - "GET /reports/freshness"
+      - "POST /routes/{routeId}/offers"
+      - "POST /routes/{routeId}/offers/{offerId}/acceptances"
+      - "POST /routes/{routeId}/offers/{offerId}/declines"
     publishes:
       - {event: DeliveryWaveScheduled, entity: wave, data: [waveId, stationNodeId, serviceDate, inductCutoffAt, windowStart, windowEnd, stopCapacity], consumers: [delivery-promise, order-sourcing]}
       - {event: WaveCostDeclared, entity: wave, data: [waveId, costPerStopCents, declaredAt], consumers: [order-sourcing]}
@@ -1769,6 +1923,13 @@ contexts:
       - {event: PackageInductionDeferred, entity: packageattempthistory, data: [trackingNumber, assignmentId], consumers: [delivery-promise]}
       - {event: PackageReturnInitiated, entity: packageattempthistory, data: [trackingNumber], consumers: [shipping-and-tracking]}
       - {event: DeliveryPointFlagged, entity: deliverypointprofile, data: [stopKey, reason, failures, trackingNumbers, flaggedAt], consumers: [shipping-and-tracking]}
+      - {event: RouteOffered, entity: route, data: [routeId, waveId, offerId, dspId, stationNodeId, rank, stopCount, expiresAt], consumers: ["none yet"], release: develop}
+      - {event: RouteOfferAccepted, entity: route, data: [routeId, offerId, dspId, at], consumers: ["none yet"], release: develop}
+      - {event: RouteOfferDeclined, entity: route, data: [routeId, offerId, dspId, at], consumers: ["none yet"], release: develop}
+      - {event: RouteOfferExpired, entity: route, data: [routeId, offerId, dspId, at], consumers: ["none yet"], release: develop}
+      - {event: RouteUncovered, entity: route, data: [routeId, waveId, stationNodeId, trackingNumbers, reason, uncoveredAt], consumers: ["none yet"], release: develop}
+      - {event: DeliveryHoldAccepted, entity: deliveryhold, data: [changeId, orderId, groupNo, assignmentId, notBeforeDate], consumers: [customer-ordering, shipping-and-tracking], release: develop}
+      - {event: DeliveryHoldRefused, entity: deliveryhold, data: [changeId, orderId, groupNo, assignmentId, notBeforeDate, reason], consumers: [customer-ordering], release: develop}
     reasons:
       - name: DeliveryAttemptOutcome
         fields: [DeliveryAttempted.outcome, "rest:Outcome", "rest:Attempt.outcome"]
@@ -1788,11 +1949,24 @@ contexts:
           - {value: SAFE_PLACE_USED, meaning: "Delivered: the package was left in an agreed safe place."}
           - {value: OTHER, meaning: "Failed: a category outside the closed list. Tallied, never counted as a strike."}
         consumers: []   # no consumer reads it: shipping-and-tracking's tolerant decoding ignores the unknown field, and the profile that counts it is last-mile-delivery's own
+      - name: RouteUncoveredReason
+        fields: [RouteUncovered.reason]
+        about: "Unreleased. Why no partner took the route."
+        values:
+          - {value: EXHAUSTED, meaning: "Every ranked partner declined or let the offer expire."}
+          - {value: WINDOW_CLOSED, meaning: "The wave's delivery window ended first."}
+      - name: DeliveryHoldRefusedReason
+        fields: [DeliveryHoldRefused.reason]
+        about: "Unreleased. Why a package could not be held."
+        values:
+          - {value: ALREADY_AT_STATION, meaning: "The package had already arrived at the station."}
+          - {value: DATE_PASSED, meaning: "The requested date had already passed at the station."}
     consumes:
       - {event: LoadArrived, from: linehaul-transportation}
       - {event: NodeRegistered, from: node-topology}
       - {event: ServiceAreaAssigned, from: node-topology}
       - {event: LabelIssued, from: shipping-and-tracking}
+      - {event: DeliveryChangeRequested, from: customer-ordering, release: develop}
     sync_calls: []
     ul:
       - {term: Last Mile, definition: "From the delivery station to the customer's door.", code: "(context)"}
@@ -1806,6 +1980,8 @@ contexts:
       - {term: Delivery Attempt, definition: "One try to hand a package over: DELIVERED or FAILED with a reason, and an optional outcomeDetail category the driver client reports (ADR 0014).", code: "route.Attempt"}
       - {term: Stop ETA Window, definition: "The day-of delivery window of one stop of a started route: at most two hours, spread linearly over what is left of the wave's delivery window at the start instant. A deterministic spread, not a prediction; never retracted.", code: "route.StopEta"}
       - {term: Delivery Point Profile, definition: "The learning record of one delivery point (an opaque stop key, never an address): outcome tallies and counted-failure strikes. Two counted failures inside 60 days flag the point; the flag changes no route, no ETA and no promise.", code: "deliverypoint.DeliveryPointProfile"}
+      - {term: Route Offer, definition: "Unreleased: a time-limited offer of an unassigned route to one ranked partner.", code: "route.Offer"}
+      - {term: Delivery Hold, definition: "Unreleased: a not-before date on a package that has not arrived, which wave placement honours.", code: "delivery hold (delivery_holds)"}
 
   # =========================================================================
   - id: shipping-and-tracking
@@ -1905,6 +2081,7 @@ contexts:
       - {name: DeliveryPointFlagRelay, rule: "FlagDeliveryPoint consumes DeliveryPointFlagged, drops the stopKey and the failure count (no address-derived value of a stop is kept), stores pointFlagReason and pointFlaggedAt on each journey of the stop, and publishes PackageDeliveryPointFlagged per journey with that journey's own orderId, so customer-ordering can show the advisory per order. Not a scan: the state never moves. A flag for an unknown or terminal journey is counted and acknowledged. There is no cleared event: the advisory ends when the package ends, which the consumer decides (shipping-and-tracking ADR 0014)"}
       - {name: CarrierEventAcl, rule: "RN-0010 as built (shipping-and-tracking ADR 0015): carrier tracking reaches this context through POST /carrier-events, an inbound translation layer: each report becomes one scan with scanId '<carrierId>:<carrierEventId>' (a re-sent report answers 409 duplicate-scan). PICKED_UP is the handoff at the journey's handoff node, AT_STATION to WITH_CARRIER (a journey already WITH_CARRIER is a no-op answered 200, and raises PackageHandedToCarrier once per journey, carrying the deterministic carrier choice computed at the station); OUT_FOR_DELIVERY, DELIVERED and DELIVERY_FAILED become their scans; IN_TRANSIT is accepted and counted without a scan. Unauthenticated by the standing fleet decision, exactly like the scans route; no carrier writes to a network topic and no network service calls a carrier synchronously"}
       - {name: CollectionAtPoint, rule: "RN-0011 as built (shipping-and-tracking ADR 0016): a pickup journey (destinationKind PICKUP_POINT) is deposited by the wave at its point, a POINT_DEPOSITED scan moving OUT_FOR_DELIVERY to READY_FOR_COLLECTION (PackageReadyForCollection carries pickupPointId, readyForCollectionAt and holdUntil), and collected by the shopper, a COLLECTED scan moving READY_FOR_COLLECTION to COLLECTED, terminal (PackageCollected; proofCode optional). A package uncollected by holdUntil is returned by the sweep through ReturnToSender with reason UNCOLLECTED, the pickup hold expiry; the station-initiated return omits the reason. The promise judgement keeps deliverByLatest: collection ends the package, the window does not move"}
+      - {name: HeldPackageIsNotSilent, rule: "Unreleased. DeliveryHoldAccepted is kept per assignment and the AT_STATION silence window starts no earlier than the lift of the hold"}
     inbound:
       - {from: vendor-connectivity, type: cmd, channel: "REST POST /labels (in-org)", routes: ["POST /labels"], message: "IssueLabel", relationship: Customer/Supplier}
       - {from: customer-returns, type: cmd, channel: "REST POST /return-labels (in-org)", routes: ["POST /return-labels"], message: "IssueReturnLabel", relationship: Customer/Supplier}
@@ -1919,6 +2096,7 @@ contexts:
       - {from: offer-availability, type: evt, channel: "Kafka retailnetwork.offer-availability.events", message: "CatalogItemCreated", relationship: Conformist}
       # caller inferred: ADR 0012 names the report questions, not a client; the routes are served by cmd/st-reports on :8092, not cmd/api
       - {from: network analysts (human), type: qry, channel: "REST GET /reports/package-touches, GET /reports/delivery-outcomes, GET /reports/freshness (cmd/st-reports, :8092)", routes: ["GET /reports/package-touches", "GET /reports/delivery-outcomes", "GET /reports/freshness"], message: "GetPackageTouchesReport, GetDeliveryOutcomesReport, GetReportFreshness", relationship: UI}
+      - {from: last-mile-delivery, type: evt, channel: "Kafka retailnetwork.last-mile-delivery.events", message: "DeliveryHoldAccepted", relationship: Customer/Supplier}
     rest:
       - "POST /labels"
       - "POST /return-labels"
@@ -1964,6 +2142,7 @@ contexts:
       - {event: PackageReturnInitiated, from: last-mile-delivery}
       - {event: StopEtaWindowAssigned, from: last-mile-delivery}
       - {event: DeliveryPointFlagged, from: last-mile-delivery}
+      - {event: DeliveryHoldAccepted, from: last-mile-delivery, release: develop}
     sync_calls:
       - {to: customer-ordering, type: qry, message: GetShipTo, channel: "REST GET /orders/{orderId}/ship-to"}
     ul:

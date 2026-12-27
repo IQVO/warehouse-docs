@@ -942,6 +942,7 @@ these edges.
 | K87 | `product-master` → `outbound-shipping` | `ProductStackingDeclared` and pack-level facts (outbound-shipping ADR 0020) | Built, not in the pinned images; `PRODUCT_CONSUMER_GROUP` is not set. |
 | K88 | `warehouse-planning` → `workforce-scheduling` | `LabourPlanCommitted` | `warehouse-planning` publishes it from its pinned image; `workforce-scheduling` is not registered in `terraform/apps.yaml`. |
 | K89 | `workforce-management` → `workforce-scheduling` | `AssociateShiftStarted`, `AssociateShiftEnded` | Built; `workforce-scheduling` is not deployed. |
+| K90 | `inventory-storage` → `wes-work-planning` | `CountTaskRaised`, `CountTaskCompleted` (wes-work-planning ADR 0063) | Consumer is on `develop` only; off by default (`COUNT_MODE`). |
 
 `workforce-scheduling` and `equipment-management` are built on `develop` and are
 not part of the diagram or of the twenty contexts documented here.
@@ -950,12 +951,13 @@ not part of the diagram or of the twenty contexts documented here.
 pre-use check, defect report and sign-off screens for it on `develop`
 ([floor-client ADR 0002](https://github.com/IQVO/warehouse-floor-client/blob/develop/docs/docs/adr/0002-equipment-sign-on-in-the-floor-client.md)).
 Published
-with no consumer in the fleet's code: inventory-storage's `CountTaskRaised` and
-`CountTaskCompleted`, `LabourMoveRecommended`, `DespatchAdviceIssued`,
-`PalletBuildPlanned` and `ProductShelfLifeDeclared`. The retail-network edges of
-the same period (disruptions, delivery holds, route offers, sort plans and
-containers) are described on each context's page in the
-[network section](/network/contexts).
+with no consumer in the fleet's code: `LabourMoveRecommended`,
+`DespatchAdviceIssued`, `PalletBuildPlanned` and `ProductShelfLifeDeclared`.
+The retail-network edges of the same period (disruptions, delivery changes and
+holds, route offers, sort plans and containers) are in the
+[network context map](/network/strategic-design/context-map). Release status of
+each feature is on
+[New network and WMS/WES features](/strategic-design/new-features-release-status).
 
 ## Upstream: retail-network
 

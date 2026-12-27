@@ -2,7 +2,6 @@
 id: entity-relationship
 title: Entity-relationship diagrams
 sidebar_label: Entity-relationship
-sidebar_position: 9
 description: ER diagrams of Labor Performance's final migrated schema — the OLTP database (migrations 0001–0006) and the separate analytical database — with infrastructure tables labelled and the table-to-aggregate mapping.
 ---
 

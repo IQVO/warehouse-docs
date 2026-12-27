@@ -2,7 +2,6 @@
 id: eventstorming
 title: EventStorming (design level)
 sidebar_label: EventStorming
-sidebar_position: 6
 description: Design-level EventStorming boards for Labor Performance — scoring a completed task, defining or revising a standard, and building the analytical report — in ddd-crew cheat-sheet notation, with code evidence for every sticky.
 ---
 

@@ -2,7 +2,6 @@
 id: bounded-context-canvas
 title: Bounded Context Canvas
 sidebar_label: Bounded Context Canvas
-sidebar_position: 3
 description: The ddd-crew Bounded Context Canvas v5 for Labor Performance — purpose, classification, roles, every inbound and outbound message, language, decisions and open questions.
 ---
 

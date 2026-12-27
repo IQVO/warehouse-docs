@@ -2,7 +2,6 @@
 id: ubiquitous-language
 title: Ubiquitous language
 sidebar_label: Ubiquitous language
-sidebar_position: 1
 ---
 
 # Ubiquitous language

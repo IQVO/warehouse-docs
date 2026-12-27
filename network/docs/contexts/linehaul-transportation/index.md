@@ -86,12 +86,12 @@ under [API reference](/network/api-reference).
 - [ADR 0008: capacity held at promise time](/network/adr/0008-capacity-held-at-promise-time)
   and [ADR 0004: parcel nodes are network-operated](/network/adr/0004-parcel-nodes-are-network-operated).
 
-## On develop since 2026-12-25
+## Changes since 2026-12-25
 
-- **Sort plans, containers and misroutes** ([ADR 0021](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0021-sort-plans-containers-and-misroutes.md)): a sort plan per sort node and date, containers closed with a manifest and loaded whole. New events `SortPlanPublished`, `ContainerClosed`, `ContainerLoaded`; none has a consumer yet.
-- **Deployment:** the pinned image carries the sort plan; the container work is on `develop` only.
+- **Sort plans** ([ADR 0021](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0021-sort-plans-containers-and-misroutes.md)), **released** in `v0.1.11`: one departure and sort position per delivery station, per sort node and date (`SortPlanPublished`, no consumer).
+- **Containers and misroutes**, **unreleased**: a container is closed with a manifest and loaded whole (`ContainerClosed`, `ContainerLoaded`); a wrong-way scan is refused with `package-misrouted` and published as `PackageMisrouted`. None of these has a consumer.
 
-Read from the repository's `develop` branch and the image pins in warehouse-infra
-`terraform/targets/k3s.images.yaml` on 2026-12-27; the cluster was not queried. The
-other pages of this context, derived from the network model, do not describe this
-yet. The REST reference does.
+Release state is read from the repository's release tags and `develop` on
+2026-12-27. Released does not mean running: the cluster was not queried. The
+network model and the strategic pages generated from it describe this; the other
+hand-written pages of this context do not yet.

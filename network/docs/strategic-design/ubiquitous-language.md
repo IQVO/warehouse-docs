@@ -45,6 +45,7 @@ are the proposed Go package and type names. Each context's own
 | **Consolidation Eligible** | `delivery-promise` | True when the chosen day leaves the network at least one local day after the fastest window to merge the order with others, false when the day is that window itself; it never says another order exists. | `search.Candidate.ConsolidationEligible` |
 | **Consolidation Key** | `customer-ordering` | An opaque keyed hash of one shopper and one ship-to, derived here and carried on the placed order so order-sourcing can merge the groups of one stop without seeing the address; absent means the order never merges. | `order.ConsolidationKey` |
 | **Consolidation Merge** | `order-sourcing` | The carrier and its followers released as one; it exists only from release until the lock or until it is dissolved. | `sourcing.Merge` |
+| **Container** | `linehaul-transportation` | Unreleased: a bag, cage or pallet for one station, loaded with one scan. | `container.Container` |
 | **Customer Order** | `customer-ordering` | What the shopper bought, with a promise per shipment group. | `order.CustomerOrder` |
 | **Cutoff** | `node-topology` | A local time by which a node declares packages are ready to be handed over; the network schedules one pickup departure per cutoff. | `node.CutoffSlot` |
 | **Day-of Delivery Window** | `customer-ordering` | The at-most-two-hours window consumed from shipping-and-tracking and stored on the tracking package row (a read-model fact, never an order fact). Shown on the tracking view only while the package is OUT_FOR_DELIVERY and the window was assigned at or after the last scan; never clipped to the promised window, and never touching the promise. | `readmodel.Package.EtaStart` |
@@ -53,6 +54,8 @@ are the proposed Go package and type names. Each context's own
 | **Default Outbound Lane** | `linehaul-transportation` | The lane a pickup departure uses, chosen by linehaul-transportation among the node's open ground lanes (sort centre first, then shortest nominal transit, then lowest lane id); node-topology declares none. | `schedule.DefaultOutboundLane` |
 | **Deliver-By Window** | `delivery-promise` | deliverByEarliest..deliverByLatest shown to the customer. | `promise.PromiseTerms` |
 | **Delivery Attempt** | `last-mile-delivery` | One try to hand a package over: DELIVERED or FAILED with a reason, and an optional outcomeDetail category the driver client reports (ADR 0014). | `route.Attempt` |
+| **Delivery Change** | `customer-ordering` | Unreleased: a shopper's request to move one shipment group to a later day or hold it, REQUESTED then APPLIED or REFUSED. | `order.DeliveryChange` |
+| **Delivery Hold** | `last-mile-delivery` | Unreleased: a not-before date on a package that has not arrived, which wave placement honours. | `delivery hold (delivery_holds)` |
 | **Delivery Mode** | `node-topology` | How a service area is served: NETWORK_ROUTE by the network's own routes, or CARRIER_HANDOFF by a declared carrier that picks up at the handoff node. The carrier operates a delivery mode, never a node. | `servicearea.DeliveryMode` |
 | **Delivery Offer** | `delivery-promise` | A quoted delivery window for an item, quantity, destination and tier, valid until it expires. | `offer.DeliveryOffer` |
 | **Delivery Point Profile** | `last-mile-delivery` | The learning record of one delivery point (an opaque stop key, never an address): outcome tallies and counted-failure strikes. Two counted failures inside 60 days flag the point; the flag changes no route, no ETA and no promise. | `deliverypoint.DeliveryPointProfile` |
@@ -62,6 +65,7 @@ are the proposed Go package and type names. Each context's own
 | **Delivery-Point Flag** | `shipping-and-tracking` | The pointFlagReason and pointFlaggedAt stored on each journey of a flagged delivery point (consumed from last-mile-delivery without the stop key) and republished per package by orderId. Not a scan; there is no cleared event, so it ends when the package ends. | `journey.PackageJourney` |
 | **Departure** | `linehaul-transportation` | One scheduled trip on a lane with a cutoff and a capacity. | `departure.Departure` |
 | **Disposition** | `customer-returns` | What happens to the returned goods: KEEP, NEAREST_RETURNS_CENTER or ORIGIN_NODE. Decided by the context at authorization, never by the caller. | `returnauthorization.Disposition` |
+| **Disruption** | `node-topology` | A declared forecast that part of the network will run late for a span: a scope of nodes, lanes and regions and an expected delay. | `disruption.Disruption` |
 | **Each** | `seller-inbound` | The lowest packaging level, intended for individual resale and the unit of every quantity in the network's ledgers. | `catalog.PackLevel.EACH` |
 | **EAN** | `seller-inbound` | A 13-digit GTIN as printed on a consumer unit. Treated as a GTIN input like any other length. | `gs1.GTIN` |
 | **Effective Cost** | `order-sourcing` | The estimated cost of a candidate plus the policy's cross-region surcharge; the leading key of the comparator. | `sourcing.Option.EffectiveCostCents` |
@@ -97,6 +101,7 @@ are the proposed Go package and type names. Each context's own
 | **Logistic Unit** | `seller-inbound` | Any combination of items packed for transport or storage and identified by an SSCC, such as a carton or a pallet. | `inboundshipment.Carton` |
 | **Master Carton** | `seller-inbound` | An outer carton holding one case: identical sellable units of one item, labelled with an SSCC. A HOMOGENEOUS_CASE carton in the model. | `inboundshipment.Carton (kind HOMOGENEOUS_CASE)` |
 | **Middle Mile** | `linehaul-transportation` | Transport between nodes: vendor node to sortation centre, sortation centre to delivery station, air. | `(context)` |
+| **Misroute** | `linehaul-transportation` | Unreleased: a refused scan of a package into a container or load that does not lead to its station. | `misroute.Misroute` |
 | **Mixed Carton** | `seller-inbound` | A carton holding more than one item. It has no pack GTIN: it is a logistic unit identified by its SSCC and carton manifest only. | `inboundshipment.Carton (kind MIXED)` |
 | **Monthly Capacity Gate** | `seller-inbound` | The check at plan creation that a seller's reserved volume plus the plan's volume stays within the node's declared monthly volume times the seller's tier factor. It applies only when both sides are known; otherwise the plan is allowed and recorded as not enforced. | `capacity.Check` |
 | **Node** | `node-topology` | One physical building of the network, of exactly one node type. | `node.Node` |
@@ -144,6 +149,7 @@ are the proposed Go package and type names. Each context's own
 | **Reverse Label** | `customer-returns` | The carrier label of a return package, issued by shipping-and-tracking; this context keeps only its tracking number. | `ports.LabelIssuer` |
 | **Reverse Label** | `shipping-and-tracking` | The label of one package of a customer return, issued for customer-returns: purpose RETURN, the return authorization id, no purchase order, no assignment and no package journey. Its stop key equals the outbound label's of the same order. | `label.ShippingLabel (Purpose RETURN)` |
 | **Route** | `last-mile-delivery` | One van's ordered stops in one wave. | `route.Route` |
+| **Route Offer** | `last-mile-delivery` | Unreleased: a time-limited offer of an unassigned route to one ranked partner. | `route.Offer` |
 | **Scan** | `shipping-and-tracking` | One observation of a package at a node. | `journey.Scan` |
 | **Scorecard** | `node-performance` | A node's measured performance over a rolling window, with a grade. | `scorecard.NodeScorecard` |
 | **Seller** | `seller-inbound` | An organisation that sends its own stock to the network. Distinct from a Vendor, which operates fulfillment nodes. | `seller.Account` |
@@ -159,6 +165,7 @@ are the proposed Go package and type names. Each context's own
 | **Shopper** | `customer-ordering` | The (synthetic) customer placing orders. | `shopper.Shopper` |
 | **Shopper Notice** | `customer-ordering` | The decided fact that a notice family occurred for an order group, stamped with the notifier and the policy version and published as ShopperNoticeDecided; a fact, not a notification. | `notice.ShopperNoticeDecided` |
 | **Sort Dwell** | `node-topology` | Declared minutes a package normally spends inside a sortation centre or air hub between arrival and departure; declared only by those node types. | `node.OperationalProfile.SortDwellMinutes` |
+| **Sort Plan** | `linehaul-transportation` | The mapping of each delivery station to a departure and sort position at one sort node on one date. | `sortplan.SortPlan` |
 | **Sourcing Policy** | `order-sourcing` | The operator's versioned lever over cross-region cost and consolidation: a surcharge in cents, a deviation percent and a cap on merged groups; version 0 is the default and changes nothing. | `policy.Policy` |
 | **SSCC** | `seller-inbound` | The 18-digit serial shipping container code identifying one logistic unit. Unique network-wide, with a mod-10 check digit. | `gs1.SSCC` |
 | **Stop** | `last-mile-delivery` | The packages of one route that share one stop key; wave capacity is counted in stops. | `route.Stop` |

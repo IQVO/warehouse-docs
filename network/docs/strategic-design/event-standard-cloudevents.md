@@ -38,6 +38,8 @@ Tiers (the `<tier>` segment):
 | `logistics` | `node-topology`, `linehaul-transportation`, `last-mile-delivery`, `shipping-and-tracking` |
 | `partner` | `vendor-connectivity`, `node-performance`, `seller-inbound` |
 
+**Release marks.** `release: develop` on a published or consumed event means the code is merged to the repository's develop branch and is in no release tag (checked 2026-12-27). Aggregate, policy and business texts say "Unreleased" for the same state. No mark means released. Released does not mean deployed.
+
 Integration rules carried by every context:
 
 - Every context owns its database; no shared tables.
@@ -93,6 +95,9 @@ Topic `retailnetwork.node-topology.events`.
 | `LaneClosed` | `com.retailnetwork.logistics.node-topology.lane.LaneClosed` | `linehaul-transportation`, `delivery-promise`, `order-sourcing` |
 | `ServiceAreaAssigned` | `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` | `delivery-promise`, `order-sourcing`, `last-mile-delivery`, `shipping-and-tracking`, `customer-returns` |
 | `RegionDefined` | `com.retailnetwork.logistics.node-topology.region.RegionDefined` | `delivery-promise`, `order-sourcing` |
+| `DisruptionDeclared` | `com.retailnetwork.logistics.node-topology.disruption.DisruptionDeclared` | `delivery-promise` (handling unreleased), `order-sourcing` (handling unreleased) |
+| `DisruptionRevised` | `com.retailnetwork.logistics.node-topology.disruption.DisruptionRevised` | `delivery-promise` (handling unreleased), `order-sourcing` (handling unreleased) |
+| `DisruptionEnded` | `com.retailnetwork.logistics.node-topology.disruption.DisruptionEnded` | `delivery-promise` (handling unreleased), `order-sourcing` (handling unreleased) |
 
 ### `offer-availability`
 
@@ -128,6 +133,7 @@ Topic `retailnetwork.delivery-promise.events`.
 | `PromiseUnkeepable` | `com.retailnetwork.commerce.delivery-promise.promise.PromiseUnkeepable` | `customer-ordering` |
 | `DeliveryOfferQuoted` | `com.retailnetwork.commerce.delivery-promise.deliveryoffer.DeliveryOfferQuoted` | analytics only |
 | `PromisePolicyPublished` | `com.retailnetwork.commerce.delivery-promise.promisepolicy.PromisePolicyPublished` | analytics only |
+| `PromiseRiskCleared` | `com.retailnetwork.commerce.delivery-promise.promise.PromiseRiskCleared` | `customer-ordering` |
 
 ### `customer-ordering`
 
@@ -138,6 +144,9 @@ Topic `retailnetwork.customer-ordering.events`.
 | `CustomerOrderPlaced` | `com.retailnetwork.commerce.customer-ordering.customerorder.CustomerOrderPlaced` | `order-sourcing`, `delivery-promise`, `customer-returns` |
 | `CustomerOrderCancelled` | `com.retailnetwork.commerce.customer-ordering.customerorder.CustomerOrderCancelled` | `order-sourcing`, `delivery-promise` |
 | `ShopperNoticeDecided` | `com.retailnetwork.commerce.customer-ordering.order.ShopperNoticeDecided` | `customer-returns` |
+| `DeliveryChangeRequested` (unreleased) | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested` | `last-mile-delivery` |
+| `DeliveryChangeApplied` (unreleased) | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeApplied` | none yet (the delivery-promise reschedule is not implemented) |
+| `DeliveryChangeRefused` (unreleased) | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRefused` | none |
 
 ### `order-sourcing`
 
@@ -196,6 +205,10 @@ Topic `retailnetwork.linehaul-transportation.events`.
 | `LoadArrived` | `com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived` | `shipping-and-tracking`, `last-mile-delivery`, `delivery-promise` |
 | `BookingMoved` | `com.retailnetwork.logistics.linehaul-transportation.departure.BookingMoved` | `delivery-promise`, `order-sourcing` |
 | `BookingFailed` | `com.retailnetwork.logistics.linehaul-transportation.departure.BookingFailed` | `delivery-promise`, `order-sourcing` |
+| `SortPlanPublished` | `com.retailnetwork.logistics.linehaul-transportation.sortplan.SortPlanPublished` | none yet |
+| `ContainerClosed` (unreleased) | `com.retailnetwork.logistics.linehaul-transportation.container.ContainerClosed` | none yet |
+| `ContainerLoaded` (unreleased) | `com.retailnetwork.logistics.linehaul-transportation.container.ContainerLoaded` | analytics only |
+| `PackageMisrouted` (unreleased) | `com.retailnetwork.logistics.linehaul-transportation.misroute.PackageMisrouted` | none yet |
 
 ### `last-mile-delivery`
 
@@ -216,6 +229,13 @@ Topic `retailnetwork.last-mile-delivery.events`.
 | `PackageInductionDeferred` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | `delivery-promise` |
 | `PackageReturnInitiated` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | `shipping-and-tracking` |
 | `DeliveryPointFlagged` | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` | `shipping-and-tracking` |
+| `RouteOffered` (unreleased) | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered` | none yet |
+| `RouteOfferAccepted` (unreleased) | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted` | none yet |
+| `RouteOfferDeclined` (unreleased) | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined` | none yet |
+| `RouteOfferExpired` (unreleased) | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired` | none yet |
+| `RouteUncovered` (unreleased) | `com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered` | none yet |
+| `DeliveryHoldAccepted` (unreleased) | `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted` | `customer-ordering`, `shipping-and-tracking` |
+| `DeliveryHoldRefused` (unreleased) | `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldRefused` | `customer-ordering` |
 
 ### `shipping-and-tracking`
 
@@ -279,6 +299,19 @@ Topic `retailnetwork.customer-returns.events`.
 
 Closed vocabularies of reason-like fields (`reason`, `cause`, `kind`, `outcome`), one block per owning context, from `contexts[*].reasons` in the model. A value is listed only when the spec or the domain code of the built service has it. Fields that carry free text are not listed. A consumer line names a consumer that branches on a value; consumers that only store the text are not listed.
 
+### Reasons of `node-topology`
+
+**`DisruptionKind`**: What kind of disruption was declared. NodeSuspended.reason stays free text.
+
+Appears in: `DisruptionDeclared.kind`, `DisruptionRevised.kind`.
+
+| Value | Meaning |
+| --- | --- |
+| `WEATHER` | Weather. |
+| `STRIKE` | A strike. |
+| `CLOSURE` | A forecast closure; it closes nothing by itself. |
+| `OTHER` | Anything else. |
+
 ### Reasons of `offer-availability`
 
 **`ListingSuppressionReason`**: Why a listing is SUPPRESSED.
@@ -319,6 +352,7 @@ Appears in: `PromiseAtRisk.reason`, `PromiseRevised.reason`, `PromiseUnkeepable.
 | `BOOKING_FAILED` | linehaul-transportation could not book the group's package on any departure (BookingFailed). |
 | `BOOKING_MOVED` | The group's package was rebooked on another departure (BookingMoved). |
 | `PREDICTED_LATE` | The FlagPredictedLate sweep found a departure of the witness path past its expected arrival with no arrival seen (delivery-promise ADR 0021). The promise stays AT_RISK until it is judged, even if the load arrives later; it is re-promised only when its window is no longer reachable. |
+| `DISRUPTION` | Unreleased: a declared disruption makes the path miss its window; the promise is held and cleared when the window is reachable again. |
 
 **`PromiseReleaseReason`**: Why a PROVISIONAL promise was RELEASED.
 
@@ -344,7 +378,7 @@ Appears in: REST `OfferConstraint`.
 
 **`ShopperNoticeFamily`**: The family of fact a shopper notice was decided for (customer-ordering ADR 0017). One event per family occurrence, whatever the notifier.
 
-Appears in: `ShopperNoticeDecided.family`, REST `NotificationPolicyRow.family`.
+Appears in: `ShopperNoticeDecided.family`.
 
 | Value | Meaning |
 | --- | --- |
@@ -355,6 +389,7 @@ Appears in: `ShopperNoticeDecided.family`, REST `NotificationPolicyRow.family`.
 | `GROUP_DELIVERED` | The group became DELIVERED; the fact carries the group status. |
 | `GROUP_LOST` | The group became LOST; the fact carries the group status. |
 | `GROUP_RETURNED` | The group became RETURNED; the fact carries the group status. |
+| `DISRUPTION_DELAY` | Unreleased: a group turned at risk because of a declared disruption. |
 
 Branched on by `customer-returns` (`GROUP_SHIPPED`, `GROUP_DELIVERED`, `GROUP_LOST`, `GROUP_RETURNED`): the four terminal families set the status of the OrderGroupView row (the status of the fact wins over the family); GROUP_SHIPPED and GROUP_DELIVERED make the group authorizable. The other families are ignored.
 
@@ -367,6 +402,15 @@ Appears in: `ShopperNoticeDecided.notifier`, REST `NotificationPolicyRow.notifie
 | `MARKETPLACE` | The storefront delivers the notice. |
 | `SELLER` | The seller should deliver it; delivery is deferred, no seller consumer exists. |
 | `NOBODY` | Drop the notice; the fact still flows. The default of every family (policy version 0). |
+
+**`DeliveryChangeKind`**: Unreleased. What the shopper asked for; both resolve to a notBeforeDate.
+
+Appears in: `DeliveryChangeRequested.kind`, `DeliveryChangeApplied.kind`, `DeliveryChangeRefused.kind`.
+
+| Value | Meaning |
+| --- | --- |
+| `LATER_DAY` | Deliver on a later offered day. |
+| `HOLD` | Hold the group some days. |
 
 ### Reasons of `order-sourcing`
 
@@ -474,6 +518,16 @@ Appears in: `BookingFailed.reason`.
 | `DEPARTURE_CLOSED` | The departure is no longer SCHEDULED, or its cutoff has passed. |
 | `DEPARTURE_FULL` | The departure has no remaining capacity. |
 
+**`ContainerKind`**: Unreleased. The physical kind of a container.
+
+Appears in: `ContainerClosed.kind`.
+
+| Value | Meaning |
+| --- | --- |
+| `BAG` | A bag. |
+| `CAGE` | A cage. |
+| `PALLET` | A pallet. |
+
 ### Reasons of `last-mile-delivery`
 
 **`DeliveryAttemptOutcome`**: The result of one delivery attempt of one package. A FAILED attempt carries a failureReason of free text, which is not listed here; the optional category is the DeliveryAttemptOutcomeDetail vocabulary below.
@@ -498,6 +552,24 @@ Appears in: `DeliveryAttempted.outcomeDetail`, REST `OutcomeDetail`, REST `Recor
 | `ACCESS_PROBLEM` | Failed: the point could not be reached or entered. A counted failure. |
 | `SAFE_PLACE_USED` | Delivered: the package was left in an agreed safe place. |
 | `OTHER` | Failed: a category outside the closed list. Tallied, never counted as a strike. |
+
+**`RouteUncoveredReason`**: Unreleased. Why no partner took the route.
+
+Appears in: `RouteUncovered.reason`.
+
+| Value | Meaning |
+| --- | --- |
+| `EXHAUSTED` | Every ranked partner declined or let the offer expire. |
+| `WINDOW_CLOSED` | The wave's delivery window ended first. |
+
+**`DeliveryHoldRefusedReason`**: Unreleased. Why a package could not be held.
+
+Appears in: `DeliveryHoldRefused.reason`.
+
+| Value | Meaning |
+| --- | --- |
+| `ALREADY_AT_STATION` | The package had already arrived at the station. |
+| `DATE_PASSED` | The requested date had already passed at the station. |
 
 ### Reasons of `shipping-and-tracking`
 
@@ -639,6 +711,4 @@ Appears in: `ReturnCancelled.reason`.
 | --- | --- |
 | `SHOPPER_REQUESTED` | The shopper cancelled while the authorization was AUTHORIZED. |
 | `EXPIRED` | The authorization passed its expiry and was cancelled on the next touch. |
-
-Contexts that own no closed reason vocabulary (their reason fields, if any, are free text): `node-topology`.
 

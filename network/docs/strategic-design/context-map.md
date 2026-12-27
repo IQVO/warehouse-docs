@@ -74,7 +74,7 @@ flowchart TB
     OA ==>|"CF 6e"| DP
     OA ==>|"CF 5e"| OS
     OA ==>|"C/S + CF 3e +REST"| VC
-    DP ==>|"? + C/S 5e +REST"| CO
+    DP ==>|"? + C/S + CF 6e +REST"| CO
     DP ==>|"C/S 2e"| OS
     CO ==>|"C/S 2e"| OS
     CO ==>|"C/S 2e"| DP
@@ -107,7 +107,7 @@ flowchart TB
     VC ==>|"C/S 1e"| ST
     LH ==>|"CF 2e"| ST
     LH ==>|"C/S 1e"| LM
-    LM ==>|"? + CF 5e"| ST
+    LM ==>|"? + C/S + CF 6e"| ST
     ST ==>|"? + CF 2e"| LH
     ST ==>|"? 1e"| LM
     ST -->|"C/S +REST"| VC
@@ -165,7 +165,7 @@ flowchart TB
     NT["node-topology"]:::sup
     OA["offer-availability"]:::sup
     NT ==>|"CF 4e"| OA
-    NT ==>|"CF 11e"| OS
+    NT ==>|"CF 14e"| OS
     NT ==>|"CF 5e"| CR
     OA ==>|"CF 5e"| OS
     CO ==>|"C/S 2e"| OS
@@ -194,8 +194,8 @@ flowchart TB
     DP["delivery-promise"]:::core
     OS["order-sourcing"]:::core
     NT ==>|"CF 4e"| OA
-    NT ==>|"CF 9e"| DP
-    NT ==>|"CF 11e"| OS
+    NT ==>|"CF 12e"| DP
+    NT ==>|"CF 14e"| OS
     NT ==>|"CF 7e"| LH
     NT ==>|"CF 2e"| LM
     NT ==>|"CF 2e"| NP
@@ -223,16 +223,18 @@ Derived from: same sections as above. Omitted from all views: analytics-only eve
 | --- | --- | --- | --- | --- |
 | `customer-ordering` | `customer-returns` | CF | `CustomerOrderPlaced`, `ShopperNoticeDecided` | - |
 | `customer-ordering` | `delivery-promise` | C/S | `CustomerOrderPlaced`, `CustomerOrderCancelled` | - |
+| `customer-ordering` | `last-mile-delivery` | C/S | `DeliveryChangeRequested` | - |
 | `customer-ordering` | `order-sourcing` | C/S | `CustomerOrderPlaced`, `CustomerOrderCancelled` | - |
 | `customer-ordering` | `shipping-and-tracking` | C/S | - | qry GetShipTo (`REST GET /orders/{orderId}/ship-to`) |
 | `customer-returns` | `offer-availability` | CF | `ReturnCompleted` | - |
 | `customer-returns` | `vendor-connectivity` | CF | `ReturnAuthorized`, `ReturnLabelIssued`, `ReturnCancelled` | - |
-| `delivery-promise` | `customer-ordering` | ? + C/S | `PromiseAtRisk`, `PromiseRevised`, `PromiseKept`, `PromiseBroken`, `PromiseUnkeepable` | qry QuoteDeliveryOffers (`REST POST /delivery-quotes`); cmd MakePromise, ConfirmPromise, CancelPromise (`REST POST /promises, POST /promises/{promiseId}/confirmations, POST /promises/{promiseId}/cancellations`) |
+| `delivery-promise` | `customer-ordering` | ? + C/S + CF | `PromiseAtRisk`, `PromiseRevised`, `PromiseKept`, `PromiseBroken`, `PromiseUnkeepable`, `PromiseRiskCleared` | qry QuoteDeliveryOffers (`REST POST /delivery-quotes`); cmd MakePromise, ConfirmPromise, CancelPromise (`REST POST /promises, POST /promises/{promiseId}/confirmations, POST /promises/{promiseId}/cancellations`); qry ListLaterDays (`REST GET /promises/{promiseId}/later-days`) |
 | `delivery-promise` | `node-performance` | CF | `PromiseKept`, `PromiseBroken` | - |
 | `delivery-promise` | `order-sourcing` | C/S | `PromiseRevised`, `PromiseBookExhausted` | - |
+| `last-mile-delivery` | `customer-ordering` | C/S | `DeliveryHoldAccepted`, `DeliveryHoldRefused` | - |
 | `last-mile-delivery` | `delivery-promise` | ? + CF | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `PackageInductionDeferred` | - |
 | `last-mile-delivery` | `order-sourcing` | ? + CF | `DeliveryWaveScheduled`, `WaveCostDeclared`, `WaveEmissionDeclared`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled` | - |
-| `last-mile-delivery` | `shipping-and-tracking` | ? + CF | `PackageOutForDelivery`, `StopEtaWindowAssigned`, `DeliveryAttempted`, `PackageReturnInitiated`, `DeliveryPointFlagged` | - |
+| `last-mile-delivery` | `shipping-and-tracking` | ? + C/S + CF | `PackageOutForDelivery`, `StopEtaWindowAssigned`, `DeliveryAttempted`, `PackageReturnInitiated`, `DeliveryPointFlagged`, `DeliveryHoldAccepted` | - |
 | `linehaul-transportation` | `delivery-promise` | ? + CF | `DepartureScheduled`, `DepartureCapacityChanged`, `DepartureCancelled`, `LoadDeparted`, `LoadArrived`, `BookingMoved`, `BookingFailed` | - |
 | `linehaul-transportation` | `last-mile-delivery` | C/S | `LoadArrived` | - |
 | `linehaul-transportation` | `order-sourcing` | ? + CF | `DepartureScheduled`, `DepartureCapacityChanged`, `DepartureCancelled`, `BookingMoved`, `BookingFailed` | - |
@@ -241,12 +243,12 @@ Derived from: same sections as above. Omitted from all views: analytics-only eve
 | `node-performance` | `order-sourcing` | CF | `NodeScorecardUpdated` | - |
 | `node-performance` | `vendor-connectivity` | C/S | - | qry GetScorecard (`REST GET /scorecards/{nodeId}`) |
 | `node-topology` | `customer-returns` | CF | `NodeRegistered`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `ServiceAreaAssigned` | - |
-| `node-topology` | `delivery-promise` | CF | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `LaneOpened`, `LaneClosed`, `ServiceAreaAssigned`, `RegionDefined` | - |
+| `node-topology` | `delivery-promise` | CF | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `LaneOpened`, `LaneClosed`, `ServiceAreaAssigned`, `RegionDefined`, `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded` | - |
 | `node-topology` | `last-mile-delivery` | CF | `NodeRegistered`, `ServiceAreaAssigned` | - |
 | `node-topology` | `linehaul-transportation` | CF | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `LaneOpened`, `LaneClosed` | - |
 | `node-topology` | `node-performance` | CF | `NodeRegistered`, `NodeOperationalProfileDeclared` | - |
 | `node-topology` | `offer-availability` | CF | `NodeRegistered`, `NodeActivated`, `NodeSuspended`, `NodeRetired` | - |
-| `node-topology` | `order-sourcing` | CF | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `LaneOpened`, `LaneCostDeclared`, `LaneEmissionDeclared`, `LaneClosed`, `ServiceAreaAssigned`, `RegionDefined` | - |
+| `node-topology` | `order-sourcing` | CF | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `LaneOpened`, `LaneCostDeclared`, `LaneEmissionDeclared`, `LaneClosed`, `ServiceAreaAssigned`, `RegionDefined`, `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded` | - |
 | `node-topology` | `seller-inbound` | CF | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` | - |
 | `node-topology` | `shipping-and-tracking` | CF | `NodeRegistered`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `ServiceAreaAssigned` | - |
 | `node-topology` | `vendor-connectivity` | ? + C/S + CF | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` | cmd RegisterNode, DeclareOperationalProfile (`REST POST /nodes, PUT /nodes/{nodeId}/operational-profile`) |

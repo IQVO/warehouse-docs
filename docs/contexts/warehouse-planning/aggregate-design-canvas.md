@@ -2,7 +2,6 @@
 id: aggregate-design-canvas
 title: Aggregate design canvas
 sidebar_label: Aggregate design canvas
-sidebar_position: 14
 ---
 
 # Aggregate design canvas

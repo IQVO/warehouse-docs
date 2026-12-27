@@ -2,7 +2,6 @@
 id: class-diagram
 title: UML class diagrams
 sidebar_label: Class diagrams
-sidebar_position: 7
 description: UML class diagrams of internal/domain (aggregates, value objects, domain events, read models) and of the hexagonal ports and adapters.
 ---
 

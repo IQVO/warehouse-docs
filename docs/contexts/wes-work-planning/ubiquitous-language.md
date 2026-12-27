@@ -2,7 +2,6 @@
 id: ubiquitous-language
 title: Ubiquitous language
 sidebar_label: Ubiquitous language
-sidebar_position: 2
 description: Every term used by the Work Planning & Release bounded context, its exact definition, the code identifier it maps to, and the traps to avoid.
 ---
 

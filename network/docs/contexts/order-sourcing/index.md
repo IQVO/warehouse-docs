@@ -111,12 +111,11 @@ The REST contract is `apis/order-sourcing/openapi.yaml` (proposed, OpenAPI
   [subdomain classification](/network/strategic-design/subdomain-classification).
 - [Event standard (CloudEvents)](/network/strategic-design/event-standard-cloudevents).
 
-## On develop since 2026-12-25
+## Changes since 2026-12-25
 
-- **Undisrupted candidates first** ([ADR 0027](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0027-undisrupted-candidates-first-opt-in.md)): consumes node-topology's disruption events into a local copy. The sourcing policy field `avoidDisrupted` (default false) ranks undisrupted candidates first within a budget tier and never excludes one.
-- **Deployment:** built, not in the pinned image.
+- **Undisrupted candidates first** ([ADR 0027](https://github.com/IQVO/order-sourcing/blob/develop/docs/adr/0027-undisrupted-candidates-first-opt-in.md)), **unreleased**: consumes the disruption events into a local copy. The policy field `avoidDisrupted` (default `false`) ranks undisrupted candidates first within a budget tier and never excludes one.
 
-Read from the repository's `develop` branch and the image pins in warehouse-infra
-`terraform/targets/k3s.images.yaml` on 2026-12-27; the cluster was not queried. The
-other pages of this context, derived from the network model, do not describe this
-yet. The REST reference does.
+Release state is read from the repository's release tags and `develop` on
+2026-12-27. Released does not mean running: the cluster was not queried. The
+network model and the strategic pages generated from it describe this; the other
+hand-written pages of this context do not yet.

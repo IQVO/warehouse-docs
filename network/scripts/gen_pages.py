@@ -315,6 +315,7 @@ Tiers (the `<tier>` segment):
     for t, lst in cv["tiers"].items():
         out.append(f"| `{t}` | {', '.join('`'+x+'`' for x in lst)} |")
     out.append("")
+    out.append("**Release marks.** " + M["meta"]["release_marks"] + "\n")
     out.append("Integration rules carried by every context:\n")
     for r in M["conventions"]["integration_rules"]:
         out.append(f"- {r}")
@@ -356,8 +357,13 @@ Tiers (the `<tier>` segment):
         out.append("| Event | CloudEvents type | Consumers |")
         out.append("| --- | --- | --- |")
         for p in c["publishes"]:
-            cons = ", ".join(f"`{x}`" if x in CTX else x for x in p.get("consumers", [])) or "-"
-            out.append(f"| `{p['event']}` | `{ce_type(c['id'], p['entity'], p['event'])}` | {cons} |")
+            def mark(x, event=p["event"], producer=c["id"]):
+                dev = any(r["event"] == event and r["from"] == producer and r.get("release") == "develop"
+                          for r in CTX[x].get("consumes", []))
+                return f"`{x}`" + (" (handling unreleased)" if dev and p.get("release") != "develop" else "")
+            cons = ", ".join(mark(x) if x in CTX else x for x in p.get("consumers", [])) or "-"
+            flag = " (unreleased)" if p.get("release") == "develop" else ""
+            out.append(f"| `{p['event']}`{flag} | `{ce_type(c['id'], p['entity'], p['event'])}` | {cons} |")
         out.append("")
     out.extend(reason_vocabularies())
     return "\n".join(out) + "\n"
