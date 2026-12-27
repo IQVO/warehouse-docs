@@ -2,7 +2,7 @@
 id: overview
 title: retail-network
 sidebar_label: Overview
-description: "A large-scale retail and logistics network, modelled with Domain-Driven Design as twelve bounded contexts, and the one seam through which it connects to the warehouse-systems WMS/WES fleet."
+description: "A large-scale retail and logistics network, modelled with Domain-Driven Design as thirteen bounded contexts, and the one seam through which it connects to the warehouse-systems WMS/WES fleet."
 slug: /
 ---
 
@@ -26,10 +26,12 @@ context is the only fleet service that talks to the network, through the
 network's Vendor API.
 
 :::info[As built]
-All twelve contexts are built as services (eleven re-checked against each
+All thirteen contexts are built as services (eleven re-checked against each
 repository's `develop` on 2026-10-26; `customer-returns`, the twelfth, read from
 its `develop` on 2026-12-02) and wired in warehouse-infra `develop`;
-each has adopted the fleet observability standard. Each ships a read-only MCP server (`cmd/mcp`,
+`partner-onboarding`, the thirteenth, is built on its `develop` (read on
+2026-12-27), has no warehouse-infra entry and is not deployed. The other twelve
+have adopted the fleet observability standard. Each of those twelve ships a read-only MCP server (`cmd/mcp`,
 Streamable HTTP on `:8090`, no auth, its own reads only) exposed by the
 gateway as `/api/mcp/` + the context id — for example
 `/api/mcp/delivery-promise` — and, except `customer-returns`, whose repository
@@ -54,7 +56,7 @@ every page is derived from it, and a CI gate fails the build when a page names
 a message the model does not have. Where a service had to decide something the model left open, the decision is an assumption in that service's ADRs and appears in the [gap register](/network/strategic-design/model-gap-register).
 :::
 
-## The twelve bounded contexts
+## The thirteen bounded contexts
 
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 18, "rankSpacing": 36, "padding": 6}}}%%
@@ -83,6 +85,7 @@ flowchart TB
         VC["vendor-connectivity"]:::sup
         NP["node-performance"]:::sup
         SI["seller-inbound"]:::sup
+        PO["partner-onboarding"]:::sup
     end
     NF[["warehouse-systems<br/>network-fulfillment"]]:::ext
     CO --> DP
@@ -96,6 +99,8 @@ flowchart TB
     NP --> DP
     OA --> DP
     SI --> VC
+    PO --> SI
+    PO --> VC
     CO --> CR
     CR --> OA
 ```
@@ -118,6 +123,7 @@ map with every relationship pattern is on
 | [`customer-ordering`](/network/contexts/customer-ordering) | Checkout and the customer order; the only holder of the (synthetic) ship-to address. Generic. |
 | [`shipping-and-tracking`](/network/contexts/shipping-and-tracking) | Labels and the package journey timeline. Generic. |
 | [`seller-inbound`](/network/contexts/seller-inbound) | Sellers plan, pack, label and ship stock, including case-packed master cartons identified by SSCC, to vendor nodes; receipts close each shipment. |
+| [`partner-onboarding`](/network/contexts/partner-onboarding) | A company applies to work with the network as a seller or vendor; a partner manager decides, and the account owners create their accounts from the approval. |
 | [`customer-returns`](/network/contexts/customer-returns) | The shopper-facing return authorization of a shipped or delivered order group: the disposition is decided at authorization (keep, nearest returns centre or origin node), and the graded outcome comes back as a restock fact. No money, no address, no free text. |
 
 ## How to read this site
@@ -133,6 +139,6 @@ map with every relationship pattern is on
 4. [WMS/WES Integration](/network/integration): exactly how the warehouse-systems
    fleet plugs in, what crosses the seam, and what the fleet must change.
 5. [Bounded Contexts](/network/contexts): the same 14-page ddd-crew pack for each of
-   the twelve contexts, and [API Reference](/network/api-reference) for their REST
+   the thirteen contexts, and [API Reference](/network/api-reference) for their REST
    contracts.
-6. [ADRs](/network/adr): the nine domain decisions (Proposed) and an index of every service repository's own ADRs.
+6. [ADRs](/network/adr): the domain decisions and an index of every service repository's own ADRs.

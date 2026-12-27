@@ -310,6 +310,12 @@ const config: Config = {
             sidebarOptions: { groupPathsBy: "tag", categoryLinkSource: "tag" },
             hideSendButton: true,
           },
+          partnerOnboarding: {
+            specPath: "network/apis/partner-onboarding/openapi.yaml",
+            outputDir: "network/docs/api-reference/rest/partner-onboarding",
+            sidebarOptions: { groupPathsBy: "tag", categoryLinkSource: "tag" },
+            hideSendButton: true,
+          },
         } satisfies Record<string, OpenApiPlugin.Options>,
       },
     ],

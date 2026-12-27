@@ -48,6 +48,7 @@ const NETWORK_CONTEXTS: ContextCard[] = [
   {slug: 'shipping-and-tracking', name: 'shipping-and-tracking', tier: 'Generic'},
   {slug: 'node-performance', name: 'node-performance', tier: 'Supporting'},
   {slug: 'seller-inbound', name: 'seller-inbound', tier: 'Supporting'},
+  {slug: 'partner-onboarding', name: 'partner-onboarding', tier: 'Supporting'},
   {slug: 'customer-returns', name: 'customer-returns', tier: 'Supporting'},
 ];
 
@@ -90,7 +91,7 @@ const SECTIONS = [
     name: 'Retail Network',
     tagline: 'The large-scale retail & logistics network',
     description:
-      'Twelve bounded contexts modelling catalogue, delivery promise, order sourcing, vendor connectivity, seller inbound, customer returns, middle and last mile, tracking and node performance — the seam through which the network connects to the WMS/WES fleet. Source of truth: the retail-network domain model.',
+      'Thirteen bounded contexts modelling catalogue, delivery promise, order sourcing, partner onboarding, vendor connectivity, seller inbound, customer returns, middle and last mile, tracking and node performance — the seam through which the network connects to the WMS/WES fleet. Source of truth: the retail-network domain model.',
     links: [
       {label: 'Network Overview', to: '/network'},
       {label: 'Domain Vision', to: '/network/strategic-design/domain-vision'},

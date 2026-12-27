@@ -2,7 +2,7 @@
 id: context-map
 title: Context Map
 sidebar_label: Context Map
-description: "Every relationship between the twelve retail-network bounded contexts and the one seam to the warehouse-systems fleet, with the ddd-crew context-mapping pattern on each edge."
+description: "Every relationship between the thirteen retail-network bounded contexts and the one seam to the warehouse-systems fleet, with the ddd-crew context-mapping pattern on each edge."
 ---
 
 # Context Map
@@ -115,9 +115,9 @@ flowchart TB
 
 Derived from: same sections as above.
 
-## Partner view: sellers, inbound shipments and receipts
+## Partner view: applications, sellers, inbound shipments and receipts
 
-`seller-inbound` is the proposed eleventh context ([ADR 0009](/network/adr/0009-seller-inbound-and-case-packed-shipments)). It reaches the vendor only through `vendor-connectivity`.
+`seller-inbound` is the proposed eleventh context ([ADR 0009](/network/adr/0009-seller-inbound-and-case-packed-shipments)). It reaches the vendor only through `vendor-connectivity`. `partner-onboarding` is the thirteenth ([ADR 0013](/network/adr/0013-partner-onboarding-is-a-bounded-context)): a company applies there, and its approval makes `seller-inbound` and `vendor-connectivity` create their accounts.
 
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 22, "rankSpacing": 56, "padding": 6}}}%%
@@ -126,6 +126,7 @@ flowchart TB
     classDef sup fill:#dbeafe,stroke:#1e40af,color:#172554
     classDef gen fill:#f1f5f9,stroke:#64748b,color:#0f172a
     classDef ext fill:#ffe3e3,stroke:#c92a2a,color:#000
+    PO["partner-onboarding"]:::sup
     SI["seller-inbound"]:::sup
     VC["vendor-connectivity"]:::sup
     OA["offer-availability"]:::sup
@@ -143,6 +144,8 @@ flowchart TB
     SI ==>|"CF 3e"| OA
     SI ==>|"C/S 3e"| VC
     SI ==>|"CF 1e"| NP
+    PO ==>|"CF 1e"| SI
+    PO ==>|"CF 1e"| VC
     NP -->|"C/S +REST"| VC
 ```
 
@@ -264,6 +267,8 @@ Derived from: same sections as above. Omitted from all views: analytics-only eve
 | `order-sourcing` | `linehaul-transportation` | C/S | `FulfillmentReleasedToNode`, `FulfillmentReassigned`, `FulfillmentLocked`, `FulfillmentCancelled` | - |
 | `order-sourcing` | `seller-inbound` | CF | `FulfillmentReleasedToNode`, `FulfillmentCancelled` | - |
 | `order-sourcing` | `vendor-connectivity` | C/S | `FulfillmentReleasedToNode`, `FulfillmentReleaseWithdrawn`, `FulfillmentCancelled` | - |
+| `partner-onboarding` | `seller-inbound` | CF | `PartnerApplicationApproved` | - |
+| `partner-onboarding` | `vendor-connectivity` | CF | `PartnerApplicationApproved` | - |
 | `seller-inbound` | `node-performance` | CF | `InboundShipmentShipped` | - |
 | `seller-inbound` | `offer-availability` | CF | `SellerSuspended`, `SellerReinstated`, `InboundShipmentReceived` | - |
 | `seller-inbound` | `vendor-connectivity` | C/S | `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived` | - |
@@ -307,6 +312,11 @@ Derived from: same sections as above. Omitted from all views: analytics-only eve
   `InboundShipmentShipped`; the vendor's carton-level answer comes back as
   `InboundReceiptSubmitted`. The vendor never calls `seller-inbound`: the
   Vendor API stays the only channel, and the seller never reaches the vendor.
+- **`seller-inbound` and `vendor-connectivity` conform to `partner-onboarding`.**
+  Who may join is decided there. The approval is a published fact
+  (`PartnerApplicationApproved`); each account owner creates its own account
+  from it, so `partner-onboarding` calls nobody and never learns whether the
+  account was created.
 - **`seller-inbound` conforms to `node-topology` and `offer-availability`.**
   A node's inbound limits and a catalogue item's packaging hierarchy are
   their facts; `seller-inbound` keeps local, event-fed copies

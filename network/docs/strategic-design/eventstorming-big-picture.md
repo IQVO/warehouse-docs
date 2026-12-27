@@ -2,7 +2,7 @@
 id: eventstorming-big-picture
 title: EventStorming Big Picture
 sidebar_label: EventStorming Big Picture
-description: "The retail network's big-picture EventStorming: the timeline from vendor onboarding to promise judgement, in six phases, with commands, aggregates, policies, read models, external systems and hotspots."
+description: "The retail network's big-picture EventStorming: the timeline from partner onboarding to promise judgement, in seven phases, with commands, aggregates, policies, read models, external systems and hotspots."
 ---
 
 # EventStorming Big Picture
@@ -23,6 +23,26 @@ bottom across phases. Every event is one of the model's published events.
 | Read Model | green |
 | External System | pink |
 | Hotspot | red |
+
+## Phase 0: a partner applies
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 14, "rankSpacing": 18, "padding": 4}}}%%
+flowchart TB
+    classDef cmd fill:#a5d8ff,stroke:#1c7ed6,color:#000
+    classDef agg fill:#ffec99,stroke:#f59f00,color:#000
+    classDef evt fill:#ffc078,stroke:#e8590c,color:#000
+    classDef pol fill:#d0bfff,stroke:#7048e8,color:#000
+    classDef hot fill:#ff8787,stroke:#c92a2a,color:#000
+    C1["SubmitApplication"]:::cmd --> A1["PartnerApplication"]:::agg --> E1["PartnerApplication<br/>Submitted"]:::evt
+    C2["ApproveApplication"]:::cmd --> A1 --> E2["PartnerApplication<br/>Approved"]:::evt
+    E2 --> P1["OnboardSeller<br/>OnApproval"]:::pol --> E3["SellerOnboarded"]:::evt
+    E2 --> P2["OnboardVendor<br/>OnApproval"]:::pol --> E4["VendorOnboarded"]:::evt
+    H1["The outcome is not<br/>reported back"]:::hot -.- E2
+```
+
+Derived from: `model.yaml` → `contexts[partner-onboarding]`, the policies of
+`contexts[seller-inbound]` and `contexts[vendor-connectivity]`.
 
 ## Phase 1: a vendor node joins the network
 
@@ -150,4 +170,5 @@ Derived from: `model.yaml` → `contexts[delivery-promise].policies`,
 | Declared numbers may be optimistic | the declared half of ADR 0003 | `node-performance` + `ScorecardHandicap` |
 | Contended promise book row at peak | `PromiseBook` throughput estimate | `delivery-promise` implementation (optimistic concurrency, sharding per cutoff) |
 | The fleet has no automatic package-ready trigger | `network-fulfillment` ADR 0014; no `OrderManifested` on `origin/develop` | the fleet ([Fleet changes](/network/integration/fleet-changes)) |
+| The outcome of an approval is not reported back | no event answers `PartnerApplicationApproved` | gap G69 in the [gap register](/network/strategic-design/model-gap-register) |
 | A cancelled departure after lock | `DepartureCancelled` consumed by the promise | `delivery-promise` re-promise policy |

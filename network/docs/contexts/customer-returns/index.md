@@ -106,4 +106,4 @@ config-gated and off by default: unset, a label request answers
   [Agent catalogue](/architecture/agent-catalogue) and [A2A agents](/architecture/a2a-agents).
 - The two seams to `shipping-and-tracking` and `vendor-connectivity`:
   [Context Map](/network/contexts/customer-returns/context-map#the-two-returns-seams).
-- Where the context sits among the twelve: [Context Map](/network/strategic-design/context-map).
+- Where the context sits among the network contexts: [Context Map](/network/strategic-design/context-map).
