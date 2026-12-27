@@ -132,6 +132,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/fulfillment-execution/get-station-equipment",
+          label: "Read the equipment the person at a station holds (read model)",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/fulfillment-execution/claim-next-task",
           label: "PULL-dispatch the best-fit pending task to this station",
           className: "api-method post",

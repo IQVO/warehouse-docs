@@ -55,7 +55,7 @@
       "subscribe": {
         "operationId": "consumeFulfillmentIntegrationEvents",
         "summary": "Consume Fulfillment Execution integration events.",
-        "description": "Receive the TaskAvailable, TaskClaimed, TaskCompleted, TaskCPTMissed, PackageManifested, PackageDiverted, WeightDiscrepancyDetected, TransferPicked, TransferDispatched and TransferArrived CloudEvents this bounded context publishes — plus the pick-batching WorkBatchFormed, WorkBatchCompleted and WorkBatchAbandoned (ADR 0063, published only with PICK_BATCH_MODE on) and TaskTransportExhausted (ADR 0067, published only with MATERIAL_FLOW_CONTROL_MODE=http).",
+        "description": "Receive the TaskAvailable, TaskClaimed, TaskCompleted, TaskCPTMissed, PackageManifested, PackageDiverted, WeightDiscrepancyDetected, TransferPicked, TransferDispatched and TransferArrived CloudEvents this bounded context publishes — plus the pick-batching WorkBatchFormed, WorkBatchCompleted and WorkBatchAbandoned (ADR 0063, published only with PICK_BATCH_MODE on) and TaskTransportExhausted (ADR 0067, published only with MATERIAL_FLOW_CONTROL_MODE=http), and TaskLeaseReleased (ADR 0076, published only with EQUIPMENT_REQUIREMENTS=on).",
         "tags": [
           {
             "name": "fulfillment-execution"
@@ -67,7 +67,7 @@
               "name": "TaskAvailable",
               "title": "TaskAvailable",
               "summary": "A task entered or re-entered the open-task pool and is claimable.",
-              "description": "Raised in the same transaction as the state change, through the transactional outbox (ADR-0020), whenever a task ENTERS the pool (released from WorkReleased, or created through the API) or RE-ENTERS it (the lease-expiry sweep returned a claimed task to Pending, with a new `available_at`). Never raised on an idempotent replay or a rejected command. Published on `warehouse.fulfillment.events`, keyed by task id. Consumed by task-interleaving (its local copy of the open-task pool). A task whose location this service cannot determine is NOT announced (the consumer rejects an event without `site_id` and `from_location`): RELOCATE and REPLENISH tasks carry bins, so they are announced (ADR-0049, ADR-0050), and a PICK task whose plan carries both the site and the pick face (`WorkReleased.data.pick.site_id` + `from_bin`, the producer's additive omit-when-unknown contract) is announced too (ADR-0062): a pick missing either is NOT announced, exactly like a move whose bins carry no site. A REPLENISH task knows both bins, so it is announced with the source bin first and the destination (pick face) bin last. A PICK task is announced with the pick face as both ends of the trip (the station it ends at is not known at announce time). A PACK / SLAM / REBIN / transfer task has no location in this service.",
+              "description": "Raised in the same transaction as the state change, through the transactional outbox (ADR-0020), whenever a task ENTERS the pool (released from WorkReleased, or created through the API) or RE-ENTERS it (the lease-expiry sweep, or the lease release of ADR-0076, returned a claimed task to Pending, with a new `available_at`). Never raised on an idempotent replay or a rejected command. Published on `warehouse.fulfillment.events`, keyed by task id. Consumed by task-interleaving (its local copy of the open-task pool). A task whose location this service cannot determine is NOT announced (the consumer rejects an event without `site_id` and `from_location`): RELOCATE and REPLENISH tasks carry bins, so they are announced (ADR-0049, ADR-0050), and a PICK task whose plan carries both the site and the pick face (`WorkReleased.data.pick.site_id` + `from_bin`, the producer's additive omit-when-unknown contract) is announced too (ADR-0062): a pick missing either is NOT announced, exactly like a move whose bins carry no site. A REPLENISH task knows both bins, so it is announced with the source bin first and the destination (pick face) bin last. A PICK task is announced with the pick face as both ends of the trip (the station it ends at is not known at announce time). A PACK / SLAM / REBIN / transfer task has no location in this service.",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -914,6 +914,86 @@
                             "format": "double",
                             "description": "Optional actual SLAM weigh-check measurement in grams (ADR-0061), the same unit discipline as WeightDiscrepancyDetected.actual_g. Omitted when not recorded.",
                             "x-parser-schema-id": "<anonymous-schema-83>"
+                          },
+                          "lines": {
+                            "type": "array",
+                            "minItems": 1,
+                            "description": "Optional content of the package, one entry per SKU (ADR-0077). Own container: the case's units per pack. Carton: the number of times the pack station's scan list names the SKU. Omitted when unknown.",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "sku",
+                                "quantity"
+                              ],
+                              "properties": {
+                                "sku": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Stock keeping unit.",
+                                  "x-parser-schema-id": "<anonymous-schema-86>"
+                                },
+                                "quantity": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "Eaches of the SKU in the package.",
+                                  "x-parser-schema-id": "<anonymous-schema-87>"
+                                }
+                              },
+                              "x-parser-schema-id": "<anonymous-schema-85>"
+                            },
+                            "x-parser-schema-id": "<anonymous-schema-84>"
+                          },
+                          "container": {
+                            "type": "object",
+                            "description": "Optional own container the package ships in (ADR-0056, ADR-0077): the case's dimensions and weight as copied at seal time. Omitted for an ordinary carton.",
+                            "required": [
+                              "source",
+                              "gtin",
+                              "length_mm",
+                              "width_mm",
+                              "height_mm",
+                              "weight_g"
+                            ],
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "CASE"
+                                ],
+                                "description": "What the own container is.",
+                                "x-parser-schema-id": "<anonymous-schema-89>"
+                              },
+                              "gtin": {
+                                "type": "string",
+                                "description": "GTIN of the case.",
+                                "x-parser-schema-id": "<anonymous-schema-90>"
+                              },
+                              "length_mm": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Length in millimetres.",
+                                "x-parser-schema-id": "<anonymous-schema-91>"
+                              },
+                              "width_mm": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Width in millimetres.",
+                                "x-parser-schema-id": "<anonymous-schema-92>"
+                              },
+                              "height_mm": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Height in millimetres.",
+                                "x-parser-schema-id": "<anonymous-schema-93>"
+                              },
+                              "weight_g": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Declared weight of the case in grams (not the measured data.weight_g).",
+                                "x-parser-schema-id": "<anonymous-schema-94>"
+                              }
+                            },
+                            "x-parser-schema-id": "<anonymous-schema-88>"
                           }
                         },
                         "x-parser-schema-id": "<anonymous-schema-77>"
@@ -995,6 +1075,42 @@
                       "weight_g": 980
                     }
                   }
+                },
+                {
+                  "name": "packageManifestedCaseContents",
+                  "summary": "An own-container (one full case) package with its lines and the case's dimensions.",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8",
+                    "traceparent": "00-8812c36621d214139a08949823716b93-14ddf02dbd8913ba-01"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.package.PackageManifested",
+                    "subject": "pkg-1031",
+                    "time": "2026-09-30T15:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:events:PackageManifested:v1",
+                    "data": {
+                      "package_id": "pkg-1031",
+                      "order_ref": "order-88422",
+                      "lines": [
+                        {
+                          "sku": "sku-1",
+                          "quantity": 12
+                        }
+                      ],
+                      "container": {
+                        "source": "CASE",
+                        "gtin": "10012345678902",
+                        "length_mm": 400,
+                        "width_mm": 300,
+                        "height_mm": 200,
+                        "weight_g": 6500
+                      }
+                    }
+                  }
                 }
               ]
             },
@@ -1028,17 +1144,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.package.PackageDiverted",
-                        "x-parser-schema-id": "<anonymous-schema-86>"
+                        "x-parser-schema-id": "<anonymous-schema-97>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-87>"
+                        "x-parser-schema-id": "<anonymous-schema-98>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:PackageDiverted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-88>"
+                        "x-parser-schema-id": "<anonymous-schema-99>"
                       },
                       "data": {
                         "type": "object",
@@ -1049,16 +1165,16 @@
                           "package_id": {
                             "type": "string",
                             "description": "Diverted package id.",
-                            "x-parser-schema-id": "<anonymous-schema-90>"
+                            "x-parser-schema-id": "<anonymous-schema-101>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-89>"
+                        "x-parser-schema-id": "<anonymous-schema-100>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-85>"
+                    "x-parser-schema-id": "<anonymous-schema-96>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-84>"
+                "x-parser-schema-id": "<anonymous-schema-95>"
               },
               "examples": [
                 {
@@ -1113,17 +1229,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected",
-                        "x-parser-schema-id": "<anonymous-schema-93>"
+                        "x-parser-schema-id": "<anonymous-schema-104>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-94>"
+                        "x-parser-schema-id": "<anonymous-schema-105>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:WeightDiscrepancyDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-95>"
+                        "x-parser-schema-id": "<anonymous-schema-106>"
                       },
                       "data": {
                         "type": "object",
@@ -1136,28 +1252,28 @@
                           "package_id": {
                             "type": "string",
                             "description": "Package id.",
-                            "x-parser-schema-id": "<anonymous-schema-97>"
+                            "x-parser-schema-id": "<anonymous-schema-108>"
                           },
                           "expected_g": {
                             "type": "number",
                             "description": "Expected weight.",
                             "format": "double",
-                            "x-parser-schema-id": "<anonymous-schema-98>"
+                            "x-parser-schema-id": "<anonymous-schema-109>"
                           },
                           "actual_g": {
                             "type": "number",
                             "description": "Measured weight.",
                             "format": "double",
-                            "x-parser-schema-id": "<anonymous-schema-99>"
+                            "x-parser-schema-id": "<anonymous-schema-110>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-96>"
+                        "x-parser-schema-id": "<anonymous-schema-107>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-92>"
+                    "x-parser-schema-id": "<anonymous-schema-103>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-91>"
+                "x-parser-schema-id": "<anonymous-schema-102>"
               },
               "examples": [
                 {
@@ -1211,17 +1327,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.transfer.TransferPicked",
-                        "x-parser-schema-id": "<anonymous-schema-102>"
+                        "x-parser-schema-id": "<anonymous-schema-113>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-103>"
+                        "x-parser-schema-id": "<anonymous-schema-114>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:TransferPicked:v1",
-                        "x-parser-schema-id": "<anonymous-schema-104>"
+                        "x-parser-schema-id": "<anonymous-schema-115>"
                       },
                       "data": {
                         "type": "object",
@@ -1236,22 +1352,22 @@
                           "transfer_ref": {
                             "type": "string",
                             "description": "The transfer saga's correlation id.",
-                            "x-parser-schema-id": "<anonymous-schema-105>"
+                            "x-parser-schema-id": "<anonymous-schema-116>"
                           },
                           "demand_id": {
                             "type": "string",
                             "description": "The work-demand reference the release carried; omitted when absent.",
-                            "x-parser-schema-id": "<anonymous-schema-106>"
+                            "x-parser-schema-id": "<anonymous-schema-117>"
                           },
                           "work_unit_id": {
                             "type": "string",
                             "description": "The completed task's work unit id (its order reference).",
-                            "x-parser-schema-id": "<anonymous-schema-107>"
+                            "x-parser-schema-id": "<anonymous-schema-118>"
                           },
                           "task_id": {
                             "type": "string",
                             "description": "The completing task id — also the Kafka key and CloudEvents subject.",
-                            "x-parser-schema-id": "<anonymous-schema-108>"
+                            "x-parser-schema-id": "<anonymous-schema-119>"
                           },
                           "work_kind": {
                             "type": "string",
@@ -1260,31 +1376,31 @@
                               "TRANSFER_DISPATCH",
                               "TRANSFER_ARRIVAL"
                             ],
-                            "x-parser-schema-id": "<anonymous-schema-109>"
+                            "x-parser-schema-id": "<anonymous-schema-120>"
                           },
                           "site_id": {
                             "type": "string",
                             "description": "Site the fact is about; omitted when the release carried none.",
-                            "x-parser-schema-id": "<anonymous-schema-110>"
+                            "x-parser-schema-id": "<anonymous-schema-121>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "SKU the transfer moves; omitted when the release carried none.",
-                            "x-parser-schema-id": "<anonymous-schema-111>"
+                            "x-parser-schema-id": "<anonymous-schema-122>"
                           },
                           "quantity": {
                             "type": "integer",
                             "description": "Units of sku; omitted when the release carried none.",
-                            "x-parser-schema-id": "<anonymous-schema-112>"
+                            "x-parser-schema-id": "<anonymous-schema-123>"
                           }
                         },
                         "x-parser-schema-id": "TransferFactData"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-101>"
+                    "x-parser-schema-id": "<anonymous-schema-112>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-100>"
+                "x-parser-schema-id": "<anonymous-schema-111>"
               },
               "examples": [
                 {
@@ -1343,24 +1459,24 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.transfer.TransferDispatched",
-                        "x-parser-schema-id": "<anonymous-schema-115>"
+                        "x-parser-schema-id": "<anonymous-schema-126>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-116>"
+                        "x-parser-schema-id": "<anonymous-schema-127>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:TransferDispatched:v1",
-                        "x-parser-schema-id": "<anonymous-schema-117>"
+                        "x-parser-schema-id": "<anonymous-schema-128>"
                       },
                       "data": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[7].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-114>"
+                    "x-parser-schema-id": "<anonymous-schema-125>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-113>"
+                "x-parser-schema-id": "<anonymous-schema-124>"
               },
               "examples": [
                 {
@@ -1419,24 +1535,24 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.transfer.TransferArrived",
-                        "x-parser-schema-id": "<anonymous-schema-120>"
+                        "x-parser-schema-id": "<anonymous-schema-131>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-121>"
+                        "x-parser-schema-id": "<anonymous-schema-132>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:TransferArrived:v1",
-                        "x-parser-schema-id": "<anonymous-schema-122>"
+                        "x-parser-schema-id": "<anonymous-schema-133>"
                       },
                       "data": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[7].payload.allOf[1].properties.data"
                     },
-                    "x-parser-schema-id": "<anonymous-schema-119>"
+                    "x-parser-schema-id": "<anonymous-schema-130>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-118>"
+                "x-parser-schema-id": "<anonymous-schema-129>"
               },
               "examples": [
                 {
@@ -1496,17 +1612,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchFormed",
-                        "x-parser-schema-id": "<anonymous-schema-125>"
+                        "x-parser-schema-id": "<anonymous-schema-136>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-126>"
+                        "x-parser-schema-id": "<anonymous-schema-137>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:WorkBatchFormed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-127>"
+                        "x-parser-schema-id": "<anonymous-schema-138>"
                       },
                       "data": {
                         "type": "object",
@@ -1522,30 +1638,30 @@
                           "batch_id": {
                             "type": "string",
                             "description": "The formed batch's id.",
-                            "x-parser-schema-id": "<anonymous-schema-129>"
+                            "x-parser-schema-id": "<anonymous-schema-140>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "The station holding the walk.",
-                            "x-parser-schema-id": "<anonymous-schema-130>"
+                            "x-parser-schema-id": "<anonymous-schema-141>"
                           },
                           "cpt": {
                             "type": "string",
                             "format": "date-time",
                             "description": "The batch's priority band — every member shares this CPT instant (D3).",
-                            "x-parser-schema-id": "<anonymous-schema-131>"
+                            "x-parser-schema-id": "<anonymous-schema-142>"
                           },
                           "formed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Formation instant; WorkBatchCompleted's walk_seconds is measured from it.",
-                            "x-parser-schema-id": "<anonymous-schema-132>"
+                            "x-parser-schema-id": "<anonymous-schema-143>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "description": "Aggregate version at formation (1).",
-                            "x-parser-schema-id": "<anonymous-schema-133>"
+                            "x-parser-schema-id": "<anonymous-schema-144>"
                           },
                           "members": {
                             "type": "array",
@@ -1562,33 +1678,33 @@
                                 "task_id": {
                                   "type": "string",
                                   "description": "The member PICK task's id.",
-                                  "x-parser-schema-id": "<anonymous-schema-136>"
+                                  "x-parser-schema-id": "<anonymous-schema-147>"
                                 },
                                 "stop_seq": {
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "The 1-based visit order of this stop.",
-                                  "x-parser-schema-id": "<anonymous-schema-137>"
+                                  "x-parser-schema-id": "<anonymous-schema-148>"
                                 },
                                 "compartment": {
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "The cart position holding this task's items.",
-                                  "x-parser-schema-id": "<anonymous-schema-138>"
+                                  "x-parser-schema-id": "<anonymous-schema-149>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-135>"
+                              "x-parser-schema-id": "<anonymous-schema-146>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-134>"
+                            "x-parser-schema-id": "<anonymous-schema-145>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-128>"
+                        "x-parser-schema-id": "<anonymous-schema-139>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-124>"
+                    "x-parser-schema-id": "<anonymous-schema-135>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-123>"
+                "x-parser-schema-id": "<anonymous-schema-134>"
               },
               "examples": [
                 {
@@ -1657,17 +1773,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchCompleted",
-                        "x-parser-schema-id": "<anonymous-schema-141>"
+                        "x-parser-schema-id": "<anonymous-schema-152>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-142>"
+                        "x-parser-schema-id": "<anonymous-schema-153>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:WorkBatchCompleted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-143>"
+                        "x-parser-schema-id": "<anonymous-schema-154>"
                       },
                       "data": {
                         "type": "object",
@@ -1683,46 +1799,46 @@
                           "batch_id": {
                             "type": "string",
                             "description": "The completed batch's id.",
-                            "x-parser-schema-id": "<anonymous-schema-145>"
+                            "x-parser-schema-id": "<anonymous-schema-156>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "The station that walked it.",
-                            "x-parser-schema-id": "<anonymous-schema-146>"
+                            "x-parser-schema-id": "<anonymous-schema-157>"
                           },
                           "member_count": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "How many tasks the walk held at formation.",
-                            "x-parser-schema-id": "<anonymous-schema-147>"
+                            "x-parser-schema-id": "<anonymous-schema-158>"
                           },
                           "walk_seconds": {
                             "type": "integer",
                             "format": "int64",
                             "minimum": 0,
                             "description": "Completion minus formation, whole seconds.",
-                            "x-parser-schema-id": "<anonymous-schema-148>"
+                            "x-parser-schema-id": "<anonymous-schema-159>"
                           },
                           "completed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the last open member completed.",
-                            "x-parser-schema-id": "<anonymous-schema-149>"
+                            "x-parser-schema-id": "<anonymous-schema-160>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "description": "Aggregate version at completion.",
-                            "x-parser-schema-id": "<anonymous-schema-150>"
+                            "x-parser-schema-id": "<anonymous-schema-161>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-144>"
+                        "x-parser-schema-id": "<anonymous-schema-155>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-140>"
+                    "x-parser-schema-id": "<anonymous-schema-151>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-139>"
+                "x-parser-schema-id": "<anonymous-schema-150>"
               },
               "examples": [
                 {
@@ -1757,7 +1873,7 @@
               "name": "WorkBatchAbandoned",
               "title": "WorkBatchAbandoned",
               "summary": "Every member left the walk without completing (ADR 0063).",
-              "description": "Raised when the last still-open member detaches — its lease expired and the task returned to the pool through the existing sweep — in the same transaction that flips the batch to ABANDONED. The tasks themselves are NOT lost — each detaches through the ordinary lease-expiry path and stays claimable. Published on `warehouse.fulfillment.events`, keyed (and `subject`-ed) by batch id. Published only with PICK_BATCH_MODE on.",
+              "description": "Raised when the last still-open member detaches — its lease expired and the task returned to the pool through the existing sweep, or its lease was released because the equipment it needs went away from the station (ADR 0076) — in the same transaction that flips the batch to ABANDONED. The tasks themselves are NOT lost — each detaches through the same path as a lease expiry and stays claimable. Published on `warehouse.fulfillment.events`, keyed (and `subject`-ed) by batch id. Published only with PICK_BATCH_MODE on.",
               "contentType": "application/cloudevents+json",
               "tags": [
                 {
@@ -1780,17 +1896,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned",
-                        "x-parser-schema-id": "<anonymous-schema-153>"
+                        "x-parser-schema-id": "<anonymous-schema-164>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-154>"
+                        "x-parser-schema-id": "<anonymous-schema-165>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:WorkBatchAbandoned:v1",
-                        "x-parser-schema-id": "<anonymous-schema-155>"
+                        "x-parser-schema-id": "<anonymous-schema-166>"
                       },
                       "data": {
                         "type": "object",
@@ -1805,39 +1921,39 @@
                           "batch_id": {
                             "type": "string",
                             "description": "The abandoned batch's id.",
-                            "x-parser-schema-id": "<anonymous-schema-157>"
+                            "x-parser-schema-id": "<anonymous-schema-168>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "The station that held it.",
-                            "x-parser-schema-id": "<anonymous-schema-158>"
+                            "x-parser-schema-id": "<anonymous-schema-169>"
                           },
                           "member_count": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "How many tasks the walk held at formation.",
-                            "x-parser-schema-id": "<anonymous-schema-159>"
+                            "x-parser-schema-id": "<anonymous-schema-170>"
                           },
                           "abandoned_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the last open member detached.",
-                            "x-parser-schema-id": "<anonymous-schema-160>"
+                            "x-parser-schema-id": "<anonymous-schema-171>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "description": "Aggregate version at abandonment.",
-                            "x-parser-schema-id": "<anonymous-schema-161>"
+                            "x-parser-schema-id": "<anonymous-schema-172>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-156>"
+                        "x-parser-schema-id": "<anonymous-schema-167>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-152>"
+                    "x-parser-schema-id": "<anonymous-schema-163>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-151>"
+                "x-parser-schema-id": "<anonymous-schema-162>"
               },
               "examples": [
                 {
@@ -1894,17 +2010,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted",
-                        "x-parser-schema-id": "<anonymous-schema-164>"
+                        "x-parser-schema-id": "<anonymous-schema-175>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-165>"
+                        "x-parser-schema-id": "<anonymous-schema-176>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:events:TaskTransportExhausted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-166>"
+                        "x-parser-schema-id": "<anonymous-schema-177>"
                       },
                       "data": {
                         "type": "object",
@@ -1922,51 +2038,51 @@
                           "task_id": {
                             "type": "string",
                             "description": "The stalled task (also the Kafka key and CloudEvents subject).",
-                            "x-parser-schema-id": "<anonymous-schema-168>"
+                            "x-parser-schema-id": "<anonymous-schema-179>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "The task's order reference; empty when the task row could not be read.",
-                            "x-parser-schema-id": "<anonymous-schema-169>"
+                            "x-parser-schema-id": "<anonymous-schema-180>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport was moving.",
-                            "x-parser-schema-id": "<anonymous-schema-170>"
+                            "x-parser-schema-id": "<anonymous-schema-181>"
                           },
                           "attempts": {
                             "type": "integer",
                             "description": "Attempts used on the current leg.",
-                            "x-parser-schema-id": "<anonymous-schema-171>"
+                            "x-parser-schema-id": "<anonymous-schema-182>"
                           },
                           "last_transport_request_id": {
                             "type": "string",
                             "description": "The last request id sent, `<taskId>-attempt-<n>`.",
-                            "x-parser-schema-id": "<anonymous-schema-172>"
+                            "x-parser-schema-id": "<anonymous-schema-183>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Canonical upper-case reason (the refusal or failure code, or DISPATCH_FAILED).",
-                            "x-parser-schema-id": "<anonymous-schema-173>"
+                            "x-parser-schema-id": "<anonymous-schema-184>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Sanitised free text.",
-                            "x-parser-schema-id": "<anonymous-schema-174>"
+                            "x-parser-schema-id": "<anonymous-schema-185>"
                           },
                           "exhausted_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-175>"
+                            "x-parser-schema-id": "<anonymous-schema-186>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-167>"
+                        "x-parser-schema-id": "<anonymous-schema-178>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-163>"
+                    "x-parser-schema-id": "<anonymous-schema-174>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-162>"
+                "x-parser-schema-id": "<anonymous-schema-173>"
               },
               "examples": [
                 {
@@ -1993,6 +2109,121 @@
                       "reason": "DESTINATION_UNREACHABLE",
                       "detail": "not retryable",
                       "exhausted_at": "2026-11-20T08:10:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "x-no-consumer-reason": "pending: no context acts on this fact yet; exception-management is the intended consumer once it handles equipment stalls, and until then it reaches this service's analytics projector only.",
+              "name": "TaskLeaseReleased",
+              "title": "TaskLeaseReleased",
+              "summary": "A leased task went back to the pool because the equipment it needs went away from the station.",
+              "description": "Raised in the same transaction as the release and the equipment copy write, through the transactional outbox (ADR-0020): the lease the station held on a task is gone because the equipment the task needs is no longer held there (`EQUIPMENT_UNAVAILABLE`: the unit left service; `EQUIPMENT_SIGNED_OFF`: the person signed off). The task is Pending again and a TaskAvailable follows; the person learns from `409 task-not-claimed` on the next renew or complete. Published once per release on `warehouse.fulfillment.events` and `warehouse.fulfillment.analytics`, keyed by task id, only with `EQUIPMENT_REQUIREMENTS=on` (ADR 0076).",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "task"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased",
+                        "x-parser-schema-id": "<anonymous-schema-189>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/fulfillment-execution",
+                        "x-parser-schema-id": "<anonymous-schema-190>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:fulfillment-execution:events:TaskLeaseReleased:v1",
+                        "x-parser-schema-id": "<anonymous-schema-191>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "task_id",
+                          "task_type",
+                          "station_id",
+                          "reason",
+                          "released_at"
+                        ],
+                        "properties": {
+                          "task_id": {
+                            "type": "string",
+                            "description": "The released task (also the Kafka key and CloudEvents subject).",
+                            "x-parser-schema-id": "<anonymous-schema-193>"
+                          },
+                          "task_type": {
+                            "type": "string",
+                            "description": "The task's process path (PICK, REPLENISH, ...).",
+                            "x-parser-schema-id": "<anonymous-schema-194>"
+                          },
+                          "station_id": {
+                            "type": "string",
+                            "description": "The station that held the lease.",
+                            "x-parser-schema-id": "<anonymous-schema-195>"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "EQUIPMENT_UNAVAILABLE",
+                              "EQUIPMENT_SIGNED_OFF"
+                            ],
+                            "description": "Why the lease was released.",
+                            "x-parser-schema-id": "<anonymous-schema-196>"
+                          },
+                          "released_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-197>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-192>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-188>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-187>"
+              },
+              "examples": [
+                {
+                  "name": "taskLeaseReleased",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8",
+                    "traceparent": "00-8812c36621d214139a08949823716b93-14ddf02dbd8913ba-01"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a6d",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased",
+                    "subject": "t1",
+                    "time": "2026-11-20T08:10:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:events:TaskLeaseReleased:v1",
+                    "data": {
+                      "task_id": "t1",
+                      "task_type": "REPLENISH",
+                      "station_id": "station-03",
+                      "reason": "EQUIPMENT_UNAVAILABLE",
+                      "released_at": "2026-11-20T08:10:00Z"
                     }
                   }
                 }
@@ -2045,17 +2276,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.task.TaskCreated",
-                        "x-parser-schema-id": "<anonymous-schema-178>"
+                        "x-parser-schema-id": "<anonymous-schema-200>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-179>"
+                        "x-parser-schema-id": "<anonymous-schema-201>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:TaskCreated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-180>"
+                        "x-parser-schema-id": "<anonymous-schema-202>"
                       },
                       "data": {
                         "type": "object",
@@ -2067,7 +2298,7 @@
                           "task_id": {
                             "type": "string",
                             "description": "Task id.",
-                            "x-parser-schema-id": "<anonymous-schema-182>"
+                            "x-parser-schema-id": "<anonymous-schema-204>"
                           },
                           "task_type": {
                             "type": "string",
@@ -2079,16 +2310,16 @@
                               "REBIN"
                             ],
                             "description": "The task's process path, enriched via a TaskRepo lookup; empty when the task cannot be found.",
-                            "x-parser-schema-id": "<anonymous-schema-183>"
+                            "x-parser-schema-id": "<anonymous-schema-205>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-181>"
+                        "x-parser-schema-id": "<anonymous-schema-203>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-177>"
+                    "x-parser-schema-id": "<anonymous-schema-199>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-176>"
+                "x-parser-schema-id": "<anonymous-schema-198>"
               },
               "examples": [
                 {
@@ -2144,17 +2375,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.task.TaskClaimed",
-                        "x-parser-schema-id": "<anonymous-schema-186>"
+                        "x-parser-schema-id": "<anonymous-schema-208>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-187>"
+                        "x-parser-schema-id": "<anonymous-schema-209>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:TaskClaimed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-188>"
+                        "x-parser-schema-id": "<anonymous-schema-210>"
                       },
                       "data": {
                         "type": "object",
@@ -2167,7 +2398,7 @@
                           "task_id": {
                             "type": "string",
                             "description": "Task id.",
-                            "x-parser-schema-id": "<anonymous-schema-190>"
+                            "x-parser-schema-id": "<anonymous-schema-212>"
                           },
                           "task_type": {
                             "type": "string",
@@ -2179,21 +2410,21 @@
                               "REBIN"
                             ],
                             "description": "The task's process path, enriched via a TaskRepo lookup; empty when the task cannot be found.",
-                            "x-parser-schema-id": "<anonymous-schema-191>"
+                            "x-parser-schema-id": "<anonymous-schema-213>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "Station id.",
-                            "x-parser-schema-id": "<anonymous-schema-192>"
+                            "x-parser-schema-id": "<anonymous-schema-214>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-189>"
+                        "x-parser-schema-id": "<anonymous-schema-211>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-185>"
+                    "x-parser-schema-id": "<anonymous-schema-207>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-184>"
+                "x-parser-schema-id": "<anonymous-schema-206>"
               },
               "examples": [
                 {
@@ -2250,17 +2481,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.task.LeaseExpired",
-                        "x-parser-schema-id": "<anonymous-schema-195>"
+                        "x-parser-schema-id": "<anonymous-schema-217>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-196>"
+                        "x-parser-schema-id": "<anonymous-schema-218>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:LeaseExpired:v1",
-                        "x-parser-schema-id": "<anonymous-schema-197>"
+                        "x-parser-schema-id": "<anonymous-schema-219>"
                       },
                       "data": {
                         "type": "object",
@@ -2272,7 +2503,7 @@
                           "task_id": {
                             "type": "string",
                             "description": "Task id.",
-                            "x-parser-schema-id": "<anonymous-schema-199>"
+                            "x-parser-schema-id": "<anonymous-schema-221>"
                           },
                           "task_type": {
                             "type": "string",
@@ -2284,16 +2515,16 @@
                               "REBIN"
                             ],
                             "description": "The task's process path, enriched via a TaskRepo lookup; empty when the task cannot be found.",
-                            "x-parser-schema-id": "<anonymous-schema-200>"
+                            "x-parser-schema-id": "<anonymous-schema-222>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-198>"
+                        "x-parser-schema-id": "<anonymous-schema-220>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-194>"
+                    "x-parser-schema-id": "<anonymous-schema-216>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-193>"
+                "x-parser-schema-id": "<anonymous-schema-215>"
               },
               "examples": [
                 {
@@ -2349,17 +2580,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                        "x-parser-schema-id": "<anonymous-schema-203>"
+                        "x-parser-schema-id": "<anonymous-schema-225>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-204>"
+                        "x-parser-schema-id": "<anonymous-schema-226>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:TaskCompleted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-205>"
+                        "x-parser-schema-id": "<anonymous-schema-227>"
                       },
                       "data": {
                         "type": "object",
@@ -2372,7 +2603,7 @@
                           "task_id": {
                             "type": "string",
                             "description": "Task id.",
-                            "x-parser-schema-id": "<anonymous-schema-207>"
+                            "x-parser-schema-id": "<anonymous-schema-229>"
                           },
                           "task_type": {
                             "type": "string",
@@ -2384,17 +2615,17 @@
                               "REBIN"
                             ],
                             "description": "The task's process path, enriched via a TaskRepo lookup; empty when the task cannot be found.",
-                            "x-parser-schema-id": "<anonymous-schema-208>"
+                            "x-parser-schema-id": "<anonymous-schema-230>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "Station id.",
-                            "x-parser-schema-id": "<anonymous-schema-209>"
+                            "x-parser-schema-id": "<anonymous-schema-231>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "The order the completed task belongs to; the key inventory-storage uses to confirm picks. Optional and additive (the event stays v1) and omitted when the task has no order reference or cannot be found.",
-                            "x-parser-schema-id": "<anonymous-schema-210>"
+                            "x-parser-schema-id": "<anonymous-schema-232>"
                           },
                           "line_no": {
                             "type": "integer",
@@ -2402,16 +2633,16 @@
                             "minimum": 1,
                             "maximum": 2147483647,
                             "description": "The 1-based order line the completed task's work was released for (ADR-0041). Optional and additive (the event stays v1) and omitted when unknown or when the task cannot be found.",
-                            "x-parser-schema-id": "<anonymous-schema-211>"
+                            "x-parser-schema-id": "<anonymous-schema-233>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-206>"
+                        "x-parser-schema-id": "<anonymous-schema-228>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-202>"
+                    "x-parser-schema-id": "<anonymous-schema-224>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-201>"
+                "x-parser-schema-id": "<anonymous-schema-223>"
               },
               "examples": [
                 {
@@ -2470,17 +2701,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.task.ItemPicked",
-                        "x-parser-schema-id": "<anonymous-schema-214>"
+                        "x-parser-schema-id": "<anonymous-schema-236>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-215>"
+                        "x-parser-schema-id": "<anonymous-schema-237>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:ItemPicked:v1",
-                        "x-parser-schema-id": "<anonymous-schema-216>"
+                        "x-parser-schema-id": "<anonymous-schema-238>"
                       },
                       "data": {
                         "type": "object",
@@ -2492,7 +2723,7 @@
                           "task_id": {
                             "type": "string",
                             "description": "Task id.",
-                            "x-parser-schema-id": "<anonymous-schema-218>"
+                            "x-parser-schema-id": "<anonymous-schema-240>"
                           },
                           "task_type": {
                             "type": "string",
@@ -2504,17 +2735,17 @@
                               "REBIN"
                             ],
                             "description": "The task's process path, enriched via a TaskRepo lookup; empty when the task cannot be found.",
-                            "x-parser-schema-id": "<anonymous-schema-219>"
+                            "x-parser-schema-id": "<anonymous-schema-241>"
                           },
                           "sku": {
                             "type": "string",
                             "description": "Optional (ADR 0069). The scanned pack's SKU; omitted when empty.",
-                            "x-parser-schema-id": "<anonymous-schema-220>"
+                            "x-parser-schema-id": "<anonymous-schema-242>"
                           },
                           "gtin": {
                             "type": "string",
                             "description": "Optional (ADR 0069). The scanned GTIN; omitted when empty.",
-                            "x-parser-schema-id": "<anonymous-schema-221>"
+                            "x-parser-schema-id": "<anonymous-schema-243>"
                           },
                           "level": {
                             "type": "string",
@@ -2523,45 +2754,45 @@
                               "CASE"
                             ],
                             "description": "Optional (ADR 0069). The scanned pack level; omitted when unknown.",
-                            "x-parser-schema-id": "<anonymous-schema-222>"
+                            "x-parser-schema-id": "<anonymous-schema-244>"
                           },
                           "added_eaches": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Optional (ADR 0069). Eaches this scan added (count, or count x unitsPerPack for a CASE pick).",
-                            "x-parser-schema-id": "<anonymous-schema-223>"
+                            "x-parser-schema-id": "<anonymous-schema-245>"
                           },
                           "picked_eaches": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Optional (ADR 0069). Eaches confirmed so far, including this scan.",
-                            "x-parser-schema-id": "<anonymous-schema-224>"
+                            "x-parser-schema-id": "<anonymous-schema-246>"
                           },
                           "planned_eaches": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Optional (ADR 0069). The pick plan's quantity in eaches.",
-                            "x-parser-schema-id": "<anonymous-schema-225>"
+                            "x-parser-schema-id": "<anonymous-schema-247>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "Optional (ADR 0069). The upstream order id; omitted when the task has none.",
-                            "x-parser-schema-id": "<anonymous-schema-226>"
+                            "x-parser-schema-id": "<anonymous-schema-248>"
                           },
                           "line_no": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Optional (ADR 0069). The order line; omitted when unknown.",
-                            "x-parser-schema-id": "<anonymous-schema-227>"
+                            "x-parser-schema-id": "<anonymous-schema-249>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-217>"
+                        "x-parser-schema-id": "<anonymous-schema-239>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-213>"
+                    "x-parser-schema-id": "<anonymous-schema-235>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-212>"
+                "x-parser-schema-id": "<anonymous-schema-234>"
               },
               "examples": [
                 {
@@ -2625,17 +2856,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.package.PackageSealed",
-                        "x-parser-schema-id": "<anonymous-schema-230>"
+                        "x-parser-schema-id": "<anonymous-schema-252>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-231>"
+                        "x-parser-schema-id": "<anonymous-schema-253>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:PackageSealed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-232>"
+                        "x-parser-schema-id": "<anonymous-schema-254>"
                       },
                       "data": {
                         "type": "object",
@@ -2646,12 +2877,12 @@
                           "package_id": {
                             "type": "string",
                             "description": "Package id.",
-                            "x-parser-schema-id": "<anonymous-schema-234>"
+                            "x-parser-schema-id": "<anonymous-schema-256>"
                           },
                           "ship_in_own_container": {
                             "type": "boolean",
                             "description": "Optional and additive (ADR-0056, v1 stays v1). Present, always `true`, only when the package was sealed in its own container (an order line that is exactly one full active CASE); omitted from an ordinary carton, whose payload is unchanged.",
-                            "x-parser-schema-id": "<anonymous-schema-235>"
+                            "x-parser-schema-id": "<anonymous-schema-257>"
                           },
                           "container_source": {
                             "type": "string",
@@ -2659,13 +2890,13 @@
                               "CASE"
                             ],
                             "description": "Optional. What the package ships in; present exactly when `ship_in_own_container` is.",
-                            "x-parser-schema-id": "<anonymous-schema-236>"
+                            "x-parser-schema-id": "<anonymous-schema-258>"
                           },
                           "container_gtin": {
                             "type": "string",
                             "pattern": "^[0-9]{14}$",
                             "description": "Optional. The case GTIN (14 digits); present exactly when `ship_in_own_container` is.",
-                            "x-parser-schema-id": "<anonymous-schema-237>"
+                            "x-parser-schema-id": "<anonymous-schema-259>"
                           },
                           "container_dims": {
                             "type": "object",
@@ -2680,34 +2911,34 @@
                               "length_mm": {
                                 "type": "integer",
                                 "minimum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-239>"
+                                "x-parser-schema-id": "<anonymous-schema-261>"
                               },
                               "width_mm": {
                                 "type": "integer",
                                 "minimum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-240>"
+                                "x-parser-schema-id": "<anonymous-schema-262>"
                               },
                               "height_mm": {
                                 "type": "integer",
                                 "minimum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-241>"
+                                "x-parser-schema-id": "<anonymous-schema-263>"
                               },
                               "weight_g": {
                                 "type": "integer",
                                 "minimum": 1,
-                                "x-parser-schema-id": "<anonymous-schema-242>"
+                                "x-parser-schema-id": "<anonymous-schema-264>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-238>"
+                            "x-parser-schema-id": "<anonymous-schema-260>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-233>"
+                        "x-parser-schema-id": "<anonymous-schema-255>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-229>"
+                    "x-parser-schema-id": "<anonymous-schema-251>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-228>"
+                "x-parser-schema-id": "<anonymous-schema-250>"
               },
               "examples": [
                 {
@@ -2792,17 +3023,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.package.WeightDiscrepancyDetected",
-                        "x-parser-schema-id": "<anonymous-schema-245>"
+                        "x-parser-schema-id": "<anonymous-schema-267>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-246>"
+                        "x-parser-schema-id": "<anonymous-schema-268>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:WeightDiscrepancyDetected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-247>"
+                        "x-parser-schema-id": "<anonymous-schema-269>"
                       },
                       "data": {
                         "type": "object",
@@ -2815,28 +3046,28 @@
                           "package_id": {
                             "type": "string",
                             "description": "Package id.",
-                            "x-parser-schema-id": "<anonymous-schema-249>"
+                            "x-parser-schema-id": "<anonymous-schema-271>"
                           },
                           "expected_g": {
                             "type": "number",
                             "description": "Expected weight.",
                             "format": "double",
-                            "x-parser-schema-id": "<anonymous-schema-250>"
+                            "x-parser-schema-id": "<anonymous-schema-272>"
                           },
                           "actual_g": {
                             "type": "number",
                             "description": "Measured weight.",
                             "format": "double",
-                            "x-parser-schema-id": "<anonymous-schema-251>"
+                            "x-parser-schema-id": "<anonymous-schema-273>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-248>"
+                        "x-parser-schema-id": "<anonymous-schema-270>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-244>"
+                    "x-parser-schema-id": "<anonymous-schema-266>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-243>"
+                "x-parser-schema-id": "<anonymous-schema-265>"
               },
               "examples": [
                 {
@@ -2893,17 +3124,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.package.LabelApplied",
-                        "x-parser-schema-id": "<anonymous-schema-254>"
+                        "x-parser-schema-id": "<anonymous-schema-276>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-255>"
+                        "x-parser-schema-id": "<anonymous-schema-277>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:LabelApplied:v1",
-                        "x-parser-schema-id": "<anonymous-schema-256>"
+                        "x-parser-schema-id": "<anonymous-schema-278>"
                       },
                       "data": {
                         "type": "object",
@@ -2914,16 +3145,16 @@
                           "package_id": {
                             "type": "string",
                             "description": "Package id.",
-                            "x-parser-schema-id": "<anonymous-schema-258>"
+                            "x-parser-schema-id": "<anonymous-schema-280>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-257>"
+                        "x-parser-schema-id": "<anonymous-schema-279>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-253>"
+                    "x-parser-schema-id": "<anonymous-schema-275>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-252>"
+                "x-parser-schema-id": "<anonymous-schema-274>"
               },
               "examples": [
                 {
@@ -2978,17 +3209,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.package.PackageDiverted",
-                        "x-parser-schema-id": "<anonymous-schema-261>"
+                        "x-parser-schema-id": "<anonymous-schema-283>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-262>"
+                        "x-parser-schema-id": "<anonymous-schema-284>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:PackageDiverted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-263>"
+                        "x-parser-schema-id": "<anonymous-schema-285>"
                       },
                       "data": {
                         "type": "object",
@@ -2999,16 +3230,16 @@
                           "package_id": {
                             "type": "string",
                             "description": "Package id.",
-                            "x-parser-schema-id": "<anonymous-schema-265>"
+                            "x-parser-schema-id": "<anonymous-schema-287>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-264>"
+                        "x-parser-schema-id": "<anonymous-schema-286>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-260>"
+                    "x-parser-schema-id": "<anonymous-schema-282>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-259>"
+                "x-parser-schema-id": "<anonymous-schema-281>"
               },
               "examples": [
                 {
@@ -3063,17 +3294,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.package.PackageManifested",
-                        "x-parser-schema-id": "<anonymous-schema-268>"
+                        "x-parser-schema-id": "<anonymous-schema-290>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-269>"
+                        "x-parser-schema-id": "<anonymous-schema-291>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:PackageManifested:v1",
-                        "x-parser-schema-id": "<anonymous-schema-270>"
+                        "x-parser-schema-id": "<anonymous-schema-292>"
                       },
                       "data": {
                         "type": "object",
@@ -3089,12 +3320,12 @@
                           "package_id": {
                             "type": "string",
                             "description": "Package id.",
-                            "x-parser-schema-id": "<anonymous-schema-272>"
+                            "x-parser-schema-id": "<anonymous-schema-294>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "The package's order reference.",
-                            "x-parser-schema-id": "<anonymous-schema-273>"
+                            "x-parser-schema-id": "<anonymous-schema-295>"
                           },
                           "task_type": {
                             "type": "string",
@@ -3106,31 +3337,31 @@
                               "REBIN"
                             ],
                             "description": "Originating SLAM task type; empty when unresolved.",
-                            "x-parser-schema-id": "<anonymous-schema-274>"
+                            "x-parser-schema-id": "<anonymous-schema-296>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "Originating SLAM station; empty when unresolved.",
-                            "x-parser-schema-id": "<anonymous-schema-275>"
+                            "x-parser-schema-id": "<anonymous-schema-297>"
                           },
                           "on_time": {
                             "type": "boolean",
                             "description": "Manifested at or before the originating SLAM task's CPT (ADR-0026).",
-                            "x-parser-schema-id": "<anonymous-schema-276>"
+                            "x-parser-schema-id": "<anonymous-schema-298>"
                           },
                           "resolved": {
                             "type": "boolean",
                             "description": "Whether the originating SLAM task could be resolved; when false the projector skips recording.",
-                            "x-parser-schema-id": "<anonymous-schema-277>"
+                            "x-parser-schema-id": "<anonymous-schema-299>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-271>"
+                        "x-parser-schema-id": "<anonymous-schema-293>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-267>"
+                    "x-parser-schema-id": "<anonymous-schema-289>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-266>"
+                "x-parser-schema-id": "<anonymous-schema-288>"
               },
               "examples": [
                 {
@@ -3190,17 +3421,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchFormed",
-                        "x-parser-schema-id": "<anonymous-schema-280>"
+                        "x-parser-schema-id": "<anonymous-schema-302>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-281>"
+                        "x-parser-schema-id": "<anonymous-schema-303>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:WorkBatchFormed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-282>"
+                        "x-parser-schema-id": "<anonymous-schema-304>"
                       },
                       "data": {
                         "type": "object",
@@ -3216,30 +3447,30 @@
                           "batch_id": {
                             "type": "string",
                             "description": "Batch id.",
-                            "x-parser-schema-id": "<anonymous-schema-284>"
+                            "x-parser-schema-id": "<anonymous-schema-306>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "Station id.",
-                            "x-parser-schema-id": "<anonymous-schema-285>"
+                            "x-parser-schema-id": "<anonymous-schema-307>"
                           },
                           "cpt": {
                             "type": "string",
                             "format": "date-time",
                             "description": "The batch's priority band.",
-                            "x-parser-schema-id": "<anonymous-schema-286>"
+                            "x-parser-schema-id": "<anonymous-schema-308>"
                           },
                           "formed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "Formation instant.",
-                            "x-parser-schema-id": "<anonymous-schema-287>"
+                            "x-parser-schema-id": "<anonymous-schema-309>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
                             "description": "Aggregate version at formation.",
-                            "x-parser-schema-id": "<anonymous-schema-288>"
+                            "x-parser-schema-id": "<anonymous-schema-310>"
                           },
                           "members": {
                             "type": "array",
@@ -3254,29 +3485,29 @@
                               "properties": {
                                 "task_id": {
                                   "type": "string",
-                                  "x-parser-schema-id": "<anonymous-schema-291>"
+                                  "x-parser-schema-id": "<anonymous-schema-313>"
                                 },
                                 "stop_seq": {
                                   "type": "integer",
-                                  "x-parser-schema-id": "<anonymous-schema-292>"
+                                  "x-parser-schema-id": "<anonymous-schema-314>"
                                 },
                                 "compartment": {
                                   "type": "integer",
-                                  "x-parser-schema-id": "<anonymous-schema-293>"
+                                  "x-parser-schema-id": "<anonymous-schema-315>"
                                 }
                               },
-                              "x-parser-schema-id": "<anonymous-schema-290>"
+                              "x-parser-schema-id": "<anonymous-schema-312>"
                             },
-                            "x-parser-schema-id": "<anonymous-schema-289>"
+                            "x-parser-schema-id": "<anonymous-schema-311>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-283>"
+                        "x-parser-schema-id": "<anonymous-schema-305>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-279>"
+                    "x-parser-schema-id": "<anonymous-schema-301>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-278>"
+                "x-parser-schema-id": "<anonymous-schema-300>"
               }
             },
             {
@@ -3309,17 +3540,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchCompleted",
-                        "x-parser-schema-id": "<anonymous-schema-296>"
+                        "x-parser-schema-id": "<anonymous-schema-318>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-297>"
+                        "x-parser-schema-id": "<anonymous-schema-319>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:WorkBatchCompleted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-298>"
+                        "x-parser-schema-id": "<anonymous-schema-320>"
                       },
                       "data": {
                         "type": "object",
@@ -3334,39 +3565,39 @@
                         "properties": {
                           "batch_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-300>"
+                            "x-parser-schema-id": "<anonymous-schema-322>"
                           },
                           "station_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-301>"
+                            "x-parser-schema-id": "<anonymous-schema-323>"
                           },
                           "member_count": {
                             "type": "integer",
-                            "x-parser-schema-id": "<anonymous-schema-302>"
+                            "x-parser-schema-id": "<anonymous-schema-324>"
                           },
                           "walk_seconds": {
                             "type": "integer",
                             "format": "int64",
-                            "x-parser-schema-id": "<anonymous-schema-303>"
+                            "x-parser-schema-id": "<anonymous-schema-325>"
                           },
                           "completed_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-304>"
+                            "x-parser-schema-id": "<anonymous-schema-326>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
-                            "x-parser-schema-id": "<anonymous-schema-305>"
+                            "x-parser-schema-id": "<anonymous-schema-327>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-299>"
+                        "x-parser-schema-id": "<anonymous-schema-321>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-295>"
+                    "x-parser-schema-id": "<anonymous-schema-317>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-294>"
+                "x-parser-schema-id": "<anonymous-schema-316>"
               }
             },
             {
@@ -3399,17 +3630,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.workbatch.WorkBatchAbandoned",
-                        "x-parser-schema-id": "<anonymous-schema-308>"
+                        "x-parser-schema-id": "<anonymous-schema-330>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-309>"
+                        "x-parser-schema-id": "<anonymous-schema-331>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:WorkBatchAbandoned:v1",
-                        "x-parser-schema-id": "<anonymous-schema-310>"
+                        "x-parser-schema-id": "<anonymous-schema-332>"
                       },
                       "data": {
                         "type": "object",
@@ -3423,34 +3654,34 @@
                         "properties": {
                           "batch_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-312>"
+                            "x-parser-schema-id": "<anonymous-schema-334>"
                           },
                           "station_id": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-313>"
+                            "x-parser-schema-id": "<anonymous-schema-335>"
                           },
                           "member_count": {
                             "type": "integer",
-                            "x-parser-schema-id": "<anonymous-schema-314>"
+                            "x-parser-schema-id": "<anonymous-schema-336>"
                           },
                           "abandoned_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-315>"
+                            "x-parser-schema-id": "<anonymous-schema-337>"
                           },
                           "version": {
                             "type": "integer",
                             "format": "int64",
-                            "x-parser-schema-id": "<anonymous-schema-316>"
+                            "x-parser-schema-id": "<anonymous-schema-338>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-311>"
+                        "x-parser-schema-id": "<anonymous-schema-333>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-307>"
+                    "x-parser-schema-id": "<anonymous-schema-329>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-306>"
+                "x-parser-schema-id": "<anonymous-schema-328>"
               }
             },
             {
@@ -3483,17 +3714,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.fulfillment-execution.task.TaskTransportExhausted",
-                        "x-parser-schema-id": "<anonymous-schema-319>"
+                        "x-parser-schema-id": "<anonymous-schema-341>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/fulfillment-execution",
-                        "x-parser-schema-id": "<anonymous-schema-320>"
+                        "x-parser-schema-id": "<anonymous-schema-342>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:fulfillment-execution:analytics:TaskTransportExhausted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-321>"
+                        "x-parser-schema-id": "<anonymous-schema-343>"
                       },
                       "data": {
                         "type": "object",
@@ -3511,51 +3742,51 @@
                           "task_id": {
                             "type": "string",
                             "description": "The stalled task (also the Kafka key and CloudEvents subject).",
-                            "x-parser-schema-id": "<anonymous-schema-323>"
+                            "x-parser-schema-id": "<anonymous-schema-345>"
                           },
                           "order_ref": {
                             "type": "string",
                             "description": "The task's order reference; empty when the task row could not be read.",
-                            "x-parser-schema-id": "<anonymous-schema-324>"
+                            "x-parser-schema-id": "<anonymous-schema-346>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport was moving.",
-                            "x-parser-schema-id": "<anonymous-schema-325>"
+                            "x-parser-schema-id": "<anonymous-schema-347>"
                           },
                           "attempts": {
                             "type": "integer",
                             "description": "Attempts used on the current leg.",
-                            "x-parser-schema-id": "<anonymous-schema-326>"
+                            "x-parser-schema-id": "<anonymous-schema-348>"
                           },
                           "last_transport_request_id": {
                             "type": "string",
                             "description": "The last request id sent, `<taskId>-attempt-<n>`.",
-                            "x-parser-schema-id": "<anonymous-schema-327>"
+                            "x-parser-schema-id": "<anonymous-schema-349>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Canonical upper-case reason (the refusal or failure code, or DISPATCH_FAILED).",
-                            "x-parser-schema-id": "<anonymous-schema-328>"
+                            "x-parser-schema-id": "<anonymous-schema-350>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Sanitised free text.",
-                            "x-parser-schema-id": "<anonymous-schema-329>"
+                            "x-parser-schema-id": "<anonymous-schema-351>"
                           },
                           "exhausted_at": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-330>"
+                            "x-parser-schema-id": "<anonymous-schema-352>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-322>"
+                        "x-parser-schema-id": "<anonymous-schema-344>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-318>"
+                    "x-parser-schema-id": "<anonymous-schema-340>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-317>"
+                "x-parser-schema-id": "<anonymous-schema-339>"
               },
               "examples": [
                 {
@@ -3582,6 +3813,123 @@
                       "reason": "DESTINATION_UNREACHABLE",
                       "detail": "not retryable",
                       "exhausted_at": "2026-11-20T08:10:00Z"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "AnalyticsTaskLeaseReleased",
+              "title": "TaskLeaseReleased",
+              "summary": "A leased task went back to the pool because the equipment it needs went away from the station.",
+              "description": "A leased task was returned to the pool because the unit that gave the station its equipment left service, or the person at the station signed off (ADR 0076). Published on the internal `warehouse.fulfillment.analytics` topic (the same event as on the integration topic, same CloudEvents `type`) and consumed only by this service's own analytics projector.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "task"
+                },
+                {
+                  "name": "analytics"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased",
+                        "x-parser-schema-id": "<anonymous-schema-355>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/fulfillment-execution",
+                        "x-parser-schema-id": "<anonymous-schema-356>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:fulfillment-execution:analytics:TaskLeaseReleased:v1",
+                        "x-parser-schema-id": "<anonymous-schema-357>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "task_id",
+                          "task_type",
+                          "station_id",
+                          "reason",
+                          "released_at"
+                        ],
+                        "properties": {
+                          "task_id": {
+                            "type": "string",
+                            "description": "The released task (also the Kafka key and CloudEvents subject).",
+                            "x-parser-schema-id": "<anonymous-schema-359>"
+                          },
+                          "task_type": {
+                            "type": "string",
+                            "description": "The task's process path (PICK, REPLENISH, ...).",
+                            "x-parser-schema-id": "<anonymous-schema-360>"
+                          },
+                          "station_id": {
+                            "type": "string",
+                            "description": "The station that held the lease.",
+                            "x-parser-schema-id": "<anonymous-schema-361>"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "EQUIPMENT_UNAVAILABLE",
+                              "EQUIPMENT_SIGNED_OFF"
+                            ],
+                            "description": "Why the lease was released.",
+                            "x-parser-schema-id": "<anonymous-schema-362>"
+                          },
+                          "released_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-parser-schema-id": "<anonymous-schema-363>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-358>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-354>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-353>"
+              },
+              "examples": [
+                {
+                  "name": "analyticsTaskLeaseReleased",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8",
+                    "traceparent": "00-8812c36621d214139a08949823716b93-14ddf02dbd8913ba-01"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a6d",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.task.TaskLeaseReleased",
+                    "subject": "t1",
+                    "time": "2026-11-20T08:10:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:analytics:TaskLeaseReleased:v1",
+                    "data": {
+                      "task_id": "t1",
+                      "task_type": "REPLENISH",
+                      "station_id": "station-03",
+                      "reason": "EQUIPMENT_UNAVAILABLE",
+                      "released_at": "2026-11-20T08:10:00Z"
                     }
                   }
                 }
@@ -3629,17 +3977,17 @@
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.work-planning.workunit.WorkReleased",
-                    "x-parser-schema-id": "<anonymous-schema-333>"
+                    "x-parser-schema-id": "<anonymous-schema-366>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/wes-work-planning",
-                    "x-parser-schema-id": "<anonymous-schema-334>"
+                    "x-parser-schema-id": "<anonymous-schema-367>"
                   },
                   "dataschema": {
                     "type": "string",
                     "const": "urn:warehouse:wes-work-planning:events:WorkReleased:v1",
-                    "x-parser-schema-id": "<anonymous-schema-335>"
+                    "x-parser-schema-id": "<anonymous-schema-368>"
                   },
                   "data": {
                     "type": "object",
@@ -3652,23 +4000,23 @@
                       "path_id": {
                         "type": "string",
                         "description": "Process path id, resolved against the process-path catalogue.",
-                        "x-parser-schema-id": "<anonymous-schema-337>"
+                        "x-parser-schema-id": "<anonymous-schema-370>"
                       },
                       "work_unit_id": {
                         "type": "string",
                         "description": "Becomes the Task's order reference.",
-                        "x-parser-schema-id": "<anonymous-schema-338>"
+                        "x-parser-schema-id": "<anonymous-schema-371>"
                       },
                       "cpt": {
                         "type": "string",
                         "description": "CPT deadline.",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-339>"
+                        "x-parser-schema-id": "<anonymous-schema-372>"
                       },
                       "ref": {
                         "type": "string",
                         "description": "Release reference. For order-originated work this is the order id; it is kept on the Task and published as TaskCompleted.order_ref (ADR-0040). For transfer work it is the demand id. For RELOCATE work it is the slot plan id and is not kept (ADR-0047); for REPLENISH work it is the request id and is not kept either (ADR-0050).",
-                        "x-parser-schema-id": "<anonymous-schema-340>"
+                        "x-parser-schema-id": "<anonymous-schema-373>"
                       },
                       "line_no": {
                         "type": "integer",
@@ -3676,22 +4024,22 @@
                         "minimum": 1,
                         "maximum": 2147483647,
                         "description": "Optional (additive; the event stays v1). The 1-based order line this work unit is for; wes-work-planning sets it for order-originated work (explicitly, not encoded in work_unit_id). It is kept on the Task as source_line_no and published as TaskCompleted.line_no (ADR-0041). Absent from producers that predate it, and never honoured for transfer work. A value above 2147483647 (the 32-bit column width) is ignored by this consumer rather than rejected, so the task is still created with its line unknown.",
-                        "x-parser-schema-id": "<anonymous-schema-341>"
+                        "x-parser-schema-id": "<anonymous-schema-374>"
                       },
                       "fragile": {
                         "type": "boolean",
                         "description": "Optional fragile packing hint (default false).",
-                        "x-parser-schema-id": "<anonymous-schema-342>"
+                        "x-parser-schema-id": "<anonymous-schema-375>"
                       },
                       "gift_wrap": {
                         "type": "boolean",
                         "description": "Optional gift-wrap request (default false).",
-                        "x-parser-schema-id": "<anonymous-schema-343>"
+                        "x-parser-schema-id": "<anonymous-schema-376>"
                       },
                       "transfer_ref": {
                         "type": "string",
                         "description": "Present only for inter-warehouse-transfer work (the transfer saga's correlation id). Its presence turns the created Task into transfer work whose completion publishes exactly one transfer fact.",
-                        "x-parser-schema-id": "<anonymous-schema-344>"
+                        "x-parser-schema-id": "<anonymous-schema-377>"
                       },
                       "work_kind": {
                         "type": "string",
@@ -3701,22 +4049,22 @@
                           "TRANSFER_ARRIVAL"
                         ],
                         "description": "Kind of transfer work; selects the completion fact. Required whenever transfer_ref is present, unknown values are rejected.",
-                        "x-parser-schema-id": "<anonymous-schema-345>"
+                        "x-parser-schema-id": "<anonymous-schema-378>"
                       },
                       "site_id": {
                         "type": "string",
                         "description": "Site the transfer fact is about (origin for pick/dispatch, destination for arrival).",
-                        "x-parser-schema-id": "<anonymous-schema-346>"
+                        "x-parser-schema-id": "<anonymous-schema-379>"
                       },
                       "sku": {
                         "type": "string",
                         "description": "SKU the transfer moves.",
-                        "x-parser-schema-id": "<anonymous-schema-347>"
+                        "x-parser-schema-id": "<anonymous-schema-380>"
                       },
                       "quantity": {
                         "type": "integer",
                         "description": "Units of sku the transfer moves.",
-                        "x-parser-schema-id": "<anonymous-schema-348>"
+                        "x-parser-schema-id": "<anonymous-schema-381>"
                       },
                       "relocation": {
                         "type": "object",
@@ -3732,14 +4080,14 @@
                             "type": "string",
                             "minLength": 1,
                             "description": "The approved slot plan's id (SlotPlanApproved.data.plan_id).",
-                            "x-parser-schema-id": "<anonymous-schema-350>"
+                            "x-parser-schema-id": "<anonymous-schema-383>"
                           },
                           "move_seq": {
                             "type": "integer",
                             "format": "int32",
                             "minimum": 0,
                             "description": "The move's 0-based position in SlotPlanApproved.data.moves. With plan_id it forms the move reference `<plan_id>:<move_seq>` published as TaskCompleted.relocation_ref (keep plan_id + move_seq within 200 characters).",
-                            "x-parser-schema-id": "<anonymous-schema-351>"
+                            "x-parser-schema-id": "<anonymous-schema-384>"
                           },
                           "kind": {
                             "type": "string",
@@ -3749,28 +4097,28 @@
                               "Vacate"
                             ],
                             "description": "The SlotPlanApproved move kind, exact case. Relocate needs from_bin and to_bin; Assign needs to_bin (the source is scanned at completion); Vacate needs from_bin (the reserve destination is scanned at completion).",
-                            "x-parser-schema-id": "<anonymous-schema-352>"
+                            "x-parser-schema-id": "<anonymous-schema-385>"
                           },
                           "sku": {
                             "type": "string",
                             "minLength": 1,
                             "description": "The SKU to move (SlotPlanApproved move sku).",
-                            "x-parser-schema-id": "<anonymous-schema-353>"
+                            "x-parser-schema-id": "<anonymous-schema-386>"
                           },
                           "from_bin": {
                             "type": "string",
                             "minLength": 1,
                             "description": "Source bin (SlotPlanApproved move from_slot). Omitted for an Assign (the operator scans the source); if sent for an Assign it is fixed.",
-                            "x-parser-schema-id": "<anonymous-schema-354>"
+                            "x-parser-schema-id": "<anonymous-schema-387>"
                           },
                           "to_bin": {
                             "type": "string",
                             "minLength": 1,
                             "description": "Destination bin (SlotPlanApproved move to_slot). Omitted for a Vacate (the operator scans a reserve bin); if sent for a Vacate it is fixed.",
-                            "x-parser-schema-id": "<anonymous-schema-355>"
+                            "x-parser-schema-id": "<anonymous-schema-388>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-349>"
+                        "x-parser-schema-id": "<anonymous-schema-382>"
                       },
                       "replenishment": {
                         "type": "object",
@@ -3789,32 +4137,32 @@
                             "minLength": 1,
                             "maxLength": 200,
                             "description": "The replenishment request id (pick-face-replenishment). Published as TaskCompleted.request_ref.",
-                            "x-parser-schema-id": "<anonymous-schema-357>"
+                            "x-parser-schema-id": "<anonymous-schema-390>"
                           },
                           "sku": {
                             "type": "string",
                             "minLength": 1,
                             "description": "The SKU to replenish.",
-                            "x-parser-schema-id": "<anonymous-schema-358>"
+                            "x-parser-schema-id": "<anonymous-schema-391>"
                           },
                           "from_bin": {
                             "type": "string",
                             "minLength": 1,
                             "description": "Source (reserve) bin.",
-                            "x-parser-schema-id": "<anonymous-schema-359>"
+                            "x-parser-schema-id": "<anonymous-schema-392>"
                           },
                           "to_bin": {
                             "type": "string",
                             "minLength": 1,
                             "description": "Destination bin (the pick face). Always different from from_bin.",
-                            "x-parser-schema-id": "<anonymous-schema-360>"
+                            "x-parser-schema-id": "<anonymous-schema-393>"
                           },
                           "quantity": {
                             "type": "integer",
                             "format": "int32",
                             "minimum": 1,
                             "description": "The planned units to move. The operator confirms the actual count at completion; it may differ.",
-                            "x-parser-schema-id": "<anonymous-schema-361>"
+                            "x-parser-schema-id": "<anonymous-schema-394>"
                           },
                           "priority": {
                             "type": "string",
@@ -3823,10 +4171,10 @@
                               "URGENT"
                             ],
                             "description": "The request urgency. Recorded on the task and shown on its read model; claimNext orders by CPT only (ADR-0050), so urgency is expressed upstream by an earlier CPT.",
-                            "x-parser-schema-id": "<anonymous-schema-362>"
+                            "x-parser-schema-id": "<anonymous-schema-395>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-356>"
+                        "x-parser-schema-id": "<anonymous-schema-389>"
                       },
                       "pick": {
                         "type": "object",
@@ -3841,13 +4189,13 @@
                             "type": "string",
                             "minLength": 1,
                             "description": "The SKU to pick.",
-                            "x-parser-schema-id": "<anonymous-schema-364>"
+                            "x-parser-schema-id": "<anonymous-schema-397>"
                           },
                           "quantity": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "The planned quantity in EACHES (the ledger unit), whatever the unit.",
-                            "x-parser-schema-id": "<anonymous-schema-365>"
+                            "x-parser-schema-id": "<anonymous-schema-398>"
                           },
                           "unit": {
                             "type": "string",
@@ -3856,20 +4204,20 @@
                               "CASE"
                             ],
                             "description": "The unit the operator scans.",
-                            "x-parser-schema-id": "<anonymous-schema-366>"
+                            "x-parser-schema-id": "<anonymous-schema-399>"
                           },
                           "site_id": {
                             "type": "string",
                             "description": "Optional site the pick is worked at (ADR 0062; additive, omit-when-unknown: the producer stamps it whenever it knows one). Together with from_bin it is what makes the released PICK announcable to the open-task pool: a pick missing either is not announced and completes exactly as before.",
-                            "x-parser-schema-id": "<anonymous-schema-367>"
+                            "x-parser-schema-id": "<anonymous-schema-400>"
                           },
                           "from_bin": {
                             "type": "string",
                             "description": "Optional source bin (the pick face).",
-                            "x-parser-schema-id": "<anonymous-schema-368>"
+                            "x-parser-schema-id": "<anonymous-schema-401>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-363>"
+                        "x-parser-schema-id": "<anonymous-schema-396>"
                       },
                       "case_break": {
                         "type": "object",
@@ -3887,36 +4235,36 @@
                             "maxLength": 64,
                             "pattern": "^[A-Za-z0-9._-]+$",
                             "description": "The sealed case's licence plate number.",
-                            "x-parser-schema-id": "<anonymous-schema-370>"
+                            "x-parser-schema-id": "<anonymous-schema-403>"
                           },
                           "sku": {
                             "type": "string",
                             "minLength": 1,
-                            "x-parser-schema-id": "<anonymous-schema-371>"
+                            "x-parser-schema-id": "<anonymous-schema-404>"
                           },
                           "loose_bin": {
                             "type": "string",
                             "minLength": 1,
                             "description": "The bin the case is broken into.",
-                            "x-parser-schema-id": "<anonymous-schema-372>"
+                            "x-parser-schema-id": "<anonymous-schema-405>"
                           },
                           "pick_task_id": {
                             "type": "string",
                             "minLength": 1,
                             "description": "The EACH pick task this break serves.",
-                            "x-parser-schema-id": "<anonymous-schema-373>"
+                            "x-parser-schema-id": "<anonymous-schema-406>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-369>"
+                        "x-parser-schema-id": "<anonymous-schema-402>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-336>"
+                    "x-parser-schema-id": "<anonymous-schema-369>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-332>"
+                "x-parser-schema-id": "<anonymous-schema-365>"
               }
             ],
-            "x-parser-schema-id": "<anonymous-schema-331>"
+            "x-parser-schema-id": "<anonymous-schema-364>"
           },
           "examples": [
             {
@@ -4050,17 +4398,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathCreated",
-                        "x-parser-schema-id": "<anonymous-schema-376>"
+                        "x-parser-schema-id": "<anonymous-schema-409>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/process-path-management",
-                        "x-parser-schema-id": "<anonymous-schema-377>"
+                        "x-parser-schema-id": "<anonymous-schema-410>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:process-path-management:events:ProcessPathCreated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-378>"
+                        "x-parser-schema-id": "<anonymous-schema-411>"
                       },
                       "data": {
                         "type": "object",
@@ -4071,40 +4419,40 @@
                           "path_id": {
                             "type": "string",
                             "description": "Process path id.",
-                            "x-parser-schema-id": "<anonymous-schema-380>"
+                            "x-parser-schema-id": "<anonymous-schema-413>"
                           },
                           "match_prefix": {
                             "type": "string",
                             "description": "Case-insensitive path_id prefix this path matches.",
-                            "x-parser-schema-id": "<anonymous-schema-381>"
+                            "x-parser-schema-id": "<anonymous-schema-414>"
                           },
                           "direct": {
                             "type": "boolean",
                             "description": "Direct (non-sortable) path.",
-                            "x-parser-schema-id": "<anonymous-schema-382>"
+                            "x-parser-schema-id": "<anonymous-schema-415>"
                           },
                           "required_capabilities": {
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-384>"
+                              "x-parser-schema-id": "<anonymous-schema-417>"
                             },
                             "description": "Station capabilities required.",
-                            "x-parser-schema-id": "<anonymous-schema-383>"
+                            "x-parser-schema-id": "<anonymous-schema-416>"
                           },
                           "destination_location_role": {
                             "type": "string",
                             "description": "Optional destination location role.",
-                            "x-parser-schema-id": "<anonymous-schema-385>"
+                            "x-parser-schema-id": "<anonymous-schema-418>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-379>"
+                        "x-parser-schema-id": "<anonymous-schema-412>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-375>"
+                    "x-parser-schema-id": "<anonymous-schema-408>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-374>"
+                "x-parser-schema-id": "<anonymous-schema-407>"
               },
               "examples": [
                 {
@@ -4161,17 +4509,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathUpdated",
-                        "x-parser-schema-id": "<anonymous-schema-388>"
+                        "x-parser-schema-id": "<anonymous-schema-421>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/process-path-management",
-                        "x-parser-schema-id": "<anonymous-schema-389>"
+                        "x-parser-schema-id": "<anonymous-schema-422>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:process-path-management:events:ProcessPathUpdated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-390>"
+                        "x-parser-schema-id": "<anonymous-schema-423>"
                       },
                       "data": {
                         "type": "object",
@@ -4182,40 +4530,40 @@
                           "path_id": {
                             "type": "string",
                             "description": "Process path id.",
-                            "x-parser-schema-id": "<anonymous-schema-392>"
+                            "x-parser-schema-id": "<anonymous-schema-425>"
                           },
                           "match_prefix": {
                             "type": "string",
                             "description": "Case-insensitive path_id prefix this path matches.",
-                            "x-parser-schema-id": "<anonymous-schema-393>"
+                            "x-parser-schema-id": "<anonymous-schema-426>"
                           },
                           "direct": {
                             "type": "boolean",
                             "description": "Direct (non-sortable) path.",
-                            "x-parser-schema-id": "<anonymous-schema-394>"
+                            "x-parser-schema-id": "<anonymous-schema-427>"
                           },
                           "required_capabilities": {
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-396>"
+                              "x-parser-schema-id": "<anonymous-schema-429>"
                             },
                             "description": "Station capabilities required.",
-                            "x-parser-schema-id": "<anonymous-schema-395>"
+                            "x-parser-schema-id": "<anonymous-schema-428>"
                           },
                           "destination_location_role": {
                             "type": "string",
                             "description": "Optional destination location role.",
-                            "x-parser-schema-id": "<anonymous-schema-397>"
+                            "x-parser-schema-id": "<anonymous-schema-430>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-391>"
+                        "x-parser-schema-id": "<anonymous-schema-424>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-387>"
+                    "x-parser-schema-id": "<anonymous-schema-420>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-386>"
+                "x-parser-schema-id": "<anonymous-schema-419>"
               },
               "examples": [
                 {
@@ -4273,17 +4621,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.process-path-management.processpath.ProcessPathDeactivated",
-                        "x-parser-schema-id": "<anonymous-schema-400>"
+                        "x-parser-schema-id": "<anonymous-schema-433>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/process-path-management",
-                        "x-parser-schema-id": "<anonymous-schema-401>"
+                        "x-parser-schema-id": "<anonymous-schema-434>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:process-path-management:events:ProcessPathDeactivated:v1",
-                        "x-parser-schema-id": "<anonymous-schema-402>"
+                        "x-parser-schema-id": "<anonymous-schema-435>"
                       },
                       "data": {
                         "type": "object",
@@ -4294,40 +4642,40 @@
                           "path_id": {
                             "type": "string",
                             "description": "Process path id.",
-                            "x-parser-schema-id": "<anonymous-schema-404>"
+                            "x-parser-schema-id": "<anonymous-schema-437>"
                           },
                           "match_prefix": {
                             "type": "string",
                             "description": "Case-insensitive path_id prefix this path matches.",
-                            "x-parser-schema-id": "<anonymous-schema-405>"
+                            "x-parser-schema-id": "<anonymous-schema-438>"
                           },
                           "direct": {
                             "type": "boolean",
                             "description": "Direct (non-sortable) path.",
-                            "x-parser-schema-id": "<anonymous-schema-406>"
+                            "x-parser-schema-id": "<anonymous-schema-439>"
                           },
                           "required_capabilities": {
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-408>"
+                              "x-parser-schema-id": "<anonymous-schema-441>"
                             },
                             "description": "Station capabilities required.",
-                            "x-parser-schema-id": "<anonymous-schema-407>"
+                            "x-parser-schema-id": "<anonymous-schema-440>"
                           },
                           "destination_location_role": {
                             "type": "string",
                             "description": "Optional destination location role.",
-                            "x-parser-schema-id": "<anonymous-schema-409>"
+                            "x-parser-schema-id": "<anonymous-schema-442>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-403>"
+                        "x-parser-schema-id": "<anonymous-schema-436>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-399>"
+                    "x-parser-schema-id": "<anonymous-schema-432>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-398>"
+                "x-parser-schema-id": "<anonymous-schema-431>"
               },
               "examples": [
                 {
@@ -4396,17 +4744,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.product-master.product.ProductClassified",
-                        "x-parser-schema-id": "<anonymous-schema-412>"
+                        "x-parser-schema-id": "<anonymous-schema-445>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/product-master",
-                        "x-parser-schema-id": "<anonymous-schema-413>"
+                        "x-parser-schema-id": "<anonymous-schema-446>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:product-master:events:ProductClassified:v1",
-                        "x-parser-schema-id": "<anonymous-schema-414>"
+                        "x-parser-schema-id": "<anonymous-schema-447>"
                       },
                       "data": {
                         "type": "object",
@@ -4418,7 +4766,7 @@
                           "sku": {
                             "type": "string",
                             "description": "The SKU (also the Kafka key and the CloudEvents `subject`). An empty sku makes the payload invalid.",
-                            "x-parser-schema-id": "<anonymous-schema-416>"
+                            "x-parser-schema-id": "<anonymous-schema-449>"
                           },
                           "handling_tags": {
                             "type": "array",
@@ -4431,10 +4779,10 @@
                                 "Oversized",
                                 "HighValue"
                               ],
-                              "x-parser-schema-id": "<anonymous-schema-418>"
+                              "x-parser-schema-id": "<anonymous-schema-451>"
                             },
                             "description": "Handling tags in stable order. Hazmat and Fragile feed ClassificationInfo; the others are stored but unused here.",
-                            "x-parser-schema-id": "<anonymous-schema-417>"
+                            "x-parser-schema-id": "<anonymous-schema-450>"
                           },
                           "temperature_class": {
                             "type": "string",
@@ -4444,14 +4792,14 @@
                               "Frozen"
                             ],
                             "description": "Omitted when unset.",
-                            "x-parser-schema-id": "<anonymous-schema-419>"
+                            "x-parser-schema-id": "<anonymous-schema-452>"
                           },
                           "dot_hazard_class": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9,
                             "description": "DOT hazard class; omitted when unset. Drives SealPackage's same-package segregation (ADR-0010).",
-                            "x-parser-schema-id": "<anonymous-schema-420>"
+                            "x-parser-schema-id": "<anonymous-schema-453>"
                           },
                           "classification_source": {
                             "type": "string",
@@ -4460,23 +4808,23 @@
                               "legacy-import"
                             ],
                             "description": "Migration artefact of product-master (its ADR 0003); optional and not used here.",
-                            "x-parser-schema-id": "<anonymous-schema-421>"
+                            "x-parser-schema-id": "<anonymous-schema-454>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
                             "format": "int64",
                             "description": "Product aggregate version after the change; the local copy's guard.",
-                            "x-parser-schema-id": "<anonymous-schema-422>"
+                            "x-parser-schema-id": "<anonymous-schema-455>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-415>"
+                        "x-parser-schema-id": "<anonymous-schema-448>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-411>"
+                    "x-parser-schema-id": "<anonymous-schema-444>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-410>"
+                "x-parser-schema-id": "<anonymous-schema-443>"
               },
               "examples": [
                 {
@@ -4535,17 +4883,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.product-master.product.ProductPackLevelDeclared",
-                        "x-parser-schema-id": "<anonymous-schema-425>"
+                        "x-parser-schema-id": "<anonymous-schema-458>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/product-master",
-                        "x-parser-schema-id": "<anonymous-schema-426>"
+                        "x-parser-schema-id": "<anonymous-schema-459>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:product-master:events:ProductPackLevelDeclared:v1",
-                        "x-parser-schema-id": "<anonymous-schema-427>"
+                        "x-parser-schema-id": "<anonymous-schema-460>"
                       },
                       "data": {
                         "type": "object",
@@ -4561,7 +4909,7 @@
                           "sku": {
                             "type": "string",
                             "description": "The SKU (also the Kafka key and the CloudEvents `subject`). Must not be blank.",
-                            "x-parser-schema-id": "<anonymous-schema-429>"
+                            "x-parser-schema-id": "<anonymous-schema-462>"
                           },
                           "level": {
                             "type": "string",
@@ -4572,39 +4920,39 @@
                               "PALLET"
                             ],
                             "description": "Any other level makes the payload invalid.",
-                            "x-parser-schema-id": "<anonymous-schema-430>"
+                            "x-parser-schema-id": "<anonymous-schema-463>"
                           },
                           "gtin": {
                             "type": "string",
                             "description": "Must parse as a GTIN (normalised to 14 digits).",
-                            "x-parser-schema-id": "<anonymous-schema-431>"
+                            "x-parser-schema-id": "<anonymous-schema-464>"
                           },
                           "child_gtin": {
                             "type": "string",
                             "description": "Optional; must parse as a GTIN when present.",
-                            "x-parser-schema-id": "<anonymous-schema-432>"
+                            "x-parser-schema-id": "<anonymous-schema-465>"
                           },
                           "qty_of_child": {
                             "type": "integer",
                             "minimum": 2,
                             "description": "Absent for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-433>"
+                            "x-parser-schema-id": "<anonymous-schema-466>"
                           },
                           "units_per_pack": {
                             "type": "integer",
                             "minimum": 1,
                             "description": "Direct factor to eaches; 1 for EACH.",
-                            "x-parser-schema-id": "<anonymous-schema-434>"
+                            "x-parser-schema-id": "<anonymous-schema-467>"
                           },
                           "is_orderable": {
                             "type": "boolean",
                             "description": "Carried by the producer; ignored by this consumer.",
-                            "x-parser-schema-id": "<anonymous-schema-435>"
+                            "x-parser-schema-id": "<anonymous-schema-468>"
                           },
                           "is_despatch_unit": {
                             "type": "boolean",
                             "description": "Carried by the producer; ignored by this consumer.",
-                            "x-parser-schema-id": "<anonymous-schema-436>"
+                            "x-parser-schema-id": "<anonymous-schema-469>"
                           },
                           "dims": {
                             "type": "object",
@@ -4613,44 +4961,44 @@
                               "length_mm": {
                                 "type": "integer",
                                 "description": "Length in millimetres.",
-                                "x-parser-schema-id": "<anonymous-schema-438>"
+                                "x-parser-schema-id": "<anonymous-schema-471>"
                               },
                               "width_mm": {
                                 "type": "integer",
                                 "description": "Width in millimetres.",
-                                "x-parser-schema-id": "<anonymous-schema-439>"
+                                "x-parser-schema-id": "<anonymous-schema-472>"
                               },
                               "height_mm": {
                                 "type": "integer",
                                 "description": "Height in millimetres.",
-                                "x-parser-schema-id": "<anonymous-schema-440>"
+                                "x-parser-schema-id": "<anonymous-schema-473>"
                               },
                               "weight_g": {
                                 "type": "integer",
                                 "description": "Weight in grams.",
-                                "x-parser-schema-id": "<anonymous-schema-441>"
+                                "x-parser-schema-id": "<anonymous-schema-474>"
                               }
                             },
-                            "x-parser-schema-id": "<anonymous-schema-437>"
+                            "x-parser-schema-id": "<anonymous-schema-470>"
                           },
                           "effective_from": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-442>"
+                            "x-parser-schema-id": "<anonymous-schema-475>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-443>"
+                            "x-parser-schema-id": "<anonymous-schema-476>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-428>"
+                        "x-parser-schema-id": "<anonymous-schema-461>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-424>"
+                    "x-parser-schema-id": "<anonymous-schema-457>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-423>"
+                "x-parser-schema-id": "<anonymous-schema-456>"
               }
             },
             {
@@ -4680,17 +5028,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.product-master.product.ProductPackLevelRetired",
-                        "x-parser-schema-id": "<anonymous-schema-446>"
+                        "x-parser-schema-id": "<anonymous-schema-479>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/product-master",
-                        "x-parser-schema-id": "<anonymous-schema-447>"
+                        "x-parser-schema-id": "<anonymous-schema-480>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:product-master:events:ProductPackLevelRetired:v1",
-                        "x-parser-schema-id": "<anonymous-schema-448>"
+                        "x-parser-schema-id": "<anonymous-schema-481>"
                       },
                       "data": {
                         "type": "object",
@@ -4705,38 +5053,38 @@
                         "properties": {
                           "sku": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-450>"
+                            "x-parser-schema-id": "<anonymous-schema-483>"
                           },
                           "level": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-451>"
+                            "x-parser-schema-id": "<anonymous-schema-484>"
                           },
                           "gtin": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-452>"
+                            "x-parser-schema-id": "<anonymous-schema-485>"
                           },
                           "effective_to": {
                             "type": "string",
                             "format": "date-time",
-                            "x-parser-schema-id": "<anonymous-schema-453>"
+                            "x-parser-schema-id": "<anonymous-schema-486>"
                           },
                           "reason": {
                             "type": "string",
-                            "x-parser-schema-id": "<anonymous-schema-454>"
+                            "x-parser-schema-id": "<anonymous-schema-487>"
                           },
                           "version": {
                             "type": "integer",
                             "minimum": 1,
-                            "x-parser-schema-id": "<anonymous-schema-455>"
+                            "x-parser-schema-id": "<anonymous-schema-488>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-449>"
+                        "x-parser-schema-id": "<anonymous-schema-482>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-445>"
+                    "x-parser-schema-id": "<anonymous-schema-478>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-444>"
+                "x-parser-schema-id": "<anonymous-schema-477>"
               }
             }
           ]
@@ -4781,17 +5129,17 @@
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.task-interleaving.stationtrip.InterleavingHintIssued",
-                    "x-parser-schema-id": "<anonymous-schema-458>"
+                    "x-parser-schema-id": "<anonymous-schema-491>"
                   },
                   "source": {
                     "type": "string",
                     "const": "/warehouse/task-interleaving",
-                    "x-parser-schema-id": "<anonymous-schema-459>"
+                    "x-parser-schema-id": "<anonymous-schema-492>"
                   },
                   "dataschema": {
                     "type": "string",
                     "const": "urn:warehouse:task-interleaving:events:InterleavingHintIssued:v1",
-                    "x-parser-schema-id": "<anonymous-schema-460>"
+                    "x-parser-schema-id": "<anonymous-schema-493>"
                   },
                   "data": {
                     "type": "object",
@@ -4806,38 +5154,38 @@
                       "hint_id": {
                         "type": "string",
                         "description": "The hint id.",
-                        "x-parser-schema-id": "<anonymous-schema-462>"
+                        "x-parser-schema-id": "<anonymous-schema-495>"
                       },
                       "station_id": {
                         "type": "string",
                         "description": "The station the hint is for (also the Kafka key and the CloudEvents `subject`).",
-                        "x-parser-schema-id": "<anonymous-schema-463>"
+                        "x-parser-schema-id": "<anonymous-schema-496>"
                       },
                       "site_id": {
                         "type": "string",
                         "description": "The site the station belongs to.",
-                        "x-parser-schema-id": "<anonymous-schema-464>"
+                        "x-parser-schema-id": "<anonymous-schema-497>"
                       },
                       "after_task_id": {
                         "type": "string",
                         "description": "The task whose completion triggered the hint. Not used here.",
-                        "x-parser-schema-id": "<anonymous-schema-465>"
+                        "x-parser-schema-id": "<anonymous-schema-498>"
                       },
                       "origin_location": {
                         "type": "string",
                         "description": "Where the operator finished `after_task_id`. Not used here.",
-                        "x-parser-schema-id": "<anonymous-schema-466>"
+                        "x-parser-schema-id": "<anonymous-schema-499>"
                       },
                       "expires_at": {
                         "type": "string",
                         "format": "date-time",
                         "description": "The hint is ignored at and after this instant (fail-open).",
-                        "x-parser-schema-id": "<anonymous-schema-467>"
+                        "x-parser-schema-id": "<anonymous-schema-500>"
                       },
                       "policy_version": {
                         "type": "integer",
                         "description": "The interleaving policy version the hint was issued under. Not used here.",
-                        "x-parser-schema-id": "<anonymous-schema-468>"
+                        "x-parser-schema-id": "<anonymous-schema-501>"
                       },
                       "candidates": {
                         "type": "array",
@@ -4853,41 +5201,41 @@
                               "type": "integer",
                               "minimum": 1,
                               "description": "1 = the producer's preferred candidate.",
-                              "x-parser-schema-id": "<anonymous-schema-471>"
+                              "x-parser-schema-id": "<anonymous-schema-504>"
                             },
                             "task_id": {
                               "type": "string",
                               "description": "A task of this context's open pool.",
-                              "x-parser-schema-id": "<anonymous-schema-472>"
+                              "x-parser-schema-id": "<anonymous-schema-505>"
                             },
                             "task_type": {
                               "type": "string",
                               "description": "Not used here (claimNext scans one type per call).",
-                              "x-parser-schema-id": "<anonymous-schema-473>"
+                              "x-parser-schema-id": "<anonymous-schema-506>"
                             },
                             "location": {
                               "type": "string",
                               "description": "Not used here.",
-                              "x-parser-schema-id": "<anonymous-schema-474>"
+                              "x-parser-schema-id": "<anonymous-schema-507>"
                             },
                             "detour_m": {
                               "type": "number",
                               "description": "Not used here.",
-                              "x-parser-schema-id": "<anonymous-schema-475>"
+                              "x-parser-schema-id": "<anonymous-schema-508>"
                             }
                           },
-                          "x-parser-schema-id": "<anonymous-schema-470>"
+                          "x-parser-schema-id": "<anonymous-schema-503>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-469>"
+                        "x-parser-schema-id": "<anonymous-schema-502>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-461>"
+                    "x-parser-schema-id": "<anonymous-schema-494>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-457>"
+                "x-parser-schema-id": "<anonymous-schema-490>"
               }
             ],
-            "x-parser-schema-id": "<anonymous-schema-456>"
+            "x-parser-schema-id": "<anonymous-schema-489>"
           },
           "examples": [
             {
@@ -4975,17 +5323,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared",
-                        "x-parser-schema-id": "<anonymous-schema-478>"
+                        "x-parser-schema-id": "<anonymous-schema-511>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/facility-layout",
-                        "x-parser-schema-id": "<anonymous-schema-479>"
+                        "x-parser-schema-id": "<anonymous-schema-512>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1",
-                        "x-parser-schema-id": "<anonymous-schema-480>"
+                        "x-parser-schema-id": "<anonymous-schema-513>"
                       },
                       "data": {
                         "type": "object",
@@ -4998,51 +5346,51 @@
                           "aisleId": {
                             "type": "string",
                             "description": "The aisle, `SITE-AREA-ZONE-AISLE` (also the Kafka key and the CloudEvents `subject`).",
-                            "x-parser-schema-id": "<anonymous-schema-482>"
+                            "x-parser-schema-id": "<anonymous-schema-515>"
                           },
                           "zoneId": {
                             "type": "string",
                             "description": "Not used here.",
-                            "x-parser-schema-id": "<anonymous-schema-483>"
+                            "x-parser-schema-id": "<anonymous-schema-516>"
                           },
                           "siteCode": {
                             "type": "string",
                             "description": "The site the aisle belongs to.",
-                            "x-parser-schema-id": "<anonymous-schema-484>"
+                            "x-parser-schema-id": "<anonymous-schema-517>"
                           },
                           "accessClass": {
                             "type": "string",
                             "description": "OPTIONAL. The aisle's default class (FLOOR, STEP, LIFT_LOW, LIFT_HIGH or VNA; a class added later is stored as it comes). Omitted when none.",
-                            "x-parser-schema-id": "<anonymous-schema-485>"
+                            "x-parser-schema-id": "<anonymous-schema-518>"
                           },
                           "levelAccess": {
                             "type": "object",
                             "maxProperties": 64,
                             "propertyNames": {
                               "pattern": "^[A-Z0-9]+$",
-                              "x-parser-schema-id": "<anonymous-schema-488>"
+                              "x-parser-schema-id": "<anonymous-schema-521>"
                             },
                             "additionalProperties": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-487>"
+                              "x-parser-schema-id": "<anonymous-schema-520>"
                             },
                             "description": "OPTIONAL. The class of single levels, keyed by the exact text of the level segment of a location code (\"06\"). Omitted when no level is named.",
-                            "x-parser-schema-id": "<anonymous-schema-486>"
+                            "x-parser-schema-id": "<anonymous-schema-519>"
                           },
                           "declaredAt": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the profile was declared. An occurrence older than the stored one is ignored.",
-                            "x-parser-schema-id": "<anonymous-schema-489>"
+                            "x-parser-schema-id": "<anonymous-schema-522>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-481>"
+                        "x-parser-schema-id": "<anonymous-schema-514>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-477>"
+                    "x-parser-schema-id": "<anonymous-schema-510>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-476>"
+                "x-parser-schema-id": "<anonymous-schema-509>"
               },
               "examples": [
                 {
@@ -5103,17 +5451,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered",
-                        "x-parser-schema-id": "<anonymous-schema-492>"
+                        "x-parser-schema-id": "<anonymous-schema-525>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/facility-layout",
-                        "x-parser-schema-id": "<anonymous-schema-493>"
+                        "x-parser-schema-id": "<anonymous-schema-526>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:facility-layout:events:LocationSlotRegistered:v1",
-                        "x-parser-schema-id": "<anonymous-schema-494>"
+                        "x-parser-schema-id": "<anonymous-schema-527>"
                       },
                       "data": {
                         "type": "object",
@@ -5125,27 +5473,27 @@
                           "locationCode": {
                             "type": "string",
                             "description": "The full coded location (also the Kafka key and the CloudEvents `subject`).",
-                            "x-parser-schema-id": "<anonymous-schema-496>"
+                            "x-parser-schema-id": "<anonymous-schema-529>"
                           },
                           "occurredAt": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the slot was registered.",
-                            "x-parser-schema-id": "<anonymous-schema-497>"
+                            "x-parser-schema-id": "<anonymous-schema-530>"
                           },
                           "handlingUnit": {
                             "type": "string",
                             "description": "OPTIONAL. The unit of handling the slot accepts (EACH, CASE or PALLET). Omitted when none was recorded.",
-                            "x-parser-schema-id": "<anonymous-schema-498>"
+                            "x-parser-schema-id": "<anonymous-schema-531>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-495>"
+                        "x-parser-schema-id": "<anonymous-schema-528>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-491>"
+                    "x-parser-schema-id": "<anonymous-schema-524>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-490>"
+                "x-parser-schema-id": "<anonymous-schema-523>"
               },
               "examples": [
                 {
@@ -5203,17 +5551,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared",
-                        "x-parser-schema-id": "<anonymous-schema-501>"
+                        "x-parser-schema-id": "<anonymous-schema-534>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/facility-layout",
-                        "x-parser-schema-id": "<anonymous-schema-502>"
+                        "x-parser-schema-id": "<anonymous-schema-535>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:facility-layout:events:LocationSlotHandlingUnitDeclared:v1",
-                        "x-parser-schema-id": "<anonymous-schema-503>"
+                        "x-parser-schema-id": "<anonymous-schema-536>"
                       },
                       "data": {
                         "type": "object",
@@ -5226,27 +5574,27 @@
                           "locationCode": {
                             "type": "string",
                             "description": "The full coded location (also the Kafka key and the CloudEvents `subject`).",
-                            "x-parser-schema-id": "<anonymous-schema-505>"
+                            "x-parser-schema-id": "<anonymous-schema-538>"
                           },
                           "handlingUnit": {
                             "type": "string",
                             "description": "The unit of handling the slot accepts (EACH, CASE or PALLET; a unit added later is stored as it comes).",
-                            "x-parser-schema-id": "<anonymous-schema-506>"
+                            "x-parser-schema-id": "<anonymous-schema-539>"
                           },
                           "declaredAt": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the unit was declared.",
-                            "x-parser-schema-id": "<anonymous-schema-507>"
+                            "x-parser-schema-id": "<anonymous-schema-540>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-504>"
+                        "x-parser-schema-id": "<anonymous-schema-537>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-500>"
+                    "x-parser-schema-id": "<anonymous-schema-533>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-499>"
+                "x-parser-schema-id": "<anonymous-schema-532>"
               },
               "examples": [
                 {
@@ -5301,17 +5649,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned",
-                        "x-parser-schema-id": "<anonymous-schema-510>"
+                        "x-parser-schema-id": "<anonymous-schema-543>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/facility-layout",
-                        "x-parser-schema-id": "<anonymous-schema-511>"
+                        "x-parser-schema-id": "<anonymous-schema-544>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:facility-layout:events:LocationSlotDecommissioned:v1",
-                        "x-parser-schema-id": "<anonymous-schema-512>"
+                        "x-parser-schema-id": "<anonymous-schema-545>"
                       },
                       "data": {
                         "type": "object",
@@ -5323,22 +5671,22 @@
                           "locationCode": {
                             "type": "string",
                             "description": "The full coded location (also the Kafka key and the CloudEvents `subject`).",
-                            "x-parser-schema-id": "<anonymous-schema-514>"
+                            "x-parser-schema-id": "<anonymous-schema-547>"
                           },
                           "occurredAt": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the slot was retired.",
-                            "x-parser-schema-id": "<anonymous-schema-515>"
+                            "x-parser-schema-id": "<anonymous-schema-548>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-513>"
+                        "x-parser-schema-id": "<anonymous-schema-546>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-509>"
+                    "x-parser-schema-id": "<anonymous-schema-542>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-508>"
+                "x-parser-schema-id": "<anonymous-schema-541>"
               },
               "examples": [
                 {
@@ -5359,6 +5707,416 @@
                       "eventName": "LocationSlotDecommissioned",
                       "occurredAt": "2026-12-01T08:00:00Z",
                       "locationCode": "WH1-STOR-AMB-A07-03-06-B"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "warehouse.equipment-management.events": {
+      "description": "equipment-management's integration topic (key and `subject` = the unit id for every unit, session and inspection event). This service applies three of its six types into its local equipment copy (ADR 0074), under the consumer group from `EQUIPMENT_CONSUMER_GROUP`, only while `EQUIPMENT_REQUIREMENTS` is `shadow` or `on` (default `off`, no consumer starts). Every other type on the topic is ignored and committed past.",
+      "publish": {
+        "operationId": "receiveEquipmentEvents",
+        "summary": "Receive who is signed on to which unit, and the status of each unit, from equipment-management (ADR 0074).",
+        "description": "EquipmentSignedOn stores an open session (its capabilities are a snapshot, so no copy of the equipment type is needed) and the unit status it carries; EquipmentSignedOff ends the session, whatever the reason, and stores the unit status it carries; EquipmentAvailabilityChanged stores the unit status. Rows are keyed by `session_id`, so a person signing on to the same unit tomorrow is a new session. A status is stored only when its `version` is not lower than the stored one (the events of one command share their version). The CloudEvents `id` claim (`processed_events`) and the writes commit in ONE transaction; the offset is committed afterwards (at-least-once). A message that is not a valid CloudEvent, or whose payload breaks the contract, is logged at WARN and skipped. The copy is read at claim time to add the capabilities of the equipment the occupant of a station signed on to (ADR 0072); nothing here calls equipment-management.",
+        "tags": [
+          {
+            "name": "consumed"
+          }
+        ],
+        "message": {
+          "oneOf": [
+            {
+              "name": "EquipmentSignedOn",
+              "title": "EquipmentSignedOn",
+              "summary": "An associate signed on to a unit of equipment (consumed).",
+              "description": "Published by equipment-management on `warehouse.equipment-management.events` (its AsyncAPI is the source of truth); consumed here into the local equipment copy (ADR 0074). Kafka key and `subject` = the unit id. Stores an open session and the unit status and version the event carries. It is followed by EquipmentAvailabilityChanged (IN_USE) at the same version.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.equipment-management.session.EquipmentSignedOn",
+                        "x-parser-schema-id": "<anonymous-schema-551>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/equipment-management",
+                        "x-parser-schema-id": "<anonymous-schema-552>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:equipment-management:events:EquipmentSignedOn:v1",
+                        "x-parser-schema-id": "<anonymous-schema-553>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "session_id",
+                          "unit_id",
+                          "site",
+                          "associate_id",
+                          "capabilities",
+                          "started_at",
+                          "unit_status",
+                          "version"
+                        ],
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "description": "New for every sign-on; the key of the session row.",
+                            "x-parser-schema-id": "<anonymous-schema-555>"
+                          },
+                          "unit_id": {
+                            "type": "string",
+                            "description": "The unit (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-556>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The site code of the unit.",
+                            "x-parser-schema-id": "<anonymous-schema-557>"
+                          },
+                          "associate_id": {
+                            "type": "string",
+                            "description": "An opaque id, the same the floor client sends as the station occupant.",
+                            "x-parser-schema-id": "<anonymous-schema-558>"
+                          },
+                          "station_id": {
+                            "type": "string",
+                            "description": "OPTIONAL. The station the associate signed on at; a session without one grants nothing at any station.",
+                            "x-parser-schema-id": "<anonymous-schema-559>"
+                          },
+                          "capabilities": {
+                            "type": "array",
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "x-parser-schema-id": "<anonymous-schema-561>"
+                            },
+                            "description": "The snapshot the unit held at sign-on, as published (`access:LIFT_HIGH`, `hu:pallet`, `equip:reach-truck`). The grammar is the capability vocabulary owner's and is not pinned by a pattern in the producer's spec, so the decoder validates it (ADR 0074 decision 8) - access takes one upper-case class, hu and equip are lower case of a-z 0-9 and hyphen - and skips a message with a grant outside it. Nothing is translated.",
+                            "x-parser-schema-id": "<anonymous-schema-560>"
+                          },
+                          "started_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the session started.",
+                            "x-parser-schema-id": "<anonymous-schema-562>"
+                          },
+                          "unit_status": {
+                            "type": "string",
+                            "description": "The status of the unit after the command (AVAILABLE, IN_USE, AWAITING_INSPECTION, OUT_OF_SERVICE, CHARGING; a token added later is stored and grants nothing).",
+                            "x-parser-schema-id": "<anonymous-schema-563>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The version of the UNIT after the command. A status is stored only when its version is not lower than the stored one; an equal version is a duplicate-safe fact.",
+                            "x-parser-schema-id": "<anonymous-schema-564>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-554>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-550>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-549>"
+              },
+              "examples": [
+                {
+                  "name": "equipmentSignedOn",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e07",
+                    "source": "/warehouse/equipment-management",
+                    "type": "com.warehouse.wms.equipment-management.session.EquipmentSignedOn",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                    "time": "2026-12-23T10:00:07Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:equipment-management:events:EquipmentSignedOn:v1",
+                    "data": {
+                      "session_id": "0194f3c2-7b1a-7c3e-aa5d-000000000001",
+                      "unit_id": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                      "site": "WH1",
+                      "associate_id": "A-100",
+                      "station_id": "S-12",
+                      "capabilities": [
+                        "access:LIFT_HIGH",
+                        "equip:reach-truck",
+                        "hu:pallet"
+                      ],
+                      "started_at": "2026-12-23T10:00:07Z",
+                      "unit_status": "IN_USE",
+                      "version": 3
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "EquipmentSignedOff",
+              "title": "EquipmentSignedOff",
+              "summary": "A session of an associate on a unit ended, whatever the reason (consumed).",
+              "description": "Published by equipment-management on `warehouse.equipment-management.events`; consumed here to end the session (ADR 0074). Kafka key and `subject` = the unit id. Published for every end of a session, including a unit taken out of service, so a status is never read as a sign-off. A sign-off applied before its sign-on leaves the session ended.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.equipment-management.session.EquipmentSignedOff",
+                        "x-parser-schema-id": "<anonymous-schema-567>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/equipment-management",
+                        "x-parser-schema-id": "<anonymous-schema-568>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:equipment-management:events:EquipmentSignedOff:v1",
+                        "x-parser-schema-id": "<anonymous-schema-569>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "session_id",
+                          "unit_id",
+                          "site",
+                          "associate_id",
+                          "ended_at",
+                          "unit_status",
+                          "version"
+                        ],
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "description": "The session that ended; found by id, never by unit and associate.",
+                            "x-parser-schema-id": "<anonymous-schema-571>"
+                          },
+                          "unit_id": {
+                            "type": "string",
+                            "description": "The unit (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-572>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The site code of the unit.",
+                            "x-parser-schema-id": "<anonymous-schema-573>"
+                          },
+                          "associate_id": {
+                            "type": "string",
+                            "x-parser-schema-id": "<anonymous-schema-574>"
+                          },
+                          "station_id": {
+                            "type": "string",
+                            "description": "OPTIONAL.",
+                            "x-parser-schema-id": "<anonymous-schema-575>"
+                          },
+                          "ended_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the session ended. The first end of a session wins.",
+                            "x-parser-schema-id": "<anonymous-schema-576>"
+                          },
+                          "reason_code": {
+                            "type": "string",
+                            "description": "Why (OPERATOR, SUPERVISOR, SESSION_EXPIRED, LICENCE_REVOKED, LICENCE_EXPIRED, UNIT_OUT_OF_SERVICE). Not used here.",
+                            "x-parser-schema-id": "<anonymous-schema-577>"
+                          },
+                          "unit_status": {
+                            "type": "string",
+                            "description": "The status of the unit after the command.",
+                            "x-parser-schema-id": "<anonymous-schema-578>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The version of the UNIT after the command. A status is stored only when its version is not lower than the stored one; an equal version is a duplicate-safe fact.",
+                            "x-parser-schema-id": "<anonymous-schema-579>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-570>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-566>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-565>"
+              },
+              "examples": [
+                {
+                  "name": "equipmentSignedOff",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e09",
+                    "source": "/warehouse/equipment-management",
+                    "type": "com.warehouse.wms.equipment-management.session.EquipmentSignedOff",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                    "time": "2026-12-23T10:00:08Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:equipment-management:events:EquipmentSignedOff:v1",
+                    "data": {
+                      "session_id": "0194f3c2-7b1a-7c3e-aa5d-000000000001",
+                      "unit_id": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                      "site": "WH1",
+                      "associate_id": "A-100",
+                      "station_id": "S-12",
+                      "ended_at": "2026-12-23T10:00:08Z",
+                      "reason_code": "OPERATOR",
+                      "unit_status": "AVAILABLE",
+                      "version": 4
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "EquipmentAvailabilityChanged",
+              "title": "EquipmentAvailabilityChanged",
+              "summary": "A unit of equipment moved from one availability status to another (consumed).",
+              "description": "Published by equipment-management on `warehouse.equipment-management.events`; consumed here to keep the status and version of a unit (ADR 0074). Kafka key and `subject` = the unit id. The instant of the fact is the CloudEvents `time`. The events of one command carry the SAME version.",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "consumed"
+                }
+              ],
+              "headers": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].headers",
+              "payload": {
+                "allOf": [
+                  "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[0].payload.allOf[0]",
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "source",
+                      "dataschema",
+                      "data"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged",
+                        "x-parser-schema-id": "<anonymous-schema-582>"
+                      },
+                      "source": {
+                        "type": "string",
+                        "const": "/warehouse/equipment-management",
+                        "x-parser-schema-id": "<anonymous-schema-583>"
+                      },
+                      "dataschema": {
+                        "type": "string",
+                        "const": "urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1",
+                        "x-parser-schema-id": "<anonymous-schema-584>"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "unit_id",
+                          "site",
+                          "status",
+                          "version"
+                        ],
+                        "properties": {
+                          "unit_id": {
+                            "type": "string",
+                            "description": "The unit (also the Kafka key and the CloudEvents `subject`).",
+                            "x-parser-schema-id": "<anonymous-schema-586>"
+                          },
+                          "site": {
+                            "type": "string",
+                            "description": "The site code of the unit.",
+                            "x-parser-schema-id": "<anonymous-schema-587>"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "The status of the unit after the command. Only AVAILABLE and IN_USE lend the capabilities of the unit's open sessions.",
+                            "x-parser-schema-id": "<anonymous-schema-588>"
+                          },
+                          "previous_status": {
+                            "type": "string",
+                            "description": "Not used here.",
+                            "x-parser-schema-id": "<anonymous-schema-589>"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "The version of the UNIT after the command. A status is stored only when its version is not lower than the stored one; an equal version is a duplicate-safe fact.",
+                            "x-parser-schema-id": "<anonymous-schema-590>"
+                          }
+                        },
+                        "x-parser-schema-id": "<anonymous-schema-585>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-581>"
+                  }
+                ],
+                "x-parser-schema-id": "<anonymous-schema-580>"
+              },
+              "examples": [
+                {
+                  "name": "equipmentAvailabilityChanged",
+                  "headers": {
+                    "content-type": "application/cloudevents+json; charset=UTF-8"
+                  },
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e06",
+                    "source": "/warehouse/equipment-management",
+                    "type": "com.warehouse.wms.equipment-management.equipmentunit.EquipmentAvailabilityChanged",
+                    "subject": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                    "time": "2026-12-23T10:00:10Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:equipment-management:events:EquipmentAvailabilityChanged:v1",
+                    "data": {
+                      "unit_id": "0194f3c2-7b1a-7c3e-8a5d-000000000001",
+                      "site": "WH1",
+                      "status": "OUT_OF_SERVICE",
+                      "previous_status": "IN_USE",
+                      "reason_code": "DEFECT_REPORTED",
+                      "version": 6
                     }
                   }
                 }
@@ -5408,17 +6166,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportAccepted",
-                        "x-parser-schema-id": "<anonymous-schema-518>"
+                        "x-parser-schema-id": "<anonymous-schema-593>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-519>"
+                        "x-parser-schema-id": "<anonymous-schema-594>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportAccepted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-520>"
+                        "x-parser-schema-id": "<anonymous-schema-595>"
                       },
                       "data": {
                         "type": "object",
@@ -5432,32 +6190,32 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-522>"
+                            "x-parser-schema-id": "<anonymous-schema-597>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-523>"
+                            "x-parser-schema-id": "<anonymous-schema-598>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-524>"
+                            "x-parser-schema-id": "<anonymous-schema-599>"
                           },
                           "accepted_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order was created.",
-                            "x-parser-schema-id": "<anonymous-schema-525>"
+                            "x-parser-schema-id": "<anonymous-schema-600>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-521>"
+                        "x-parser-schema-id": "<anonymous-schema-596>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-517>"
+                    "x-parser-schema-id": "<anonymous-schema-592>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-516>"
+                "x-parser-schema-id": "<anonymous-schema-591>"
               },
               "examples": [
                 {
@@ -5511,17 +6269,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportrequest.TransportRejected",
-                        "x-parser-schema-id": "<anonymous-schema-528>"
+                        "x-parser-schema-id": "<anonymous-schema-603>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-529>"
+                        "x-parser-schema-id": "<anonymous-schema-604>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportRejected:v1",
-                        "x-parser-schema-id": "<anonymous-schema-530>"
+                        "x-parser-schema-id": "<anonymous-schema-605>"
                       },
                       "data": {
                         "type": "object",
@@ -5535,37 +6293,37 @@
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-532>"
+                            "x-parser-schema-id": "<anonymous-schema-607>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-533>"
+                            "x-parser-schema-id": "<anonymous-schema-608>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Refusal reason, one of UNKNOWN_CONTAINER, CONTAINER_BUSY, DESTINATION_UNREACHABLE or SUBSYSTEM_UNAVAILABLE (an unknown code stalls the task, failing closed).",
-                            "x-parser-schema-id": "<anonymous-schema-534>"
+                            "x-parser-schema-id": "<anonymous-schema-609>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Optional free text.",
-                            "x-parser-schema-id": "<anonymous-schema-535>"
+                            "x-parser-schema-id": "<anonymous-schema-610>"
                           },
                           "rejected_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the request was refused.",
-                            "x-parser-schema-id": "<anonymous-schema-536>"
+                            "x-parser-schema-id": "<anonymous-schema-611>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-531>"
+                        "x-parser-schema-id": "<anonymous-schema-606>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-527>"
+                    "x-parser-schema-id": "<anonymous-schema-602>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-526>"
+                "x-parser-schema-id": "<anonymous-schema-601>"
               },
               "examples": [
                 {
@@ -5619,17 +6377,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.ContainerArrivedAtStation",
-                        "x-parser-schema-id": "<anonymous-schema-539>"
+                        "x-parser-schema-id": "<anonymous-schema-614>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-540>"
+                        "x-parser-schema-id": "<anonymous-schema-615>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:ContainerArrivedAtStation:v1",
-                        "x-parser-schema-id": "<anonymous-schema-541>"
+                        "x-parser-schema-id": "<anonymous-schema-616>"
                       },
                       "data": {
                         "type": "object",
@@ -5645,42 +6403,42 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-543>"
+                            "x-parser-schema-id": "<anonymous-schema-618>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-544>"
+                            "x-parser-schema-id": "<anonymous-schema-619>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-545>"
+                            "x-parser-schema-id": "<anonymous-schema-620>"
                           },
                           "station_id": {
                             "type": "string",
                             "description": "Station the container arrived at.",
-                            "x-parser-schema-id": "<anonymous-schema-546>"
+                            "x-parser-schema-id": "<anonymous-schema-621>"
                           },
                           "queue_position": {
                             "type": "integer",
                             "description": "1-based position among the station occupants; must be >= 1.",
-                            "x-parser-schema-id": "<anonymous-schema-547>"
+                            "x-parser-schema-id": "<anonymous-schema-622>"
                           },
                           "arrived_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the container was admitted.",
-                            "x-parser-schema-id": "<anonymous-schema-548>"
+                            "x-parser-schema-id": "<anonymous-schema-623>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-542>"
+                        "x-parser-schema-id": "<anonymous-schema-617>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-538>"
+                    "x-parser-schema-id": "<anonymous-schema-613>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-537>"
+                "x-parser-schema-id": "<anonymous-schema-612>"
               },
               "examples": [
                 {
@@ -5736,17 +6494,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportCompleted",
-                        "x-parser-schema-id": "<anonymous-schema-551>"
+                        "x-parser-schema-id": "<anonymous-schema-626>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-552>"
+                        "x-parser-schema-id": "<anonymous-schema-627>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportCompleted:v1",
-                        "x-parser-schema-id": "<anonymous-schema-553>"
+                        "x-parser-schema-id": "<anonymous-schema-628>"
                       },
                       "data": {
                         "type": "object",
@@ -5760,32 +6518,32 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-555>"
+                            "x-parser-schema-id": "<anonymous-schema-630>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-556>"
+                            "x-parser-schema-id": "<anonymous-schema-631>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-557>"
+                            "x-parser-schema-id": "<anonymous-schema-632>"
                           },
                           "completed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order ended.",
-                            "x-parser-schema-id": "<anonymous-schema-558>"
+                            "x-parser-schema-id": "<anonymous-schema-633>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-554>"
+                        "x-parser-schema-id": "<anonymous-schema-629>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-550>"
+                    "x-parser-schema-id": "<anonymous-schema-625>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-549>"
+                "x-parser-schema-id": "<anonymous-schema-624>"
               },
               "examples": [
                 {
@@ -5839,17 +6597,17 @@
                       "type": {
                         "type": "string",
                         "const": "com.warehouse.wes.material-flow-control.transportorder.TransportFailed",
-                        "x-parser-schema-id": "<anonymous-schema-561>"
+                        "x-parser-schema-id": "<anonymous-schema-636>"
                       },
                       "source": {
                         "type": "string",
                         "const": "/warehouse/material-flow-control",
-                        "x-parser-schema-id": "<anonymous-schema-562>"
+                        "x-parser-schema-id": "<anonymous-schema-637>"
                       },
                       "dataschema": {
                         "type": "string",
                         "const": "urn:warehouse:material-flow-control:events:TransportFailed:v1",
-                        "x-parser-schema-id": "<anonymous-schema-563>"
+                        "x-parser-schema-id": "<anonymous-schema-638>"
                       },
                       "data": {
                         "type": "object",
@@ -5864,42 +6622,42 @@
                           "transport_order_id": {
                             "type": "string",
                             "description": "MFC's transport order id.",
-                            "x-parser-schema-id": "<anonymous-schema-565>"
+                            "x-parser-schema-id": "<anonymous-schema-640>"
                           },
                           "transport_request_id": {
                             "type": "string",
                             "description": "The request id this service sent (`<taskId>-attempt-<n>`); a fact for an id it never issued is skipped.",
-                            "x-parser-schema-id": "<anonymous-schema-566>"
+                            "x-parser-schema-id": "<anonymous-schema-641>"
                           },
                           "container_id": {
                             "type": "string",
                             "description": "Container (tote LPN) the transport moves.",
-                            "x-parser-schema-id": "<anonymous-schema-567>"
+                            "x-parser-schema-id": "<anonymous-schema-642>"
                           },
                           "reason": {
                             "type": "string",
                             "description": "Failure reason code; it drives retry-with-a-new-id versus stall.",
-                            "x-parser-schema-id": "<anonymous-schema-568>"
+                            "x-parser-schema-id": "<anonymous-schema-643>"
                           },
                           "detail": {
                             "type": "string",
                             "description": "Optional free text.",
-                            "x-parser-schema-id": "<anonymous-schema-569>"
+                            "x-parser-schema-id": "<anonymous-schema-644>"
                           },
                           "failed_at": {
                             "type": "string",
                             "format": "date-time",
                             "description": "When the order failed.",
-                            "x-parser-schema-id": "<anonymous-schema-570>"
+                            "x-parser-schema-id": "<anonymous-schema-645>"
                           }
                         },
-                        "x-parser-schema-id": "<anonymous-schema-564>"
+                        "x-parser-schema-id": "<anonymous-schema-639>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-560>"
+                    "x-parser-schema-id": "<anonymous-schema-635>"
                   }
                 ],
-                "x-parser-schema-id": "<anonymous-schema-559>"
+                "x-parser-schema-id": "<anonymous-schema-634>"
               },
               "examples": [
                 {
@@ -5966,6 +6724,9 @@
       "LocationSlotRegistered": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[1]",
       "LocationSlotHandlingUnitDeclared": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[2]",
       "LocationSlotDecommissioned": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[3]",
+      "EquipmentSignedOn": "$ref:$.channels.warehouse.equipment-management.events.publish.message.oneOf[0]",
+      "EquipmentSignedOff": "$ref:$.channels.warehouse.equipment-management.events.publish.message.oneOf[1]",
+      "EquipmentAvailabilityChanged": "$ref:$.channels.warehouse.equipment-management.events.publish.message.oneOf[2]",
       "WorkBatchFormed": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[10]",
       "WorkBatchCompleted": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[11]",
       "WorkBatchAbandoned": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[12]",
@@ -5978,7 +6739,9 @@
       "TransportCompleted": "$ref:$.channels.warehouse.material-flow-control.events.publish.message.oneOf[3]",
       "TransportFailed": "$ref:$.channels.warehouse.material-flow-control.events.publish.message.oneOf[4]",
       "TaskTransportExhausted": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[13]",
-      "AnalyticsTaskTransportExhausted": "$ref:$.channels.warehouse.fulfillment.analytics.subscribe.message.oneOf[13]"
+      "TaskLeaseReleased": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[14]",
+      "AnalyticsTaskTransportExhausted": "$ref:$.channels.warehouse.fulfillment.analytics.subscribe.message.oneOf[13]",
+      "AnalyticsTaskLeaseReleased": "$ref:$.channels.warehouse.fulfillment.analytics.subscribe.message.oneOf[14]"
     },
     "schemas": {
       "TransferFactData": "$ref:$.channels.warehouse.fulfillment.events.subscribe.message.oneOf[7].payload.allOf[1].properties.data",
