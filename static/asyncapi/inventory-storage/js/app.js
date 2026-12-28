@@ -3319,7 +3319,8 @@
                               "LOW_AFTER_PICK",
                               "OVERAGE",
                               "CADENCE",
-                              "OBSERVATION"
+                              "OBSERVATION",
+                              "SHORT_PICK"
                             ],
                             "x-parser-schema-id": "<anonymous-schema-303>"
                           },
@@ -5248,7 +5249,7 @@
       }
     },
     "warehouse.fulfillment.events": {
-      "description": "fulfillment-execution's integration topic, its Published Language for task facts (the `FulfillmentTopic` constant in `internal/adapters/inbound/kafka/task_completed_consumer.go`). CONSUMED by this service (ADR 0035), not published: key = `subject` = task id, `source=/warehouse/fulfillment-execution`. Only `com.warehouse.wes.fulfillment-execution.task.TaskCompleted` is acted on (task_type `PICK`, ADR 0035/0036, and `RELOCATE`, ADR 0039); `TaskCPTMissed`, `PackageManifested` and the `Transfer*` facts share the topic and are committed past untouched. The consumer always runs (ADR 0042), under the stable group `TASK_COMPLETED_CONSUMER_GROUP` (mandatory, as are `DATABASE_URL` and `KAFKA_BROKERS`; chart default `inventory-storage-confirm-pick`). Poison messages and messages whose handling kept failing are written to `warehouse.fulfillment.events.dlq`.\n",
+      "description": "fulfillment-execution's integration topic, its Published Language for task facts (the `FulfillmentTopic` constant in `internal/adapters/inbound/kafka/task_completed_consumer.go`). CONSUMED by this service (ADR 0035), not published: key = `subject` = task id, `source=/warehouse/fulfillment-execution`. Only `com.warehouse.wes.fulfillment-execution.task.TaskCompleted` is acted on (task_type `PICK`, ADR 0035/0036, and `RELOCATE`, ADR 0039); `com.warehouse.wes.fulfillment-execution.task.PickShortReported` is acted on too when `COUNT_SHORTFALL_MODE=exact` (ADR 0067): where the bin's site policy has `shortPickRecount` it raises a count task, and never moves stock. `TaskCPTMissed`, `PackageManifested` and the `Transfer*` facts share the topic and are committed past untouched. The consumer always runs (ADR 0042), under the stable group `TASK_COMPLETED_CONSUMER_GROUP` (mandatory, as are `DATABASE_URL` and `KAFKA_BROKERS`; chart default `inventory-storage-confirm-pick`). Poison messages and messages whose handling kept failing are written to `warehouse.fulfillment.events.dlq`.\n",
       "publish": {
         "operationId": "confirmPicksFromTaskCompleted",
         "summary": "Confirm the picked line's reservation (line_no), or fall back to confirming the order on its last TaskCompleted; apply a completed RELOCATE task as an intra-site stock move.",
@@ -5260,254 +5261,380 @@
           }
         ],
         "message": {
-          "name": "FulfillmentTaskCompleted",
-          "title": "Task Completed (from fulfillment-execution, consumed)",
-          "summary": "A station finished a claimed task; a PICK task makes this service confirm the picked line's reservation (or, without a line, the order's on its last pick).",
-          "description": "CONSUMED, not produced (ADR 0035, ADR 0036). Pinned by fulfillment-execution's `apis/asyncapi.yaml`: type `com.warehouse.wes.fulfillment-execution.task.TaskCompleted`, `source=/warehouse/fulfillment-execution`, subject and Kafka key = task id. This service reads only `task_id`, `task_type`, `order_ref`, `line_no` and, on RELOCATE and REPLENISH tasks, `sku`, `from_bin`, `to_bin`, `quantity` and `relocation_ref` (RELOCATE) or `request_ref` (REPLENISH); every other field (`station_id`, `work_unit_id`, `associate_id`, `duration_seconds`) is ignored. `order_ref` is the additive optional field of ADR 0035 (v1, omitted when empty): the task's order reference, i.e. the OrderId order-management used as `demand_ref`. `line_no` is the additive optional field of ADR 0036 (v1, omitted when unknown): the order line the task was for. A message without `order_ref`, or with any `task_type` other than `PICK`, `RELOCATE` or `REPLENISH`, is a successful no-op; one without `line_no` takes the ADR 0035 counting path. The RELOCATE fields are the additive fields of ADR 0039 (decision E1, v1): fulfillment-execution sends them on RELOCATE tasks only, and a RELOCATE completion is applied as an intra-site move (`StockRelocated`). `request_ref` is the additive field of ADR 0041 (v1): REPLENISH tasks only, the replenishment request id, required on a REPLENISH completion; such a completion is applied as an intra-site move with reason `REPLENISHMENT`.\n",
-          "contentType": "application/cloudevents+json",
-          "tags": [
+          "oneOf": [
             {
-              "name": "fulfillment-execution",
-              "description": "Consumed from fulfillment-execution."
-            }
-          ],
-          "payload": {
-            "type": "object",
-            "description": "CloudEvents 1.0 envelope of fulfillment-execution's TaskCompleted v1 as consumed here (not composed from CloudEventBase, whose `source` is this service's own). Only the fields this service reads are listed under `data`; the producer sends more.\n",
-            "required": [
-              "specversion",
-              "id",
-              "source",
-              "type",
-              "subject",
-              "time",
-              "datacontenttype",
-              "data"
-            ],
-            "properties": {
-              "specversion": {
-                "type": "string",
-                "enum": [
-                  "1.0"
-                ],
-                "x-parser-schema-id": "<anonymous-schema-489>"
-              },
-              "id": {
-                "type": "string",
-                "description": "CloudEvents id; the dedupe key (claimed in processed_events under consumer `task-completed-confirm-pick`, `task-completed-relocate` for RELOCATE tasks, or `task-completed-replenish` for REPLENISH tasks).",
-                "x-parser-schema-id": "<anonymous-schema-490>"
-              },
-              "source": {
-                "type": "string",
-                "enum": [
-                  "/warehouse/fulfillment-execution"
-                ],
-                "x-parser-schema-id": "<anonymous-schema-491>"
-              },
-              "type": {
-                "type": "string",
-                "const": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                "x-parser-schema-id": "<anonymous-schema-492>"
-              },
-              "subject": {
-                "type": "string",
-                "description": "The task id (also the Kafka key).",
-                "x-parser-schema-id": "<anonymous-schema-493>"
-              },
-              "time": {
-                "type": "string",
-                "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-494>"
-              },
-              "datacontenttype": {
-                "type": "string",
-                "enum": [
-                  "application/json"
-                ],
-                "x-parser-schema-id": "<anonymous-schema-495>"
-              },
-              "dataschema": {
-                "type": "string",
-                "description": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-                "x-parser-schema-id": "<anonymous-schema-496>"
-              },
-              "data": {
+              "name": "FulfillmentTaskCompleted",
+              "title": "Task Completed (from fulfillment-execution, consumed)",
+              "summary": "A station finished a claimed task; a PICK task makes this service confirm the picked line's reservation (or, without a line, the order's on its last pick).",
+              "description": "CONSUMED, not produced (ADR 0035, ADR 0036). Pinned by fulfillment-execution's `apis/asyncapi.yaml`: type `com.warehouse.wes.fulfillment-execution.task.TaskCompleted`, `source=/warehouse/fulfillment-execution`, subject and Kafka key = task id. This service reads only `task_id`, `task_type`, `order_ref`, `line_no` and, on RELOCATE and REPLENISH tasks, `sku`, `from_bin`, `to_bin`, `quantity` and `relocation_ref` (RELOCATE) or `request_ref` (REPLENISH); every other field (`station_id`, `work_unit_id`, `associate_id`, `duration_seconds`) is ignored. `order_ref` is the additive optional field of ADR 0035 (v1, omitted when empty): the task's order reference, i.e. the OrderId order-management used as `demand_ref`. `line_no` is the additive optional field of ADR 0036 (v1, omitted when unknown): the order line the task was for. A message without `order_ref`, or with any `task_type` other than `PICK`, `RELOCATE` or `REPLENISH`, is a successful no-op; one without `line_no` takes the ADR 0035 counting path. The RELOCATE fields are the additive fields of ADR 0039 (decision E1, v1): fulfillment-execution sends them on RELOCATE tasks only, and a RELOCATE completion is applied as an intra-site move (`StockRelocated`). `request_ref` is the additive field of ADR 0041 (v1): REPLENISH tasks only, the replenishment request id, required on a REPLENISH completion; such a completion is applied as an intra-site move with reason `REPLENISHMENT`.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "fulfillment-execution",
+                  "description": "Consumed from fulfillment-execution."
+                }
+              ],
+              "payload": {
                 "type": "object",
+                "description": "CloudEvents 1.0 envelope of fulfillment-execution's TaskCompleted v1 as consumed here (not composed from CloudEventBase, whose `source` is this service's own). Only the fields this service reads are listed under `data`; the producer sends more.\n",
                 "required": [
-                  "task_id"
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "data"
                 ],
                 "properties": {
-                  "task_id": {
-                    "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-498>"
-                  },
-                  "task_type": {
+                  "specversion": {
                     "type": "string",
                     "enum": [
-                      "PICK",
-                      "PACK",
-                      "SLAM",
-                      "REBIN",
-                      "DISPATCH",
-                      "ARRIVAL",
-                      "RELOCATE",
-                      "REPLENISH"
+                      "1.0"
                     ],
-                    "description": "PICK, RELOCATE and REPLENISH are acted on; omitted by the producer when the task could not be found.",
-                    "x-parser-schema-id": "<anonymous-schema-499>"
+                    "x-parser-schema-id": "<anonymous-schema-489>"
                   },
-                  "order_ref": {
+                  "id": {
                     "type": "string",
-                    "description": "The completed task's order reference = the OrderId order-management reserved against (this service's reservation `demand_ref`). Every PICK task of an order (one per order line) carries the same value. Additive and optional (ADR 0035): omitted when empty, in which case nothing is counted or confirmed.\n",
-                    "x-parser-schema-id": "<anonymous-schema-500>"
+                    "description": "CloudEvents id; the dedupe key (claimed in processed_events under consumer `task-completed-confirm-pick`, `task-completed-relocate` for RELOCATE tasks, or `task-completed-replenish` for REPLENISH tasks).",
+                    "x-parser-schema-id": "<anonymous-schema-490>"
                   },
-                  "line_no": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2147483647,
-                    "description": "The order line this task was for (the `line_no` the reservation of that line was made with). Additive and optional (ADR 0036): omitted when unknown. When present, exactly the ACTIVE reservation(s) of (`order_ref`, `line_no`) are confirmed and nothing is counted; when absent the ADR 0035 last-pick counting applies. A value outside 1..2147483647 (the 32-bit line_no column) or a non-integer is a malformed payload (dead-lettered).\n",
-                    "x-parser-schema-id": "<anonymous-schema-501>"
-                  },
-                  "sku": {
+                  "source": {
                     "type": "string",
-                    "description": "RELOCATE and REPLENISH only (additive, ADR 0039, ADR 0041): the SKU moved. Required on a RELOCATE or REPLENISH completion (missing or invalid = dead-lettered); absent on every other task type.\n",
-                    "x-parser-schema-id": "<anonymous-schema-502>"
+                    "enum": [
+                      "/warehouse/fulfillment-execution"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-491>"
                   },
-                  "from_bin": {
+                  "type": {
                     "type": "string",
-                    "description": "RELOCATE and REPLENISH only (additive): the source bin's location code; its site is the move's site.\n",
-                    "x-parser-schema-id": "<anonymous-schema-503>"
+                    "const": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
+                    "x-parser-schema-id": "<anonymous-schema-492>"
                   },
-                  "to_bin": {
+                  "subject": {
                     "type": "string",
-                    "description": "RELOCATE and REPLENISH only (additive): the destination bin's location code; must be a different bin of the same site.\n",
-                    "x-parser-schema-id": "<anonymous-schema-504>"
+                    "description": "The task id (also the Kafka key).",
+                    "x-parser-schema-id": "<anonymous-schema-493>"
                   },
-                  "quantity": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "RELOCATE and REPLENISH only (additive): the units moved. Missing, zero or negative on a RELOCATE or REPLENISH completion = dead-lettered.\n",
-                    "x-parser-schema-id": "<anonymous-schema-505>"
-                  },
-                  "relocation_ref": {
+                  "time": {
                     "type": "string",
-                    "maxLength": 200,
-                    "description": "RELOCATE only (additive, ADR 0039, optional): the slot-plan move the task executes; stored as the relocation's source_ref (the task id is used when absent).\n",
-                    "x-parser-schema-id": "<anonymous-schema-506>"
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-494>"
                   },
-                  "request_ref": {
+                  "datacontenttype": {
                     "type": "string",
-                    "maxLength": 200,
-                    "description": "REPLENISH only (additive, ADR 0041, REQUIRED): the pick-face replenishment request id; stored as the relocation's source_ref (reason REPLENISHMENT) and echoed in StockRelocated. Missing or blank = dead-lettered; there is no task-id fallback.\n",
-                    "x-parser-schema-id": "<anonymous-schema-507>"
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-495>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
+                    "x-parser-schema-id": "<anonymous-schema-496>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "task_id"
+                    ],
+                    "properties": {
+                      "task_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-498>"
+                      },
+                      "task_type": {
+                        "type": "string",
+                        "enum": [
+                          "PICK",
+                          "PACK",
+                          "SLAM",
+                          "REBIN",
+                          "DISPATCH",
+                          "ARRIVAL",
+                          "RELOCATE",
+                          "REPLENISH"
+                        ],
+                        "description": "PICK, RELOCATE and REPLENISH are acted on; omitted by the producer when the task could not be found.",
+                        "x-parser-schema-id": "<anonymous-schema-499>"
+                      },
+                      "order_ref": {
+                        "type": "string",
+                        "description": "The completed task's order reference = the OrderId order-management reserved against (this service's reservation `demand_ref`). Every PICK task of an order (one per order line) carries the same value. Additive and optional (ADR 0035): omitted when empty, in which case nothing is counted or confirmed.\n",
+                        "x-parser-schema-id": "<anonymous-schema-500>"
+                      },
+                      "line_no": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647,
+                        "description": "The order line this task was for (the `line_no` the reservation of that line was made with). Additive and optional (ADR 0036): omitted when unknown. When present, exactly the ACTIVE reservation(s) of (`order_ref`, `line_no`) are confirmed and nothing is counted; when absent the ADR 0035 last-pick counting applies. A value outside 1..2147483647 (the 32-bit line_no column) or a non-integer is a malformed payload (dead-lettered).\n",
+                        "x-parser-schema-id": "<anonymous-schema-501>"
+                      },
+                      "sku": {
+                        "type": "string",
+                        "description": "RELOCATE and REPLENISH only (additive, ADR 0039, ADR 0041): the SKU moved. Required on a RELOCATE or REPLENISH completion (missing or invalid = dead-lettered); absent on every other task type.\n",
+                        "x-parser-schema-id": "<anonymous-schema-502>"
+                      },
+                      "from_bin": {
+                        "type": "string",
+                        "description": "RELOCATE and REPLENISH only (additive): the source bin's location code; its site is the move's site.\n",
+                        "x-parser-schema-id": "<anonymous-schema-503>"
+                      },
+                      "to_bin": {
+                        "type": "string",
+                        "description": "RELOCATE and REPLENISH only (additive): the destination bin's location code; must be a different bin of the same site.\n",
+                        "x-parser-schema-id": "<anonymous-schema-504>"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "RELOCATE and REPLENISH only (additive): the units moved. Missing, zero or negative on a RELOCATE or REPLENISH completion = dead-lettered.\n",
+                        "x-parser-schema-id": "<anonymous-schema-505>"
+                      },
+                      "relocation_ref": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "RELOCATE only (additive, ADR 0039, optional): the slot-plan move the task executes; stored as the relocation's source_ref (the task id is used when absent).\n",
+                        "x-parser-schema-id": "<anonymous-schema-506>"
+                      },
+                      "request_ref": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "REPLENISH only (additive, ADR 0041, REQUIRED): the pick-face replenishment request id; stored as the relocation's source_ref (reason REPLENISHMENT) and echoed in StockRelocated. Missing or blank = dead-lettered; there is no task-id fallback.\n",
+                        "x-parser-schema-id": "<anonymous-schema-507>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-497>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-497>"
-              }
-            },
-            "x-parser-schema-id": "FulfillmentTaskCompletedEvent"
-          },
-          "examples": [
-            {
-              "name": "pickTaskCompletedForLine",
-              "summary": "The PICK task for line 2 of order ORD-1001 completed (per-line path, ADR 0036).",
-              "payload": {
-                "specversion": "1.0",
-                "id": "7a2d3b4c-5e6f-4071-9b8c-0d1e2f3a4b5c",
-                "source": "/warehouse/fulfillment-execution",
-                "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                "subject": "task-8a20",
-                "time": "2026-10-06T15:01:00Z",
-                "datacontenttype": "application/json",
-                "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-                "data": {
-                  "task_id": "task-8a20",
-                  "station_id": "station-03",
-                  "work_unit_id": "wu-8a20",
-                  "associate_id": "worker-42",
-                  "duration_seconds": 120,
-                  "task_type": "PICK",
-                  "order_ref": "ORD-1001",
-                  "line_no": 2
+                "x-parser-schema-id": "FulfillmentTaskCompletedEvent"
+              },
+              "examples": [
+                {
+                  "name": "pickTaskCompletedForLine",
+                  "summary": "The PICK task for line 2 of order ORD-1001 completed (per-line path, ADR 0036).",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "7a2d3b4c-5e6f-4071-9b8c-0d1e2f3a4b5c",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
+                    "subject": "task-8a20",
+                    "time": "2026-10-06T15:01:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
+                    "data": {
+                      "task_id": "task-8a20",
+                      "station_id": "station-03",
+                      "work_unit_id": "wu-8a20",
+                      "associate_id": "worker-42",
+                      "duration_seconds": 120,
+                      "task_type": "PICK",
+                      "order_ref": "ORD-1001",
+                      "line_no": 2
+                    }
+                  }
+                },
+                {
+                  "name": "pickTaskCompleted",
+                  "summary": "One PICK task (one order line) of order ORD-1001 completed, from a producer that does not send line_no (counting fallback, ADR 0035).",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
+                    "subject": "task-8a1f",
+                    "time": "2026-10-06T15:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
+                    "data": {
+                      "task_id": "task-8a1f",
+                      "station_id": "station-03",
+                      "work_unit_id": "wu-8a1f",
+                      "associate_id": "worker-42",
+                      "duration_seconds": 245,
+                      "task_type": "PICK",
+                      "order_ref": "ORD-1001"
+                    }
+                  }
+                },
+                {
+                  "name": "relocateTaskCompleted",
+                  "summary": "A slot-plan RELOCATE task completed (ADR 0039); seven units of SKU-R1 move between two WH1 bins.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "8b3e4c5d-6f70-4182-9c9d-1e2f3a4b5c6d",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
+                    "subject": "task-9r01",
+                    "time": "2026-10-13T12:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
+                    "data": {
+                      "task_id": "task-9r01",
+                      "station_id": "station-03",
+                      "work_unit_id": "wu-9r01",
+                      "associate_id": "worker-42",
+                      "duration_seconds": 61,
+                      "task_type": "RELOCATE",
+                      "sku": "SKU-R1",
+                      "from_bin": "WH1-STOR-AMB-A01-01-01-A",
+                      "to_bin": "WH1-STOR-AMB-A02-01-01-A",
+                      "quantity": 7,
+                      "relocation_ref": "plan-9#3"
+                    }
+                  }
+                },
+                {
+                  "name": "replenishTaskCompleted",
+                  "summary": "A pick-face REPLENISH task completed (ADR 0041); twelve units of SKU-R1 move from a reserve bin to the pick face, closing replenishment request repl-3b0e8d2a-….",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9c4f5d6e-7081-4293-8dae-2f3a4b5c6d7e",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
+                    "subject": "task-9p01",
+                    "time": "2026-10-17T12:00:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
+                    "data": {
+                      "task_id": "task-9p01",
+                      "station_id": "station-03",
+                      "work_unit_id": "wu-9p01",
+                      "associate_id": "worker-42",
+                      "duration_seconds": 74,
+                      "task_type": "REPLENISH",
+                      "sku": "SKU-R1",
+                      "from_bin": "WH1-STOR-AMB-A01-01-01-A",
+                      "to_bin": "WH1-PICK-AMB-A02-01-01-A",
+                      "quantity": 12,
+                      "request_ref": "repl-3b0e8d2a-7c41-4f6a-9d15-2a8b6c4e1f07"
+                    }
+                  }
                 }
-              }
+              ]
             },
             {
-              "name": "pickTaskCompleted",
-              "summary": "One PICK task (one order line) of order ORD-1001 completed, from a producer that does not send line_no (counting fallback, ADR 0035).",
-              "payload": {
-                "specversion": "1.0",
-                "id": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
-                "source": "/warehouse/fulfillment-execution",
-                "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                "subject": "task-8a1f",
-                "time": "2026-10-06T15:00:00Z",
-                "datacontenttype": "application/json",
-                "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-                "data": {
-                  "task_id": "task-8a1f",
-                  "station_id": "station-03",
-                  "work_unit_id": "wu-8a1f",
-                  "associate_id": "worker-42",
-                  "duration_seconds": 245,
-                  "task_type": "PICK",
-                  "order_ref": "ORD-1001"
+              "name": "FulfillmentPickShortReported",
+              "title": "Pick Short Reported (from fulfillment-execution, consumed)",
+              "summary": "A PICK task could not be picked in full; this service may raise a count task for the bin.",
+              "description": "CONSUMED, not produced (ADR 0067). Pinned by fulfillment-execution's `apis/asyncapi.yaml`. This service reads only `task_id` (for the log), `bin` and `sku`; every other field (`reason`, `picked_quantity`, `requested_quantity`, `order_ref`, `line_no`, `site_id`, `work_unit_id`) is ignored. A blank or missing `bin` or `sku` is dead-lettered. The CloudEvents `id` is claimed in `processed_events` under consumer `pick-short-count` with the task it raises.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "fulfillment-execution",
+                  "description": "Consumed from fulfillment-execution."
                 }
-              }
-            },
-            {
-              "name": "relocateTaskCompleted",
-              "summary": "A slot-plan RELOCATE task completed (ADR 0039); seven units of SKU-R1 move between two WH1 bins.",
+              ],
               "payload": {
-                "specversion": "1.0",
-                "id": "8b3e4c5d-6f70-4182-9c9d-1e2f3a4b5c6d",
-                "source": "/warehouse/fulfillment-execution",
-                "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                "subject": "task-9r01",
-                "time": "2026-10-13T12:00:00Z",
-                "datacontenttype": "application/json",
-                "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-                "data": {
-                  "task_id": "task-9r01",
-                  "station_id": "station-03",
-                  "work_unit_id": "wu-9r01",
-                  "associate_id": "worker-42",
-                  "duration_seconds": 61,
-                  "task_type": "RELOCATE",
-                  "sku": "SKU-R1",
-                  "from_bin": "WH1-STOR-AMB-A01-01-01-A",
-                  "to_bin": "WH1-STOR-AMB-A02-01-01-A",
-                  "quantity": 7,
-                  "relocation_ref": "plan-9#3"
+                "type": "object",
+                "description": "CloudEvents 1.0 envelope of fulfillment-execution's PickShortReported v1 as consumed here. Only the fields this service reads are listed under `data`; the producer sends more.\n",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "enum": [
+                      "1.0"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-508>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "CloudEvents id; the dedupe key (consumer `pick-short-count`).",
+                    "x-parser-schema-id": "<anonymous-schema-509>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "/warehouse/fulfillment-execution"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-510>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wes.fulfillment-execution.task.PickShortReported",
+                    "x-parser-schema-id": "<anonymous-schema-511>"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "description": "The task id (also the Kafka key).",
+                    "x-parser-schema-id": "<anonymous-schema-512>"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-513>"
+                  },
+                  "datacontenttype": {
+                    "type": "string",
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-514>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:fulfillment-execution:events:PickShortReported:v1",
+                    "x-parser-schema-id": "<anonymous-schema-515>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "task_id",
+                      "sku",
+                      "bin"
+                    ],
+                    "properties": {
+                      "task_id": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-517>"
+                      },
+                      "sku": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-518>"
+                      },
+                      "bin": {
+                        "type": "string",
+                        "x-parser-schema-id": "<anonymous-schema-519>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-516>"
+                  }
+                },
+                "x-parser-schema-id": "FulfillmentPickShortReportedEvent"
+              },
+              "examples": [
+                {
+                  "name": "pickShortReported",
+                  "summary": "Four of six eaches were in the bin.",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a80",
+                    "source": "/warehouse/fulfillment-execution",
+                    "type": "com.warehouse.wes.fulfillment-execution.task.PickShortReported",
+                    "subject": "t1",
+                    "time": "2026-12-26T08:10:00Z",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:fulfillment-execution:events:PickShortReported:v1",
+                    "data": {
+                      "task_id": "t1",
+                      "sku": "SKU-1",
+                      "bin": "WH1-PCK-A01-01-01-A",
+                      "reason": "INSUFFICIENT",
+                      "picked_quantity": 4
+                    }
+                  }
                 }
-              }
-            },
-            {
-              "name": "replenishTaskCompleted",
-              "summary": "A pick-face REPLENISH task completed (ADR 0041); twelve units of SKU-R1 move from a reserve bin to the pick face, closing replenishment request repl-3b0e8d2a-….",
-              "payload": {
-                "specversion": "1.0",
-                "id": "9c4f5d6e-7081-4293-8dae-2f3a4b5c6d7e",
-                "source": "/warehouse/fulfillment-execution",
-                "type": "com.warehouse.wes.fulfillment-execution.task.TaskCompleted",
-                "subject": "task-9p01",
-                "time": "2026-10-17T12:00:00Z",
-                "datacontenttype": "application/json",
-                "dataschema": "urn:warehouse:fulfillment-execution:events:TaskCompleted:v1",
-                "data": {
-                  "task_id": "task-9p01",
-                  "station_id": "station-03",
-                  "work_unit_id": "wu-9p01",
-                  "associate_id": "worker-42",
-                  "duration_seconds": 74,
-                  "task_type": "REPLENISH",
-                  "sku": "SKU-R1",
-                  "from_bin": "WH1-STOR-AMB-A01-01-01-A",
-                  "to_bin": "WH1-PICK-AMB-A02-01-01-A",
-                  "quantity": 12,
-                  "request_ref": "repl-3b0e8d2a-7c41-4f6a-9d15-2a8b6c4e1f07"
-                }
-              }
+              ]
             }
           ]
         }
@@ -5558,46 +5685,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-508>"
+                    "x-parser-schema-id": "<anonymous-schema-520>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events under consumer `inbound-receipt-line`).",
-                    "x-parser-schema-id": "<anonymous-schema-509>"
+                    "x-parser-schema-id": "<anonymous-schema-521>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/inbound-receiving"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-510>"
+                    "x-parser-schema-id": "<anonymous-schema-522>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.inbound-receiving.receipt.ReceiptLineReceived",
-                    "x-parser-schema-id": "<anonymous-schema-511>"
+                    "x-parser-schema-id": "<anonymous-schema-523>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The receipt id (the Kafka key is the ASN number).",
-                    "x-parser-schema-id": "<anonymous-schema-512>"
+                    "x-parser-schema-id": "<anonymous-schema-524>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-513>"
+                    "x-parser-schema-id": "<anonymous-schema-525>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-514>"
+                    "x-parser-schema-id": "<anonymous-schema-526>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:inbound-receiving:events:ReceiptLineReceived:v1",
-                    "x-parser-schema-id": "<anonymous-schema-515>"
+                    "x-parser-schema-id": "<anonymous-schema-527>"
                   },
                   "data": {
                     "type": "object",
@@ -5613,27 +5740,27 @@
                     "properties": {
                       "receipt_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-517>"
+                        "x-parser-schema-id": "<anonymous-schema-529>"
                       },
                       "asn_number": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-518>"
+                        "x-parser-schema-id": "<anonymous-schema-530>"
                       },
                       "line_no": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-519>"
+                        "x-parser-schema-id": "<anonymous-schema-531>"
                       },
                       "sku": {
                         "type": "string",
                         "description": "Must be non-empty; an empty SKU is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-520>"
+                        "x-parser-schema-id": "<anonymous-schema-532>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "Units received on this occurrence. A value <= 0 is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-521>"
+                        "x-parser-schema-id": "<anonymous-schema-533>"
                       },
                       "condition": {
                         "type": "string",
@@ -5642,37 +5769,37 @@
                           "Damaged"
                         ],
                         "description": "Good is staged as stock (ADR 0037); Damaged is held out of usable stock until a disposition (ADR 0052); any other value is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-522>"
+                        "x-parser-schema-id": "<anonymous-schema-534>"
                       },
                       "received_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-523>"
+                        "x-parser-schema-id": "<anonymous-schema-535>"
                       },
                       "owner_ref": {
                         "type": "string",
                         "maxLength": 64,
                         "description": "Optional (ADR 0046). The owner of the received stock; absent means fleet-owned. A malformed value is logged and committed past.",
-                        "x-parser-schema-id": "<anonymous-schema-524>"
+                        "x-parser-schema-id": "<anonymous-schema-536>"
                       },
                       "pack_gtin": {
                         "type": "string",
                         "description": "Optional. GTIN-14 of the case pack level when the line was received in sealed cases.",
-                        "x-parser-schema-id": "<anonymous-schema-525>"
+                        "x-parser-schema-id": "<anonymous-schema-537>"
                       },
                       "cases": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "Optional. Number of sealed cases in the line.",
-                        "x-parser-schema-id": "<anonymous-schema-526>"
+                        "x-parser-schema-id": "<anonymous-schema-538>"
                       },
                       "sscc": {
                         "type": "string",
                         "description": "Optional. SSCC of the pallet or carton the line was received on.",
-                        "x-parser-schema-id": "<anonymous-schema-527>"
+                        "x-parser-schema-id": "<anonymous-schema-539>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-516>"
+                    "x-parser-schema-id": "<anonymous-schema-528>"
                   }
                 },
                 "x-parser-schema-id": "InboundReceivingReceiptLineReceivedEvent"
@@ -5757,46 +5884,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-528>"
+                    "x-parser-schema-id": "<anonymous-schema-540>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-529>"
+                    "x-parser-schema-id": "<anonymous-schema-541>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/inbound-receiving"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-530>"
+                    "x-parser-schema-id": "<anonymous-schema-542>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.inbound-receiving.receipt.ReceiptCartonReceived",
-                    "x-parser-schema-id": "<anonymous-schema-531>"
+                    "x-parser-schema-id": "<anonymous-schema-543>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The receipt id.",
-                    "x-parser-schema-id": "<anonymous-schema-532>"
+                    "x-parser-schema-id": "<anonymous-schema-544>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-533>"
+                    "x-parser-schema-id": "<anonymous-schema-545>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-534>"
+                    "x-parser-schema-id": "<anonymous-schema-546>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:inbound-receiving:events:ReceiptCartonReceived:v1",
-                    "x-parser-schema-id": "<anonymous-schema-535>"
+                    "x-parser-schema-id": "<anonymous-schema-547>"
                   },
                   "data": {
                     "type": "object",
@@ -5810,37 +5937,37 @@
                     "properties": {
                       "receipt_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-537>"
+                        "x-parser-schema-id": "<anonymous-schema-549>"
                       },
                       "asn_number": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-538>"
+                        "x-parser-schema-id": "<anonymous-schema-550>"
                       },
                       "sscc": {
                         "type": "string",
                         "description": "SSCC-18 of the carton.",
-                        "x-parser-schema-id": "<anonymous-schema-539>"
+                        "x-parser-schema-id": "<anonymous-schema-551>"
                       },
                       "parent_sscc": {
                         "type": "string",
                         "description": "SSCC of the pallet it arrived on, when palletised.",
-                        "x-parser-schema-id": "<anonymous-schema-540>"
+                        "x-parser-schema-id": "<anonymous-schema-552>"
                       },
                       "sealed": {
                         "type": "boolean",
                         "description": "Only a sealed carton gets a Container.",
-                        "x-parser-schema-id": "<anonymous-schema-541>"
+                        "x-parser-schema-id": "<anonymous-schema-553>"
                       },
                       "lpn": {
                         "type": "string",
                         "description": "The license plate - the SSCC, or an internal `LPN-<site>-<id>` for an unlabelled carton. Absent falls back to `sscc`.",
-                        "x-parser-schema-id": "<anonymous-schema-542>"
+                        "x-parser-schema-id": "<anonymous-schema-554>"
                       },
                       "owner_ref": {
                         "type": "string",
                         "maxLength": 64,
                         "description": "Owner of the stock; absent means fleet-owned.",
-                        "x-parser-schema-id": "<anonymous-schema-543>"
+                        "x-parser-schema-id": "<anonymous-schema-555>"
                       },
                       "contents": {
                         "type": "array",
@@ -5858,31 +5985,31 @@
                             "line_no": {
                               "type": "integer",
                               "minimum": 1,
-                              "x-parser-schema-id": "<anonymous-schema-546>"
+                              "x-parser-schema-id": "<anonymous-schema-558>"
                             },
                             "sku": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-547>"
+                              "x-parser-schema-id": "<anonymous-schema-559>"
                             },
                             "gtin": {
                               "type": "string",
                               "description": "GTIN-14 of the case; must be known to the PackagingView and belong to `sku`.",
-                              "x-parser-schema-id": "<anonymous-schema-548>"
+                              "x-parser-schema-id": "<anonymous-schema-560>"
                             },
                             "qty": {
                               "type": "integer",
                               "minimum": 1,
                               "description": "Eaches in the carton; must equal the case's units per pack.",
-                              "x-parser-schema-id": "<anonymous-schema-549>"
+                              "x-parser-schema-id": "<anonymous-schema-561>"
                             },
                             "lot": {
                               "type": "string",
-                              "x-parser-schema-id": "<anonymous-schema-550>"
+                              "x-parser-schema-id": "<anonymous-schema-562>"
                             },
                             "expiry": {
                               "type": "string",
                               "description": "YYYY-MM-DD.",
-                              "x-parser-schema-id": "<anonymous-schema-551>"
+                              "x-parser-schema-id": "<anonymous-schema-563>"
                             },
                             "condition": {
                               "type": "string",
@@ -5891,20 +6018,20 @@
                                 "Damaged"
                               ],
                               "description": "Only Good gets a Container.",
-                              "x-parser-schema-id": "<anonymous-schema-552>"
+                              "x-parser-schema-id": "<anonymous-schema-564>"
                             }
                           },
-                          "x-parser-schema-id": "<anonymous-schema-545>"
+                          "x-parser-schema-id": "<anonymous-schema-557>"
                         },
-                        "x-parser-schema-id": "<anonymous-schema-544>"
+                        "x-parser-schema-id": "<anonymous-schema-556>"
                       },
                       "received_at": {
                         "type": "string",
                         "format": "date-time",
-                        "x-parser-schema-id": "<anonymous-schema-553>"
+                        "x-parser-schema-id": "<anonymous-schema-565>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-536>"
+                    "x-parser-schema-id": "<anonymous-schema-548>"
                   }
                 },
                 "x-parser-schema-id": "InboundReceivingReceiptCartonReceivedEvent"
@@ -5978,46 +6105,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-554>"
+                    "x-parser-schema-id": "<anonymous-schema-566>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-555>"
+                    "x-parser-schema-id": "<anonymous-schema-567>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/inbound-receiving"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-556>"
+                    "x-parser-schema-id": "<anonymous-schema-568>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wms.inbound-receiving.receipt.ReceiptLineHeld",
-                    "x-parser-schema-id": "<anonymous-schema-557>"
+                    "x-parser-schema-id": "<anonymous-schema-569>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The receipt id.",
-                    "x-parser-schema-id": "<anonymous-schema-558>"
+                    "x-parser-schema-id": "<anonymous-schema-570>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-559>"
+                    "x-parser-schema-id": "<anonymous-schema-571>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-560>"
+                    "x-parser-schema-id": "<anonymous-schema-572>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:inbound-receiving:events:ReceiptLineHeld:v1",
-                    "x-parser-schema-id": "<anonymous-schema-561>"
+                    "x-parser-schema-id": "<anonymous-schema-573>"
                   },
                   "data": {
                     "type": "object",
@@ -6034,26 +6161,26 @@
                     "properties": {
                       "receipt_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-563>"
+                        "x-parser-schema-id": "<anonymous-schema-575>"
                       },
                       "asn_number": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-564>"
+                        "x-parser-schema-id": "<anonymous-schema-576>"
                       },
                       "line_no": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-565>"
+                        "x-parser-schema-id": "<anonymous-schema-577>"
                       },
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-566>"
+                        "x-parser-schema-id": "<anonymous-schema-578>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
                         "description": "The Good units held by this hold.",
-                        "x-parser-schema-id": "<anonymous-schema-567>"
+                        "x-parser-schema-id": "<anonymous-schema-579>"
                       },
                       "reason": {
                         "type": "string",
@@ -6061,22 +6188,22 @@
                           "QC_PENDING",
                           "SUSPECT"
                         ],
-                        "x-parser-schema-id": "<anonymous-schema-568>"
+                        "x-parser-schema-id": "<anonymous-schema-580>"
                       },
                       "owner_ref": {
                         "type": "string",
                         "maxLength": 64,
                         "description": "Owner of the stock; absent means fleet-owned.",
-                        "x-parser-schema-id": "<anonymous-schema-569>"
+                        "x-parser-schema-id": "<anonymous-schema-581>"
                       },
                       "held_at": {
                         "type": "string",
                         "format": "date-time",
                         "description": "Not read; StockHeld is stamped by this service's clock.",
-                        "x-parser-schema-id": "<anonymous-schema-570>"
+                        "x-parser-schema-id": "<anonymous-schema-582>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-562>"
+                    "x-parser-schema-id": "<anonymous-schema-574>"
                   }
                 },
                 "x-parser-schema-id": "InboundReceivingReceiptLineHeldEvent"
@@ -6154,46 +6281,46 @@
                 "enum": [
                   "1.0"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-571>"
+                "x-parser-schema-id": "<anonymous-schema-583>"
               },
               "id": {
                 "type": "string",
                 "description": "CloudEvents id; the dedupe key (claimed in processed_events under consumer `return-line-staged`).",
-                "x-parser-schema-id": "<anonymous-schema-572>"
+                "x-parser-schema-id": "<anonymous-schema-584>"
               },
               "source": {
                 "type": "string",
                 "enum": [
                   "/warehouse/returns-processing"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-573>"
+                "x-parser-schema-id": "<anonymous-schema-585>"
               },
               "type": {
                 "type": "string",
                 "const": "com.warehouse.wms.returns-processing.disposition.ReturnLineStaged",
-                "x-parser-schema-id": "<anonymous-schema-574>"
+                "x-parser-schema-id": "<anonymous-schema-586>"
               },
               "subject": {
                 "type": "string",
                 "description": "The disposition id (also the Kafka key).",
-                "x-parser-schema-id": "<anonymous-schema-575>"
+                "x-parser-schema-id": "<anonymous-schema-587>"
               },
               "time": {
                 "type": "string",
                 "format": "date-time",
-                "x-parser-schema-id": "<anonymous-schema-576>"
+                "x-parser-schema-id": "<anonymous-schema-588>"
               },
               "datacontenttype": {
                 "type": "string",
                 "enum": [
                   "application/json"
                 ],
-                "x-parser-schema-id": "<anonymous-schema-577>"
+                "x-parser-schema-id": "<anonymous-schema-589>"
               },
               "dataschema": {
                 "type": "string",
                 "description": "urn:warehouse:returns-processing:events:ReturnLineStaged:v1",
-                "x-parser-schema-id": "<anonymous-schema-578>"
+                "x-parser-schema-id": "<anonymous-schema-590>"
               },
               "data": {
                 "type": "object",
@@ -6212,53 +6339,53 @@
                 "properties": {
                   "receipt_id": {
                     "type": "string",
-                    "x-parser-schema-id": "<anonymous-schema-580>"
+                    "x-parser-schema-id": "<anonymous-schema-592>"
                   },
                   "line_no": {
                     "type": "integer",
                     "minimum": 1,
-                    "x-parser-schema-id": "<anonymous-schema-581>"
+                    "x-parser-schema-id": "<anonymous-schema-593>"
                   },
                   "sku": {
                     "type": "string",
                     "description": "Must be non-empty; an empty SKU is logged and committed past.",
-                    "x-parser-schema-id": "<anonymous-schema-582>"
+                    "x-parser-schema-id": "<anonymous-schema-594>"
                   },
                   "quantity": {
                     "type": "integer",
                     "minimum": 1,
                     "description": "Restockable units handed over. A value <= 0 is logged and committed past.",
-                    "x-parser-schema-id": "<anonymous-schema-583>"
+                    "x-parser-schema-id": "<anonymous-schema-595>"
                   },
                   "condition": {
                     "type": "string",
                     "const": "Good",
                     "description": "A staged return line is always Good (only a RESTOCK disposition stages one); any other value is logged and committed past.\n",
-                    "x-parser-schema-id": "<anonymous-schema-584>"
+                    "x-parser-schema-id": "<anonymous-schema-596>"
                   },
                   "received_at": {
                     "type": "string",
                     "format": "date-time",
                     "description": "When the line arrived on the return receipt; logged, not stored.",
-                    "x-parser-schema-id": "<anonymous-schema-585>"
+                    "x-parser-schema-id": "<anonymous-schema-597>"
                   },
                   "rma_id": {
                     "type": "string",
                     "description": "The RMA the line was authorized against; logged, not stored.",
-                    "x-parser-schema-id": "<anonymous-schema-586>"
+                    "x-parser-schema-id": "<anonymous-schema-598>"
                   },
                   "disposition_id": {
                     "type": "string",
                     "description": "The RESTOCK disposition this staging belongs to (the producer's idempotency key). Must be non-empty; an empty value is logged and committed past. Logged, not stored.\n",
-                    "x-parser-schema-id": "<anonymous-schema-587>"
+                    "x-parser-schema-id": "<anonymous-schema-599>"
                   },
                   "site_id": {
                     "type": "string",
                     "description": "The site the goods were received back at; logged, not stored.",
-                    "x-parser-schema-id": "<anonymous-schema-588>"
+                    "x-parser-schema-id": "<anonymous-schema-600>"
                   }
                 },
-                "x-parser-schema-id": "<anonymous-schema-579>"
+                "x-parser-schema-id": "<anonymous-schema-591>"
               }
             },
             "x-parser-schema-id": "ReturnsProcessingReturnLineStagedEvent"
@@ -6338,46 +6465,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-589>"
+                    "x-parser-schema-id": "<anonymous-schema-601>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-590>"
+                    "x-parser-schema-id": "<anonymous-schema-602>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/network-inventory-planning"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-591>"
+                    "x-parser-schema-id": "<anonymous-schema-603>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.network-inventory-planning.transfer.TransferAllocationRequested",
-                    "x-parser-schema-id": "<anonymous-schema-592>"
+                    "x-parser-schema-id": "<anonymous-schema-604>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The transfer line id (also the Kafka key and the reply-correlation key).",
-                    "x-parser-schema-id": "<anonymous-schema-593>"
+                    "x-parser-schema-id": "<anonymous-schema-605>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-594>"
+                    "x-parser-schema-id": "<anonymous-schema-606>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-595>"
+                    "x-parser-schema-id": "<anonymous-schema-607>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:network-inventory-planning:events:TransferAllocationRequested:v1",
-                    "x-parser-schema-id": "<anonymous-schema-596>"
+                    "x-parser-schema-id": "<anonymous-schema-608>"
                   },
                   "data": {
                     "type": "object",
@@ -6392,28 +6519,28 @@
                     "properties": {
                       "transfer_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-598>"
+                        "x-parser-schema-id": "<anonymous-schema-610>"
                       },
                       "transfer_line_id": {
                         "type": "string",
                         "description": "<transfer_id>:1 in v1's single-line saga; also the allocation-ledger and reply-correlation key.",
-                        "x-parser-schema-id": "<anonymous-schema-599>"
+                        "x-parser-schema-id": "<anonymous-schema-611>"
                       },
                       "origin_site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-600>"
+                        "x-parser-schema-id": "<anonymous-schema-612>"
                       },
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-601>"
+                        "x-parser-schema-id": "<anonymous-schema-613>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-602>"
+                        "x-parser-schema-id": "<anonymous-schema-614>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-597>"
+                    "x-parser-schema-id": "<anonymous-schema-609>"
                   }
                 },
                 "x-parser-schema-id": "NetworkInventoryPlanningTransferAllocationRequestedEvent"
@@ -6473,46 +6600,46 @@
                     "enum": [
                       "1.0"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-603>"
+                    "x-parser-schema-id": "<anonymous-schema-615>"
                   },
                   "id": {
                     "type": "string",
                     "description": "CloudEvents id; the dedupe key (claimed in processed_events).",
-                    "x-parser-schema-id": "<anonymous-schema-604>"
+                    "x-parser-schema-id": "<anonymous-schema-616>"
                   },
                   "source": {
                     "type": "string",
                     "enum": [
                       "/warehouse/network-inventory-planning"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-605>"
+                    "x-parser-schema-id": "<anonymous-schema-617>"
                   },
                   "type": {
                     "type": "string",
                     "const": "com.warehouse.wes.network-inventory-planning.transfer.TransferAllocationReleaseRequested",
-                    "x-parser-schema-id": "<anonymous-schema-606>"
+                    "x-parser-schema-id": "<anonymous-schema-618>"
                   },
                   "subject": {
                     "type": "string",
                     "description": "The transfer line id (also the Kafka key and the reply-correlation key).",
-                    "x-parser-schema-id": "<anonymous-schema-607>"
+                    "x-parser-schema-id": "<anonymous-schema-619>"
                   },
                   "time": {
                     "type": "string",
                     "format": "date-time",
-                    "x-parser-schema-id": "<anonymous-schema-608>"
+                    "x-parser-schema-id": "<anonymous-schema-620>"
                   },
                   "datacontenttype": {
                     "type": "string",
                     "enum": [
                       "application/json"
                     ],
-                    "x-parser-schema-id": "<anonymous-schema-609>"
+                    "x-parser-schema-id": "<anonymous-schema-621>"
                   },
                   "dataschema": {
                     "type": "string",
                     "description": "urn:warehouse:network-inventory-planning:events:TransferAllocationReleaseRequested:v1",
-                    "x-parser-schema-id": "<anonymous-schema-610>"
+                    "x-parser-schema-id": "<anonymous-schema-622>"
                   },
                   "data": {
                     "type": "object",
@@ -6529,38 +6656,38 @@
                     "properties": {
                       "transfer_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-612>"
+                        "x-parser-schema-id": "<anonymous-schema-624>"
                       },
                       "transfer_line_id": {
                         "type": "string",
                         "description": "<transfer_id>:1 in v1's single-line saga; also the allocation-ledger, release-ledger and reply-correlation key.",
-                        "x-parser-schema-id": "<anonymous-schema-613>"
+                        "x-parser-schema-id": "<anonymous-schema-625>"
                       },
                       "reservation_id": {
                         "type": "string",
                         "description": "The reservation TransferStockAllocated named; validated against the allocation ledger.",
-                        "x-parser-schema-id": "<anonymous-schema-614>"
+                        "x-parser-schema-id": "<anonymous-schema-626>"
                       },
                       "origin_site_id": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-615>"
+                        "x-parser-schema-id": "<anonymous-schema-627>"
                       },
                       "sku": {
                         "type": "string",
-                        "x-parser-schema-id": "<anonymous-schema-616>"
+                        "x-parser-schema-id": "<anonymous-schema-628>"
                       },
                       "quantity": {
                         "type": "integer",
                         "minimum": 1,
-                        "x-parser-schema-id": "<anonymous-schema-617>"
+                        "x-parser-schema-id": "<anonymous-schema-629>"
                       },
                       "reason": {
                         "type": "string",
                         "description": "Why the transfer is being cancelled after allocation; carried through onto the released fact.",
-                        "x-parser-schema-id": "<anonymous-schema-618>"
+                        "x-parser-schema-id": "<anonymous-schema-630>"
                       }
                     },
-                    "x-parser-schema-id": "<anonymous-schema-611>"
+                    "x-parser-schema-id": "<anonymous-schema-623>"
                   }
                 },
                 "x-parser-schema-id": "NetworkInventoryPlanningTransferAllocationReleaseRequestedEvent"
@@ -6627,13 +6754,13 @@
                   "type": "string",
                   "description": "Fixed event type for LocationRecorded.",
                   "const": "com.warehouse.wms.inventory-storage.stock.LocationRecorded",
-                  "x-parser-schema-id": "<anonymous-schema-620>"
+                  "x-parser-schema-id": "<anonymous-schema-632>"
                 },
                 "dataschema": {
                   "type": "string",
                   "description": "Reserved for if LocationRecorded is ever published; it is in-process only today.",
                   "pattern": "^urn:warehouse:inventory-storage:events:LocationRecorded:v1$",
-                  "x-parser-schema-id": "<anonymous-schema-621>"
+                  "x-parser-schema-id": "<anonymous-schema-633>"
                 },
                 "data": {
                   "type": "object",
@@ -6646,18 +6773,18 @@
                     "stock_unit_id": {
                       "type": "string",
                       "description": "Identifier of the StockUnit whose location is now known.",
-                      "x-parser-schema-id": "<anonymous-schema-623>"
+                      "x-parser-schema-id": "<anonymous-schema-635>"
                     },
                     "bin_id": {
                       "type": "string",
                       "description": "The bin that authoritatively holds that StockUnit.",
-                      "x-parser-schema-id": "<anonymous-schema-624>"
+                      "x-parser-schema-id": "<anonymous-schema-636>"
                     }
                   },
-                  "x-parser-schema-id": "<anonymous-schema-622>"
+                  "x-parser-schema-id": "<anonymous-schema-634>"
                 }
               },
-              "x-parser-schema-id": "<anonymous-schema-619>"
+              "x-parser-schema-id": "<anonymous-schema-631>"
             }
           ],
           "x-parser-schema-id": "LocationRecordedEvent"
@@ -6710,7 +6837,8 @@
       "InboundReceivingReceiptCartonReceived": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[1]",
       "ProductMasterProductPackLevelDeclared": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[1]",
       "ProductMasterProductPackLevelRetired": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[2]",
-      "FulfillmentTaskCompleted": "$ref:$.channels.warehouse.fulfillment.events.publish.message",
+      "FulfillmentPickShortReported": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[1]",
+      "FulfillmentTaskCompleted": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[0]",
       "InboundReceivingReceiptLineReceived": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[0]",
       "ReturnsProcessingReturnLineStaged": "$ref:$.channels.warehouse.returns-processing.events.publish.message",
       "NetworkInventoryPlanningTransferAllocationRequested": "$ref:$.channels.warehouse.network-inventory-planning.events.publish.message.oneOf[0]",
@@ -6743,7 +6871,8 @@
       "FacilityLayoutLocationSlotTakenOutOfServiceEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[4].payload",
       "FacilityLayoutLocationSlotReturnedToServiceEvent": "$ref:$.channels.warehouse.facility.events.publish.message.oneOf[5].payload",
       "ProductMasterProductClassifiedEvent": "$ref:$.channels.warehouse.product-master.events.publish.message.oneOf[0].payload",
-      "FulfillmentTaskCompletedEvent": "$ref:$.channels.warehouse.fulfillment.events.publish.message.payload",
+      "FulfillmentPickShortReportedEvent": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[1].payload",
+      "FulfillmentTaskCompletedEvent": "$ref:$.channels.warehouse.fulfillment.events.publish.message.oneOf[0].payload",
       "InboundReceivingReceiptLineReceivedEvent": "$ref:$.channels.warehouse.inbound-receiving.events.publish.message.oneOf[0].payload",
       "ContainerRegisteredEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[12].payload",
       "ContainerStowedEvent": "$ref:$.channels.warehouse.inventory.events.subscribe.message.oneOf[13].payload",
