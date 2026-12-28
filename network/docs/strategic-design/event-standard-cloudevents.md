@@ -36,7 +36,7 @@ Tiers (the `<tier>` segment):
 | --- | --- |
 | `commerce` | `offer-availability`, `delivery-promise`, `customer-ordering`, `order-sourcing`, `customer-returns` |
 | `logistics` | `node-topology`, `linehaul-transportation`, `last-mile-delivery`, `shipping-and-tracking` |
-| `partner` | `vendor-connectivity`, `node-performance`, `seller-inbound` |
+| `partner` | `vendor-connectivity`, `node-performance`, `seller-inbound`, `partner-onboarding` |
 
 **Release marks.** `release: develop` on a published or consumed event means the code is merged to the repository's develop branch and is in no release tag (checked 2026-12-27). Aggregate, policy and business texts say "Unreleased" for the same state. No mark means released. Released does not mean deployed.
 
@@ -296,6 +296,18 @@ Topic `retailnetwork.customer-returns.events`.
 | `ReturnLabelIssued` | `com.retailnetwork.commerce.customer-returns.returnauthorization.ReturnLabelIssued` | `vendor-connectivity` |
 | `ReturnCompleted` | `com.retailnetwork.commerce.customer-returns.returnauthorization.ReturnCompleted` | `offer-availability` |
 | `ReturnCancelled` | `com.retailnetwork.commerce.customer-returns.returnauthorization.ReturnCancelled` | `vendor-connectivity` |
+
+### `partner-onboarding`
+
+Topic `retailnetwork.partner-onboarding.events`.
+
+| Event | CloudEvents type | Consumers |
+| --- | --- | --- |
+| `PartnerApplicationSubmitted` (unreleased) | `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationSubmitted` | - |
+| `PartnerApplicationReviewStarted` (unreleased) | `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationReviewStarted` | - |
+| `PartnerApplicationApproved` (unreleased) | `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved` | `seller-inbound`, `vendor-connectivity` |
+| `PartnerApplicationRejected` (unreleased) | `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationRejected` | - |
+| `PartnerApplicationWithdrawn` (unreleased) | `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationWithdrawn` | - |
 
 ## Reason vocabularies
 
@@ -722,4 +734,6 @@ Appears in: `ReturnCancelled.reason`.
 | --- | --- |
 | `SHOPPER_REQUESTED` | The shopper cancelled while the authorization was AUTHORIZED. |
 | `EXPIRED` | The authorization passed its expiry and was cancelled on the next touch. |
+
+Contexts that own no closed reason vocabulary (their reason fields, if any, are free text): `partner-onboarding`.
 

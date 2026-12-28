@@ -2541,10 +2541,10 @@
       }
     },
     "warehouse.workforce-scheduling.events": {
-      "description": "workforce-scheduling's integration topic (its ADR 0009; the\n`QualificationTopic` constant in\n`internal/adapters/inbound/kafka/qualification_consumer.go`), CONSUMED by\nthis service, not published: `source=/warehouse/workforce-scheduling`,\nkey and `subject` = the associate id. This service acts ONLY on\n`QualificationGranted` and `QualificationRevoked` (ADR 0047) and commits\npast every other type on the topic (`ShiftScheduled`, `ShiftCancelled`).\nThe consumer runs in `cmd/workforce` only, on the STABLE, shared consumer\ngroup of the OPTIONAL `QUALIFICATION_CONSUMER_GROUP` (unset = the\nconsumer is off), starting a new group at the earliest offset;\n`cmd/mcp` and `cmd/a2a` read the copy and never consume. This channel\nmirrors workforce-scheduling's own apis/asyncapi.yaml read-only, which is\npinned in `contracts/pinned.json`.\n",
+      "description": "workforce-scheduling's integration topic (its ADR 0009; the\n`QualificationTopic` and `WorkRuleTopic` constants in\n`internal/adapters/inbound/kafka/qualification_consumer.go` and\n`work_rule_consumer.go`), CONSUMED by this service, not published:\n`source=/warehouse/workforce-scheduling`. Key and `subject` = the associate\nid for the qualification messages and the site code for\n`WorkRulePolicyChanged`. TWO consumers read the topic, each on its own\ngroup, and each commits past every type it does not act on: the\nqualification consumer acts ONLY on `QualificationGranted` and\n`QualificationRevoked` (ADR 0047), the work-rule consumer ONLY on\n`WorkRulePolicyChanged` (ADR 0051). The other types of the topic\n(`ShiftScheduled`, `ShiftCancelled`, `SchedulePublished`,\n`AssociateScheduled`, `AssociateUnscheduled`, `CoverageGapDetected`,\n`ScheduleAdherenceMissed`, `TimeOffApproved`, `FlexOfferOpened`,\n`FlexOfferAccepted`, `FlexOfferClosed`) are deliberately ignored.\nBoth consumers run in `cmd/workforce` only, on STABLE, shared consumer\ngroups: the OPTIONAL `QUALIFICATION_CONSUMER_GROUP` and the OPTIONAL\n`WORK_RULE_CONSUMER_GROUP` (unset = that consumer is off), starting a new\ngroup at the earliest offset; `cmd/mcp` and `cmd/a2a` read the copies and\nnever consume. This channel mirrors workforce-scheduling's own\napis/asyncapi.yaml read-only, which is pinned in `contracts/pinned.json`.\n\nThe operation below describes the qualification consumer; the work-rule\nconsumer is described in the description of `WorkRulePolicyChanged`.\n",
       "subscribe": {
         "operationId": "consumeWorkforceSchedulingEvents",
-        "summary": "Keep the local copy of the associates' qualifications current.",
+        "summary": "Keep the local copies of the associates' qualifications and of the sites' work-rule policy current.",
         "description": "Upsert `associate_qualifications` (one row per `associate_id` and\n`qualification`, the name compared byte for byte: never trimmed,\nnever case-folded, never normalised) only when the message's\n`version` is greater than the one held FOR THAT NAME; an equal or lower\nversion is a no-op. `version` belongs to the producer's whole work\nprofile, so a lower-versioned grant of another name is still news and\nthe versions received are not consecutive. A `QualificationRevoked`\nthat arrives before its grant is stored as a tombstone at its version:\na later grant of a lower or equal version is refused, a higher one\ngrants again. A qualification expires by its dates: nothing is\npublished when `valid_until` passes, and the AssignLabor gate compares\nthe window (both ends inclusive; `valid_until` absent = does not\nexpire) with the UTC day of its clock, an interim limit until the\ngate takes the shift's local date (ADR 0047). The claim on the\nCloudEvents `id` and the upsert commit in one transaction, so a\nredelivery is a no-op. A message that is not a valid CloudEvents 1.0\nevent or that breaks the contract (a `dataschema` other than the v1\nURN of its own type, a subject that is not the associate id, a name or\nan associate id that is not 1-64 bytes of text without a control\ncharacter or U+FFFD, a version outside 1..2147483647, a grant without\na valid `valid_from`, an inverted window) is dead-lettered at once to\n`warehouse.workforce-scheduling.events.dlq`, counted as poison and\ncommitted past. A failure that is not the message's fault (the\ndatabase is unreachable) is retried with a capped backoff and the\noffset stays uncommitted: it is never dead-lettered. Read by the AssignLabor gate\n(POST /associates/{id}/assignments), which accepts the union of this\ncopy and the deprecated certification list.\n",
         "tags": [
           {
@@ -2844,6 +2844,180 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "WorkRulePolicyChanged",
+              "title": "Work Rule Policy Changed (from workforce-scheduling, consumed)",
+              "summary": "The work rules of a site were defined, or changed.",
+              "description": "CONSUMED, not produced (ADR 0051). Pinned by workforce-scheduling's\napis/asyncapi.yaml: type\n`com.warehouse.wms.workforce-scheduling.workrulepolicy.WorkRulePolicyChanged`\n(the producer's subdomain segment is `wms`, its entity segment one word),\n`source=/warehouse/workforce-scheduling`, subject and Kafka key = the site\ncode, dataschema\n`urn:warehouse:workforce-scheduling:events:WorkRulePolicyChanged:v1`. The\nwhole policy of the site and the `version` the command produced.\n\nThe work-rule consumer (`cmd/workforce` only, group\n`WORK_RULE_CONSUMER_GROUP`, optional: unset = off) keeps ONE value per\nsite, `max_shift_minutes`, in `site_work_rule_policy`, only when the\nmessage's `version` is greater than the one held for that site (the\nsite compared byte for byte); an equal or lower version is a no-op. The\nclaim on the CloudEvents `id` and the upsert commit in one transaction,\nso a redelivery is a no-op. The other four values are required by the\nproducer and deliberately not read or kept. A message that is not a valid\nCloudEvents 1.0 event or that breaks the contract (a `dataschema` other\nthan the v1 URN of its own type, a subject that is not the site, a site\nthat is not 1-64 bytes of text without a control character or U+FFFD, a\n`max_shift_minutes` outside the producer's documented 60..960, a version\noutside 1..2147483647) is dead-lettered at once to\n`warehouse.workforce-scheduling.events.dlq`, counted as poison and\ncommitted past; a failure that is not the message's fault (the database is\nunreachable) is retried with a capped backoff, never dead-lettered.\n\nThe value is the per-shift hours cap of the site: the policy is\nauthoritative when this context holds one for the site, including when it\nis larger than `MAX_HOURS_PER_SHIFT`; that environment variable is the\nfallback for a site with no policy and for an associate with no\n`siteCode`.\n",
+              "contentType": "application/cloudevents+json",
+              "tags": [
+                {
+                  "name": "workforce-scheduling",
+                  "description": "Consumed from workforce-scheduling."
+                }
+              ],
+              "payload": {
+                "type": "object",
+                "description": "CloudEvents 1.0 envelope of workforce-scheduling's WorkRulePolicyChanged, as\nconsumed here (not composed from CloudEventBase, whose `source` is this\nservice's own). Snake_case data, pinned by workforce-scheduling's\napis/asyncapi.yaml.\n",
+                "required": [
+                  "specversion",
+                  "id",
+                  "source",
+                  "type",
+                  "subject",
+                  "time",
+                  "datacontenttype",
+                  "dataschema",
+                  "data"
+                ],
+                "properties": {
+                  "specversion": {
+                    "type": "string",
+                    "enum": [
+                      "1.0"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-237>"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "CloudEvents id; the consumer's claim (dedupe) key.",
+                    "x-parser-schema-id": "<anonymous-schema-238>"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "/warehouse/workforce-scheduling"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-239>"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "com.warehouse.wms.workforce-scheduling.workrulepolicy.WorkRulePolicyChanged",
+                    "x-parser-schema-id": "<anonymous-schema-240>"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The site code (also the Kafka key).",
+                    "x-parser-schema-id": "<anonymous-schema-241>"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-parser-schema-id": "<anonymous-schema-242>"
+                  },
+                  "datacontenttype": {
+                    "type": "string",
+                    "enum": [
+                      "application/json"
+                    ],
+                    "x-parser-schema-id": "<anonymous-schema-243>"
+                  },
+                  "dataschema": {
+                    "type": "string",
+                    "description": "urn:warehouse:workforce-scheduling:events:WorkRulePolicyChanged:v1",
+                    "x-parser-schema-id": "<anonymous-schema-244>"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "site",
+                      "max_shift_minutes",
+                      "min_rest_minutes",
+                      "max_weekly_minutes",
+                      "max_consecutive_days",
+                      "publish_notice_days",
+                      "version",
+                      "occurred_at"
+                    ],
+                    "properties": {
+                      "site": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "The site code (1 to 64 bytes); equal to the subject. Compared byte for byte.",
+                        "x-parser-schema-id": "<anonymous-schema-246>"
+                      },
+                      "max_shift_minutes": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 960,
+                        "description": "The longest shift the site accepts, in minutes. Kept; it is the per-shift hours cap of the site (minutes / 60 hours). A value outside 60..960, the producer's documented range, is dead-lettered.",
+                        "x-parser-schema-id": "<anonymous-schema-247>"
+                      },
+                      "min_rest_minutes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2880,
+                        "description": "Not kept by this service.",
+                        "x-parser-schema-id": "<anonymous-schema-248>"
+                      },
+                      "max_weekly_minutes": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 10080,
+                        "description": "Not kept by this service.",
+                        "x-parser-schema-id": "<anonymous-schema-249>"
+                      },
+                      "max_consecutive_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31,
+                        "description": "Not kept by this service.",
+                        "x-parser-schema-id": "<anonymous-schema-250>"
+                      },
+                      "publish_notice_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 60,
+                        "description": "Not kept by this service.",
+                        "x-parser-schema-id": "<anonymous-schema-251>"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The version of the policy after the command; the copy applies it only when greater than the one held for the site.",
+                        "x-parser-schema-id": "<anonymous-schema-252>"
+                      },
+                      "occurred_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Not kept by this service.",
+                        "x-parser-schema-id": "<anonymous-schema-253>"
+                      }
+                    },
+                    "x-parser-schema-id": "<anonymous-schema-245>"
+                  }
+                },
+                "x-parser-schema-id": "WorkRulePolicyChangedEvent"
+              },
+              "examples": [
+                {
+                  "name": "defined",
+                  "payload": {
+                    "specversion": "1.0",
+                    "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e08",
+                    "source": "/warehouse/workforce-scheduling",
+                    "type": "com.warehouse.wms.workforce-scheduling.workrulepolicy.WorkRulePolicyChanged",
+                    "subject": "WH1",
+                    "datacontenttype": "application/json",
+                    "dataschema": "urn:warehouse:workforce-scheduling:events:WorkRulePolicyChanged:v1",
+                    "time": "2026-12-01T12:00:00Z",
+                    "data": {
+                      "site": "WH1",
+                      "max_shift_minutes": 600,
+                      "min_rest_minutes": 660,
+                      "max_weekly_minutes": 2880,
+                      "max_consecutive_days": 6,
+                      "publish_notice_days": 14,
+                      "version": 1,
+                      "occurred_at": "2026-12-01T12:00:00Z"
+                    }
+                  }
+                }
+              ]
             }
           ]
         }
@@ -2874,7 +3048,8 @@
       "ProcessPathDeactivated": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[2]",
       "LabourPlanCommitted": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0]",
       "QualificationGranted": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[0]",
-      "QualificationRevoked": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[1]"
+      "QualificationRevoked": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[1]",
+      "WorkRulePolicyChanged": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[2]"
     },
     "schemas": {
       "CloudEventBase": "$ref:$.channels.warehouse.workforce.events.subscribe.message.oneOf[0].payload.allOf[0]",
@@ -2901,6 +3076,7 @@
       "ProcessPathDeactivatedEvent": "$ref:$.channels.warehouse.process-path-management.events.subscribe.message.oneOf[2].payload",
       "LabourPlanCommittedEvent": "$ref:$.channels.warehouse.warehouse-planning.events.subscribe.message.oneOf[0].payload",
       "QualificationGrantedEvent": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[0].payload",
+      "WorkRulePolicyChangedEvent": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[2].payload",
       "QualificationRevokedEvent": "$ref:$.channels.warehouse.workforce-scheduling.events.subscribe.message.oneOf[1].payload"
     }
   },

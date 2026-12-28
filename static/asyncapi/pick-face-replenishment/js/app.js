@@ -237,7 +237,6 @@
               ]
             },
             {
-              "x-no-consumer-reason": "wes-work-planning will consume it to move the pending work unit's cutoff (EP-16 task A2)",
               "name": "ReplenishmentPriorityRaised",
               "title": "Replenishment priority raised",
               "summary": "The pick face of an open request emptied; the request is now URGENT.",

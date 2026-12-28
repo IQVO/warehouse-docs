@@ -36,6 +36,7 @@ flowchart TB
         direction TB
         V["Vendor Integration"]:::sup
         N["Node Performance Management"]:::sup
+        B["Partner Onboarding"]:::sup
     end
 ```
 
@@ -54,6 +55,7 @@ Generic.
 | Network Logistics | Shipping and Tracking | issue labels and tracking numbers; consolidate scans into a journey; raise exceptions on silence | `shipping-and-tracking` |
 | Partner Management | Vendor Integration | onboard vendors; publish the Vendor API; issue purchase orders; enforce fill-or-kill and the ack window; process asynchronous transactions; rate-limit | `vendor-connectivity` |
 | Partner Management | Node Performance Management | record observations; compute rolling scorecards; grade nodes; alert on thresholds | `node-performance` |
+| Partner Management | Partner Onboarding | take applications; review them; approve or reject; publish the decision | `partner-onboarding` |
 | Partner Management | Seller Inbound | onboard sellers; plan inbound shipments in eaches; validate case-packed cartons; issue SSCCs and labels; reconcile receipts and record discrepancies | `seller-inbound` |
 | Commerce | Returns | authorize the return of a shipped or delivered group; decide the disposition (keep, nearest returns centre, origin node); link reverse labels; close on the graded outcome | `customer-returns` |
 
@@ -71,3 +73,4 @@ Generic.
 | Selection and Availability | low-medium | medium | build lean |
 | Order Capture | low | low | keep thin or buy |
 | Shipping and Tracking | low | low | buy or keep thin |
+| Partner Onboarding | low | low | keep thin |

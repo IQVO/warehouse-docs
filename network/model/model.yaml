@@ -5,9 +5,10 @@
 # ubiquitous-language term printed on the site must exist here first.
 # Pages derive from it; they never introduce a new message or edge.
 #
-# Status: AS BUILT for all twelve services (seller-inbound included since its
+# Status: AS BUILT for all thirteen services (seller-inbound included since its
 # develop branch carries cmd/api, cmd/mcp and apis/; re-checked 2026-10-26;
-# customer-returns, the twelfth, added from its develop branch on 2026-11-16).
+# customer-returns, the twelfth, added from its develop branch on 2026-11-16;
+# partner-onboarding, the thirteenth, added from its develop branch on 2026-12-27).
 # The events, fields, consumers, routes and reason vocabularies below were
 # checked against each service's specification and code on origin/develop;
 # identifiers (Go-style Err... names, REST paths, CloudEvents types) are the
@@ -58,7 +59,7 @@ conventions:
     tiers:
       commerce: [offer-availability, delivery-promise, customer-ordering, order-sourcing, customer-returns]
       logistics: [node-topology, linehaul-transportation, last-mile-delivery, shipping-and-tracking]
-      partner: [vendor-connectivity, node-performance, seller-inbound]
+      partner: [vendor-connectivity, node-performance, seller-inbound, partner-onboarding]
   integration_rules:
     - Every context owns its database; no shared tables.
     - Every published event leaves through a transactional outbox.
@@ -1436,6 +1437,7 @@ contexts:
       - {name: CatalogPackagingView, source: "offer-availability CatalogItemPackagingDeclared, CatalogItemPackLevelRetired"}
       - {name: ReturnAdviceView, source: "customer-returns ReturnAuthorized (creates the advice), ReturnLabelIssued (appends a tracking number it has not seen), ReturnCancelled (table vendor_return_advices, consumer group env CUSTOMER_RETURNS_CONSUMER_GROUP). The advice's node is the event's destinationNodeId, else originNodeId; its vendorId is that node's operator vendor from VendorNodeView, never from the event; an advice whose node the view does not know, or whose node has no operator vendor, is counted and skipped. States AUTHORIZED, CANCELLED, OUTCOME_RECORDED: this context's vocabulary, customer-returns' own states are not mirrored. The view only moves forward, whatever the arrival order; readyAt is the authorization's authorizedAt (vendor-connectivity ADR 0014)"}
     policies:
+      - {name: OnboardVendorOnApproval, rule: "on PartnerApplicationApproved with the VENDOR lane, onboard the vendor with vendorId = partnerId, name = legalName and ackWindowMinutes, publishing VendorOnboarded; an account that already exists is left unchanged (vendor-connectivity ADR 0020). Unreleased"}
       - {name: IssueOnRelease, rule: "on FulfillmentReleasedToNode for a VENDOR node, issue a purchase order (poNumber is idempotent on assignmentId + releaseNo)"}
       - {name: PurchaseOrderOfMergedRelease, rule: "a merged FulfillmentReleasedToNode (carrier id, the union lines in member order with no lineNo, an optional members array and a per-line assignmentId) needs no code change: the tolerant decoder ignores members and the per-line assignmentId, so ONE purchase order is issued under the carrier's assignmentId, orderId, groupNo and tier, its lines are numbered by position (1..n), a listingId that two members both ordered appears on two lines (duplicates are legal) and each line keeps its own ownerRef. The release carries the carrier's fulfilment class (STANDARD for a consolidated group), so the tier validator never sees a fifth tier. The vendor sees one package; the Vendor API is unchanged (vendor-connectivity ADR 0013)"}
       - {name: CancelOnReleaseWithdrawn, rule: "on FulfillmentReleaseWithdrawn (assignmentId, releaseNo, orderId, groupNo, reason, withdrawnAt) look the order up by (assignmentId, releaseNo), never by the latest release, so a withdraw that arrives after the carrier was released again cannot cancel the new order: not found is a no-op; an ISSUED order is cancelled (CancelPurchaseOrder) with the reason 'release withdrawn: ' + the event reason (sanitised and capped at 200 characters like every cancel reason) and raises PurchaseOrderCancelled in the same transaction; any other state is logged at INFO and acknowledged (ErrCancelAfterAcknowledgement when the order is past acknowledgement, ErrIllegalTransition for expired or cancelled; ADR 0013 words rejected as ErrIllegalTransition, the code answers ErrCancelAfterAcknowledgement). The reason is carried as an opaque string; this context does not branch on it. The existing FulfillmentCancelled policy cannot serve because a withdrawn release does not cancel the carrier assignment, which is released again under the next release number (vendor-connectivity ADR 0013)"}
@@ -1448,6 +1450,7 @@ contexts:
       - {name: ReturnAdvicePoll, rule: "GET /vendor/return-advices answers the AUTHORIZED advices of the vendor's nodes, oldest first, keyset-paged by (readyAt, authorizationId) with cursor and limit; readyAfter compares with readyAt; a nodeId of another vendor is node-not-owned-by-vendor. An advice leaves the poll when its outcome is recorded or customer-returns cancels the authorization. GET /vendor/return-advices/{authorizationId} also answers a closed advice (CANCELLED or OUTCOME_RECORDED); an advice of another vendor's node, or unknown, is not-found (vendor-connectivity ADR 0014)"}
       - {name: SimulationKnobs, rule: "TX_PROCESSING_DELAY, TX_FAILURE_RATE, RATE_LIMIT_RPS, PO_REDELIVERY_RATE; all default to well-behaved"}
     inbound:
+      - {from: partner-onboarding, type: evt, channel: "Kafka retailnetwork.partner-onboarding.events (APPLICATION_CONSUMER_GROUP)", message: PartnerApplicationApproved, relationship: Conformist}
       - {from: "network-fulfillment (warehouse-systems, vendor V-WS)", type: cmd, channel: "Vendor API POST /vendor/nodes, PUT /vendor/nodes/{nodeId}/profile, POST /vendor/inventory, POST /vendor/acknowledgements, POST /vendor/shipping-labels, POST /vendor/shipment-confirmations, POST /vendor/inbound-receipts", routes: ["POST /vendor/nodes", "PUT /vendor/nodes/{nodeId}/profile", "POST /vendor/inventory", "POST /vendor/acknowledgements", "POST /vendor/shipping-labels", "POST /vendor/shipment-confirmations", "POST /vendor/inbound-receipts"], message: "RegisterVendorNode, DeclareNodeProfile, SubmitInventory, SubmitAcknowledgement, RequestLabel, SubmitShipmentConfirmation, SubmitInboundReceipt", relationship: "OHS + PL (downstream is Conformist + ACL)"}
       - {from: "network-fulfillment (warehouse-systems, vendor V-WS)", type: qry, channel: "Vendor API GET /vendor/purchase-orders, GET /vendor/purchase-orders/{poNumber}, GET /vendor/transactions/{transactionId}, GET /vendor/nodes, GET /vendor/nodes/{nodeId}, GET /vendor/nodes/{nodeId}/scorecard, GET /vendor/inbound-shipments, GET /vendor/inbound-shipments/{shipmentId}", routes: ["GET /vendor/purchase-orders", "GET /vendor/purchase-orders/{poNumber}", "GET /vendor/transactions/{transactionId}", "GET /vendor/nodes", "GET /vendor/nodes/{nodeId}", "GET /vendor/nodes/{nodeId}/scorecard", "GET /vendor/inbound-shipments", "GET /vendor/inbound-shipments/{shipmentId}"], message: "PollPurchaseOrders, GetPurchaseOrder, GetTransaction, ListVendorNodes, GetNode, GetScorecard, PollInboundShipments, GetInboundShipment", relationship: "OHS + PL"}
       # caller: a vendor's returns-centre system through the Vendor API; the fleet's network-fulfillment (vendor V-WS) has no client for these three routes on its develop
@@ -1507,6 +1510,7 @@ contexts:
           - {value: CANNOT_MEET_SHIP_BY, meaning: "The node cannot hand the package over by the required ship-by instant."}
           - {value: DISCONTINUED, meaning: "The item is discontinued at the node."}
     consumes:
+      - {event: PartnerApplicationApproved, from: partner-onboarding, release: develop}
       - {event: FulfillmentReleasedToNode, from: order-sourcing}
       - {event: FulfillmentCancelled, from: order-sourcing}
       - {event: FulfillmentReleaseWithdrawn, from: order-sourcing}
@@ -2396,6 +2400,7 @@ contexts:
       - {name: InboundCapacityAllocations, source: "own write-side bookkeeping (table inbound_capacity_allocations, keyed sellerId, month as a YYYY-MM calendar key, nodeId): the dm3 the seller's DRAFT and CONFIRMED plans promise to the node. CreateInboundPlan reserves, CancelInboundPlan releases, confirmation keeps the hold; a reservation lives in the calendar month of the plan's createdAt, so the month rolls over in the key. Maintained transactionally by the use cases: not an aggregate, raises no event, rebuilt by nothing. Read at GET /sellers/{sellerId}/capacity-allocations (seller-inbound ADR 0015)"}
       - {name: SellerScorecard, source: "own facts only (no consumer, no event): one row per closed shipment and one per InboundDiscrepancyRecorded or SellerComplianceViolationRecorded, written in the receipt's unit of work (seller-inbound ADR 0005)"}
     policies:
+      - {name: OnboardSellerOnApproval, rule: "on PartnerApplicationApproved with the SELLER lane, onboard the seller with sellerId = partnerId and name = legalName, publishing SellerOnboarded; an account that already exists is left unchanged (seller-inbound ADR 0028). Unreleased"}
       - {name: CaseLevelAtAddCarton, rule: "CreateInboundPlan does not read CatalogPackagingView: whether a CASE_PACKED item has an active CASE level is enforced on AddCarton (ErrCaseQtyMismatchesGtin), not when the plan is created"}
       - {name: SsccIssuance, rule: "a carton added with an sscc is accepted only if valid and unique network-wide; a carton added without one gets an SSCC issued from the network's GS1 company prefix; either way a Label is returned"}
       - {name: NodeMustBeAbleToReceive, rule: "the destination node, its INBOUND capability, acceptsPallets and carton limits are read from NodeInboundView; a node that is not ACTIVE receives nothing; a node whose profile declares no inbound limits is treated as accepting cartons with limits unchecked"}
@@ -2407,6 +2412,7 @@ contexts:
       - {name: ReceivedStockPerItem, rule: "when a shipment closes, InboundShipmentReceived carries received[{catalogItemId?, gtin, qtyEaches}]: only manifest cartons answered RECEIVED count (discrepant or not; MISSING, DAMAGED and UNEXPECTED do not); a counted carton uses the vendor's counted quantities, otherwise its manifest contents, both already in eaches; the gtin is the EACH-level GTIN when CatalogPackagingView resolves the childGtin chain, else the carton GTIN; catalogItemId is omitted when unresolved; summed per published gtin, zero lines omitted, sorted by gtin, always present (an empty array is legal). Events closed before the change carry no received (seller-inbound ADR 0014, gap G51)"}
       - {name: RecordDiscrepancies, rule: "a MISSING, UNEXPECTED or DAMAGED carton, or a received quantity different from the manifest, raises InboundDiscrepancyRecorded; each complianceCode on the receipt raises SellerComplianceViolationRecorded; the manifest is never edited"}
     inbound:
+      - {from: partner-onboarding, type: evt, channel: "Kafka retailnetwork.partner-onboarding.events (APPLICATION_CONSUMER_GROUP)", message: PartnerApplicationApproved, relationship: Conformist}
       - {from: seller / seller portal, type: cmd, channel: "REST POST /sellers", routes: ["POST /sellers"], message: OnboardSeller, relationship: OHS}
       - {from: network partner managers (human), type: cmd, channel: "REST POST /sellers/{sellerId}/suspensions, POST /sellers/{sellerId}/reinstatements", routes: ["POST /sellers/{sellerId}/suspensions", "POST /sellers/{sellerId}/reinstatements"], message: "SuspendSeller, ReinstateSeller", relationship: UI}
       - {from: seller / seller portal, type: cmd, channel: "REST POST /inbound-plans, POST /inbound-plans/{planId}/confirmations, POST /inbound-plans/{planId}/cancellations", routes: ["POST /inbound-plans", "POST /inbound-plans/{planId}/confirmations", "POST /inbound-plans/{planId}/cancellations"], message: "CreateInboundPlan, ConfirmInboundPlan, CancelInboundPlan", relationship: OHS}
@@ -2482,6 +2488,7 @@ contexts:
           - {value: WATCH, meaning: "Receipt accuracy below 0.98, or at least 0.5 discrepancies per shipment, or at least one compliance violation."}
           - {value: AT_RISK, meaning: "Receipt accuracy below 0.90, or at least 2.0 discrepancies per shipment, or at least five compliance violations."}
     consumes:
+      - {event: PartnerApplicationApproved, from: partner-onboarding, release: develop}
       - {event: InboundReceiptSubmitted, from: vendor-connectivity}
       - {event: NodeRegistered, from: node-topology}
       - {event: NodeOperationalProfileDeclared, from: node-topology}
@@ -2697,6 +2704,86 @@ contexts:
       - {term: Order Group View, definition: "The local, event-fed copy of an order group's status, destination postal prefix and placed lines; the only source of whether a group may be returned.", code: "network.OrderGroup"}
       - {term: Returns Network View, definition: "The local, event-fed copy of the returns centres, the region of each postal prefix and the node that fulfilled each group.", code: "network.Node, network.PrefixAssignment, network.GroupOrigin"}
 
+  # as built (partner-onboarding ADRs 0001 to 0004, apis/openapi.yaml and apis/asyncapi.yaml on origin/develop, read 2026-12-27).
+  - id: partner-onboarding
+    name: Partner Onboarding
+    code: PO
+    tier: partner
+    classification: Supporting
+    chart: {differentiation: 0.20, complexity: 0.18, evolution: Custom-built}
+    business_model: Supply enabler (a partner joins only after a review and a decision)
+    purpose: >-
+      The step before an account exists: a company applies to work with the
+      network as a seller, a vendor or both, and a network partner manager
+      reviews the application and approves or rejects it. It creates no
+      account and calls no neighbour: it publishes what was decided, and
+      seller-inbound and vendor-connectivity create their own accounts from
+      the approval. The manager-only onboardSeller and onboardVendor commands
+      of those contexts stay as they are.
+    roles: [Execution (applications and their review), Gateway for applicants (Open Host Service)]
+    business_decisions:
+      - "One application per requested account id: at most one application of a partnerId is SUBMITTED, UNDER_REVIEW or APPROVED; a rejected or withdrawn one frees the id."
+      - "Lanes decide who acts on an approval: SELLER makes seller-inbound onboard a seller, VENDOR makes vendor-connectivity onboard a vendor. ackWindowMinutes (60 to 1440) is required with VENDOR and refused without it."
+      - A rejection needs a reason of at most 200 characters; an approval or a rejection needs a review first.
+      - Repeating a command already in effect changes nothing and publishes nothing; every other forbidden transition is refused.
+      - Contact data is fictional study data. The single-application read returns it; it is in no event, no log line and no list row.
+      - "Out of scope for now: an MCP server, an A2A agent, a console web remote and an analytics read side (service ADR 0001)."
+    aggregates:
+      - name: PartnerApplication
+        root_id: applicationId
+        description: "One company's request to become a partner: the requested account id, the legal name, contact data, country, lanes, agreement version and the decision."
+        states: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, WITHDRAWN]
+        transitions:
+          - [SUBMITTED, UNDER_REVIEW, StartApplicationReview]
+          - [UNDER_REVIEW, APPROVED, ApproveApplication]
+          - [UNDER_REVIEW, REJECTED, RejectApplication]
+          - [SUBMITTED, WITHDRAWN, WithdrawApplication]
+          - [UNDER_REVIEW, WITHDRAWN, WithdrawApplication]
+        value_objects:
+          - "PartnerId (^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$; becomes the sellerId or vendorId)"
+          - "Lane(SELLER|VENDOR), a non-empty set"
+        invariants:
+          - {rule: "legalName and contactName are 1 to 120 trimmed characters, contactEmail at most 254 with one @, countryCode two upper-case letters, agreementVersion 1 to 32 characters", error: ErrValidation}
+          - {rule: "lanes is a non-empty set of SELLER and VENDOR; ackWindowMinutes is 60 to 1440 with VENDOR and absent without it", error: ErrValidation}
+          - {rule: "a rejection has a reason of 1 to 200 characters, checked before the state", error: ErrValidation}
+          - {rule: "at most one application per partnerId is SUBMITTED, UNDER_REVIEW or APPROVED (a partial unique index)", error: ErrPartnerIDTaken}
+          - {rule: "approve and reject need UNDER_REVIEW, review needs SUBMITTED, withdraw needs SUBMITTED or UNDER_REVIEW; a command already in effect is a no-op without an event", error: ErrIllegalTransition}
+        commands: [SubmitApplication, StartApplicationReview, ApproveApplication, RejectApplication, WithdrawApplication]
+        events: [PartnerApplicationSubmitted, PartnerApplicationReviewStarted, PartnerApplicationApproved, PartnerApplicationRejected, PartnerApplicationWithdrawn]
+        throughput_estimate: "rare"
+        size_estimate: "one row per application"
+    read_models: []
+    policies:
+      - {name: PublishDecisionOnly, rule: "the context never creates an account and makes no sibling call; the approval fact carries what an account owner needs (partnerId, legalName, lanes, ackWindowMinutes)"}
+      - {name: NoContactDataLeaves, rule: "no published event and no list row carries contactName or contactEmail"}
+      - {name: RetryableRefusalsReleaseTheKey, rule: "an Idempotency-Key stores a 2xx and a final refusal (malformed-request, validation-failed); not-found, partner-id-taken, illegal-transition and concurrent-update release it (service ADR 0004)"}
+    inbound:
+      - {from: partner applicant, type: cmd, channel: "REST POST /applications, POST /applications/{applicationId}/withdrawals", routes: ["POST /applications", "POST /applications/{applicationId}/withdrawals"], message: "SubmitApplication, WithdrawApplication", relationship: OHS}
+      - {from: network partner managers (human), type: cmd, channel: "REST POST /applications/{applicationId}/reviews, POST /applications/{applicationId}/approvals, POST /applications/{applicationId}/rejections", routes: ["POST /applications/{applicationId}/reviews", "POST /applications/{applicationId}/approvals", "POST /applications/{applicationId}/rejections"], message: "StartApplicationReview, ApproveApplication, RejectApplication", relationship: UI}
+      - {from: "partner applicant, network partner managers (human)", type: qry, channel: "REST GET /applications/{applicationId}", routes: ["GET /applications/{applicationId}"], message: GetApplication, relationship: OHS}
+      - {from: network partner managers (human), type: qry, channel: "REST GET /applications?status=&cursor=&limit=", routes: ["GET /applications"], message: ListApplications, relationship: UI}
+    rest:
+      - "POST /applications"
+      - "GET /applications?status=&cursor=&limit="
+      - "GET /applications/{applicationId}"
+      - "POST /applications/{applicationId}/reviews"
+      - "POST /applications/{applicationId}/approvals"
+      - "POST /applications/{applicationId}/rejections"
+      - "POST /applications/{applicationId}/withdrawals"
+    publishes:
+      - {event: PartnerApplicationSubmitted, entity: partnerapplication, data: [applicationId, partnerId, lanes, submittedAt], consumers: [], release: develop}
+      - {event: PartnerApplicationReviewStarted, entity: partnerapplication, data: [applicationId, partnerId, startedAt], consumers: [], release: develop}
+      - {event: PartnerApplicationApproved, entity: partnerapplication, data: [applicationId, partnerId, legalName, lanes, "ackWindowMinutes (only with VENDOR)", approvedAt], consumers: [seller-inbound, vendor-connectivity], release: develop}
+      - {event: PartnerApplicationRejected, entity: partnerapplication, data: [applicationId, partnerId, reason, rejectedAt], consumers: [], release: develop}
+      - {event: PartnerApplicationWithdrawn, entity: partnerapplication, data: [applicationId, partnerId, withdrawnAt], consumers: [], release: develop}
+    reasons: []
+    consumes: []
+    sync_calls: []
+    ul:
+      - {term: Partner Application, definition: "One company's request to work with the network as a seller, a vendor or both, with its review and decision.", code: "partnerapplication.Application"}
+      - {term: Lane, definition: "One way of working with the network asked for on an application: SELLER or VENDOR.", code: "partnerapplication.Lane"}
+      - {term: Partner ID, definition: "The account id the applicant asks for; after approval it is the sellerId or vendorId.", code: "partnerapplication.PartnerID"}
+
 # ---------------------------------------------------------------------------
 # Out-of-scope / future contexts (named so the map is complete).
 # inventory-placement, reserved here earlier, is absorbed by seller-inbound
@@ -2715,6 +2802,7 @@ future_contexts:
 external:
   - {id: network-fulfillment, org: warehouse-systems, kind: downstream vendor system, note: "Conformist + ACL to the Vendor API. The ONLY fleet context that talks to the network."}
   - {id: shopper, kind: person (synthetic) via storefront / e2e-tests}
+  - {id: partner applicant, kind: "company (synthetic) asking to sell or fulfill, applying to partner-onboarding"}
   - {id: network-ops planner, kind: person}
   - {id: delivery service partner, kind: external organisation (driver app)}
   - {id: carrier, kind: external organisation (delivery for CARRIER_HANDOFF service areas, RN-0010)}
@@ -2736,3 +2824,4 @@ decisions:
   - {id: RN-0010, title: "Carrier handoff delivery for low-density service areas (amends RN-0004: the carrier operates a delivery mode, never a node)"}
   - {id: RN-0011, title: "Pickup points and lockers: a PICKUP_POINT node type operated NETWORK or PARTNER; a checkout destination that shrinks PII; collection states on the package"}
   - {id: RN-0012, title: "Customer returns is a bounded context: the ReturnAuthorization and its disposition at authorization (KEEP returnless below a caller-declared threshold, NEAREST_RETURNS_CENTER, ORIGIN_NODE); DROP_OFF first; fees are facts, not money"}
+  - {id: RN-0013, title: "Partner onboarding is a bounded context: the PartnerApplication, its review and decision; the account owners create accounts from the approval fact, with no sibling call"}

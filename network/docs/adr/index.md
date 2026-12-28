@@ -11,11 +11,11 @@ description: "The domain-level decisions behind the retail-network model, and th
 
 ## Domain ADRs
 
-All nine are **Proposed** (the status in each ADR body). All twelve context
+The status column is the status in each ADR body. All thirteen context
 repositories exist and are built on `develop`: 0001 to 0008 are realized by
-the ten contexts other than `seller-inbound` and `customer-returns`, 0009 by `seller-inbound` and 0012 by
-`customer-returns`; the ADR 0001 of each of those two takes this model
-as its design source. Each repository carries its own ADR sequence on top of
+the ten contexts other than `seller-inbound`, `customer-returns` and
+`partner-onboarding`, 0009 by `seller-inbound`, 0012 by `customer-returns` and
+0013 by `partner-onboarding`. Each repository carries its own ADR sequence on top of
 these domain-level decisions (below). An ADR becomes Accepted when the user
 accepts it.
 
@@ -33,11 +33,12 @@ accepts it.
 | [0010](./0010-carrier-handoff-delivery.md) | Carrier handoff delivery for low-density service areas (amends 0004) | Accepted |
 | [0011](./0011-pickup-points.md) | Pickup points and lockers (extends 0004) | Accepted |
 | [0012](./0012-customer-returns-is-a-bounded-context.md) | Customer returns is a bounded context | Accepted (2026-11-14) |
+| [0013](./0013-partner-onboarding-is-a-bounded-context.md) | Partner onboarding is a bounded context | Accepted (2026-12-27) |
 
 ## Service ADRs (one sequence per context repository)
 
-Each of the twelve context repositories records its own decisions on top of
-the domain-level ones above: 276 ADRs on `develop` as of 2026-12-27. They are
+Each of the thirteen context repositories records its own decisions on top of
+the domain-level ones above: 283 ADRs on `develop` as of 2026-12-27. They are
 linked, never copied; the *Status* column is the word from each ADR's own
 status line. Since the fleet observability standard (accepted 2026-10-26),
 every repository added an A2A inbound adapter and adopted the fleet REST API
@@ -249,6 +250,7 @@ so the sequence there jumps from 0006 to 0008.
 | [0017](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0017-answer-a-cancel-request-for-a-released-purchase-order.md) | Answer a cancel request for a released purchase order | Accepted (2026-12-12). |
 | [0018](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0018-consumers-wait-for-their-topics-before-joining.md) | Every Kafka consumer waits for its topic before joining its group | Accepted (2026-12-13). |
 | [0019](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0019-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
+| [0020](https://github.com/IQVO/vendor-connectivity/blob/develop/docs/adr/0020-onboard-the-vendor-from-an-approved-partner-application.md) | Onboard the vendor account from an approved partner application | Accepted (2026-12-27). |
 
 ### linehaul-transportation
 
@@ -332,6 +334,7 @@ so the sequence there jumps from 0006 to 0008.
 | [0020](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0020-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; the not-stored list becomes the class | Accepted |
 | [0021](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0021-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1) | Accepted (2026-12-06). |
 | [0022](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0022-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
+| [0023](https://github.com/IQVO/shipping-and-tracking/blob/develop/docs/adr/0023-a-held-package-is-not-silent.md) | A held package is not silent | Accepted (2026-12-27). |
 
 ### node-performance
 
@@ -386,6 +389,7 @@ so the sequence there jumps from 0006 to 0008.
 | [0025](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0025-an-overdue-in-transit-shipment-is-flagged.md) | An overdue in-transit shipment is flagged | Accepted (2026-12-13). |
 | [0026](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0026-a-stalled-partial-receipt-is-flagged.md) | A stalled partial receipt is flagged | Accepted (2026-12-17). |
 | [0027](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0027-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
+| [0028](https://github.com/IQVO/seller-inbound/blob/develop/docs/adr/0028-an-approved-partner-application-onboards-the-seller.md) | An approved partner application onboards the seller | Accepted (2026-12-27). |
 
 ### customer-returns
 
@@ -405,3 +409,12 @@ so the sequence there jumps from 0006 to 0008.
 | [0013](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0013-idempotency-replay-classes.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted |
 | [0014](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0014-consumer-groups-wait-for-their-topics-before-joining.md) | consumer groups wait for their topics before joining | Accepted (2026-12-14). |
 | [0015](https://github.com/IQVO/customer-returns/blob/develop/docs/adr/0015-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25). |
+
+### partner-onboarding
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](https://github.com/IQVO/partner-onboarding/blob/develop/docs/adr/0001-partner-onboarding-context.md) | Partner Onboarding is its own bounded context | Accepted (2026-12-27). |
+| [0002](https://github.com/IQVO/partner-onboarding/blob/develop/docs/adr/0002-partner-application-aggregate.md) | The PartnerApplication aggregate | Accepted (2026-12-27). |
+| [0003](https://github.com/IQVO/partner-onboarding/blob/develop/docs/adr/0003-cloudevents-envelope-and-type-catalogue.md) | CloudEvents envelope and type catalogue | Accepted |
+| [0004](https://github.com/IQVO/partner-onboarding/blob/develop/docs/adr/0004-idempotency-replay-classes.md) | What an Idempotency-Key stores | Accepted |
