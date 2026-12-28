@@ -472,3 +472,19 @@ sequenceDiagram
 
 Derived from: model.yaml → `contexts[last-mile-delivery].aggregates[DeliveryServicePartner]`,
 `.rest`. No event (`events: []`), so there is no outbox write.
+
+## Delivery hold (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant K as Kafka
+    participant U as Hold use case
+    participant DB as Postgres
+    K->>U: DeliveryChangeRequested
+    U->>DB: exclusive arrival lock
+    alt already arrived or date passed
+        U->>DB: DeliveryHoldRefused in outbox
+    else
+        U->>DB: upsert delivery_holds and DeliveryHoldAccepted
+    end
+```

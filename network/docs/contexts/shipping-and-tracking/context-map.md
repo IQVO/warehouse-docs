@@ -110,3 +110,7 @@ context consumes no node event (a gap noted on the canvas).
   becomes one scan per tracking number) instead of asking for a new shape.
 - **No Shared Kernel, no shared tables.** Ids such as `trackingNumber`,
   `poNumber`, `orderId` and `nodeId` are values, not foreign keys.
+
+## Delivery hold (unreleased)
+
+`last-mile-delivery` upstream, `shipping-and-tracking` downstream: `DeliveryHoldAccepted` (Customer/Supplier).

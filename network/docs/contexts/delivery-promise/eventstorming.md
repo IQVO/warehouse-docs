@@ -388,3 +388,13 @@ them.
 | H7 | Capacity on revision is unspecified | `aggregates[PromiseBook].commands`, `policies[RepromiseOnRisk]` | 5 |
 | H8 | `FulfillmentLocked` has no stated use; packages carry no `promiseId` | `consumes[FulfillmentLocked]`, `PackageDelivered.data` | 6 |
 | H9 | Resolved: a lost or returned package's promise is judged `BROKEN` (cause `LOST` or `RETURNED`) for every promise that shares the tracking number (ADR 0025) | `PackageLost`, `PackageReturned` consumers list this context; `policies[JudgeOnDelivery, SharedTrackingJudgement]` | 6 |
+
+## Reschedule and disruption (unreleased)
+
+| Trigger | Command | Event |
+| --- | --- | --- |
+| `DeliveryChangeApplied` | `Reschedule` | `PromiseRevised` |
+| sweep, disrupted path | flag at risk | `PromiseAtRisk` |
+| sweep, window reachable | clear | `PromiseRiskCleared` |
+
+Hotspots: a listed day is not a reservation; rescheduling can improve reported keeping (the revision reason makes it countable).

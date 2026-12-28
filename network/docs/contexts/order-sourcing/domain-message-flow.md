@@ -196,3 +196,14 @@ acceptance is already being processed when the cancellation lands,
 reaches this context after it cancelled a `RELEASED` assignment is only logged:
 a known residual (policy `AcceptanceAfterCancelOnlyLogged`).
 `PurchaseOrderCancelled` is analytics only and not consumed here.
+
+## Sourcing around a disruption (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant NT as node-topology
+    participant OS as order-sourcing
+    NT-)OS: DisruptionDeclared
+    OS->>OS: project rm_disruptions
+    OS->>OS: rank undisrupted candidates first when avoidDisrupted
+```

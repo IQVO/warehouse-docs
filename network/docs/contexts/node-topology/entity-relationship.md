@@ -252,3 +252,7 @@ there is no `rm_...` table. The four query routes read the aggregate tables.
 | `processed_events` | none (infrastructure) | Inbox; empty, no consumer. |
 | `idempotency_keys` | none (infrastructure) | `Idempotency-Key` replay store, keyed by `(route, key)`, 24-hour TTL. |
 | `schema_migrations` | none (infrastructure) | Migration bookkeeping. |
+
+## Disruption table
+
+`disruptions` (migration 0011): `id` (PK), `kind`, `node_ids`, `lane_ids`, `region_ids` (`text[]`), `starts_at`, `ends_at`, `expected_delay_minutes`, `note`, `state`, `revision`, `declared_at`, `ended_at`, `version`. Checks enforce the span, the scope size (1 to 200) and that `ended_at` is set exactly when `ENDED`. The scope has no foreign key.

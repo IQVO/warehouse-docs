@@ -317,3 +317,7 @@ Derived from: model.yaml → `contexts[order-sourcing].consumes`
 | H9 Revision of an assignment that is not `UNSOURCEABLE` | 4 | `delivery-promise` `RepromiseOnRisk` also fires on cancelled departures and package exceptions; the only transition is from `UNSOURCEABLE` |
 | H10 Destination not on the aggregate | 1 | candidate search needs the destination's delivery station (`NetworkGraphView` has `ServiceAreaAssigned`); `PromiseConstraint` and the aggregate description omit `destinationPostalPrefix` |
 | H11 Pickup departure cancelled after the lock | 3 | `invariants` ("no change of node after LOCKED") is silent on the departure; `consumes[DepartureCancelled]` has no transition for a locked assignment |
+
+## Disruptions (unreleased)
+
+Policy: whenever a disruption event arrives, update the local copy. When ranking with `avoidDisrupted`, put undisrupted candidates first. Hotspot: an undisrupted alternative behind the same pickup is not searched.

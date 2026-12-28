@@ -227,3 +227,7 @@ bookkeeping.
 | `processed_events` | none (infrastructure) | Inbox. |
 | `idempotency_keys` | none (infrastructure) | REST replay store. |
 | `schema_migrations` | none (infrastructure) | Migrations. |
+
+## Sort and container tables
+
+`package_destinations` (0005), `sort_plans` (0006, PK `node_id, plan_date`), `containers` and `container_packages` (0007, one active container per tracking number), `load_containers` (0008, a container on one load), `misroutes` (0009).

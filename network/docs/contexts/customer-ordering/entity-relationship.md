@@ -258,3 +258,7 @@ replay. `schema_migrations` is the migration tool's bookkeeping.
 | `processed_events` | none (infrastructure) | Inbox for idempotent consumers. |
 | `idempotency_keys` | none (infrastructure) | `Idempotency-Key` replay store. |
 | `schema_migrations` | none (infrastructure) | Migration bookkeeping. |
+
+## delivery_changes (unreleased)
+
+`delivery_changes` (migration 0014): `change_id` (PK), `order_id` (FK to `customer_orders`, cascade), `group_no`, `promise_id`, `assignment_id`, `kind`, `not_before_date`, `tracking_numbers`, `state`, `reason`, `requested_at`, `answered_at`. A partial unique index allows one `REQUESTED` change per order and group.

@@ -292,3 +292,7 @@ answer to `POST /assignments/{assignmentId}/reoptimisations` per
 | `rm_scorecards` | read model `ScorecardView` | |
 | `rm_promise_book_pressure` | read model `PromiseBookPressureView` | Rows age out after their pickup cutoff. |
 | `outbox_events`, `processed_events`, `idempotency_keys`, `schema_migrations` | none (infrastructure) | |
+
+## Disruption read model (unreleased)
+
+`rm_disruptions` (migration 0009): `disruption_id` (PK), `revision`, `node_ids`, `lane_ids`, `region_ids`, `starts_at`, `ends_at`, `ended`.

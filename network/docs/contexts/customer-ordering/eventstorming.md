@@ -218,3 +218,13 @@ answers of `order-sourcing` to the request (`FulfillmentCancelled`,
 | H8 | `POST /shoppers` (`RegisterShopper`) is in `rest`, but no `inbound` row names its caller. | `contexts[customer-ordering].rest` vs `.inbound` |
 | H9 | Resolved: `order-sourcing` cancels a `FulfillmentAssignment` from `QUEUED`, `RELEASED` and `UNSOURCEABLE`, the state of the group `CancelOnUnfulfillable` cancels. | `contexts[order-sourcing].aggregates[FulfillmentAssignment].transitions` |
 | H10 | Resolved (G12): this context learns of a lock only from `FulfillmentLocked`, so a cancel accepted between the vendor's acceptance and that event passes `ErrCancelAfterLock` here, which is advisory. `order-sourcing` decides and answers `FulfillmentCancelRefused` (`CANCEL_AFTER_LOCK`); the group returns to `LOCKED` and the shopper's path is a return. One race stays open in `order-sourcing` (`AcceptanceAfterCancelOnlyLogged`). | `contexts[customer-ordering].aggregates[CustomerOrder].invariants`; `contexts[order-sourcing].aggregates[FulfillmentAssignment].invariants`, `policies[LockOnCommit]` |
+
+## Delivery change (unreleased)
+
+| Actor | Command | Event | Policy |
+| --- | --- | --- | --- |
+| shopper | `RequestDeliveryChange` | `DeliveryChangeRequested` | last mile answers |
+| last mile | apply answer | `DeliveryChangeApplied` | promise window moves |
+| last mile | apply answer | `DeliveryChangeRefused` | none |
+
+Hotspots: no expiry of a pending request; `APPLIED` means the hold was accepted, not that the window already moved.

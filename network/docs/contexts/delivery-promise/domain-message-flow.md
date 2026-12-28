@@ -201,3 +201,17 @@ Omitted: the `ErrBookClosed` branch (the cutoff minus handling time has passed;
 same reply shape, `409 book-closed`). The re-quote after a refusal is
 `customer-ordering`'s `CheckoutPromising` policy applied to a refused promise as
 well as to an expired offer, which the model states only for the expired offer.
+
+## Delivery moved to a later day (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant CO as customer-ordering
+    participant DP as delivery-promise
+    participant LM as last-mile-delivery
+    CO->>DP: GET later-days
+    CO-)LM: DeliveryChangeRequested
+    LM-)CO: DeliveryHoldAccepted
+    CO-)DP: DeliveryChangeApplied
+    DP-)CO: PromiseRevised (CUSTOMER_REQUESTED)
+```

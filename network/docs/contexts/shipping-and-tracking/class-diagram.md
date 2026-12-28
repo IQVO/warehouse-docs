@@ -347,3 +347,13 @@ small and have no package of their own. `ReturnToSender` and `DeclareLost`
 have no inbound adapter because the model names no trigger. The
 `customerordering` client package is added to the fleet's two outbound
 packages because this context makes one synchronous call.
+
+## DeliveryHold (unreleased)
+
+```mermaid
+classDiagram
+    class DeliveryHold {
+        +assignmentId
+        +notBefore
+    }
+```

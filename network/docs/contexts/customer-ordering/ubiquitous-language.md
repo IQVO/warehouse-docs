@@ -75,3 +75,11 @@ Derived from: `model.yaml → contexts[customer-ordering].aggregates[*]` (`value
 None. Customer Ordering never touches the warehouse-systems fleet. Only
 `vendor-connectivity` and `node-topology` do; see
 [WMS/WES integration](/network/integration/wms-wes-integration).
+
+## Delivery change terms (unreleased)
+
+| Term | Meaning |
+| --- | --- |
+| **Delivery change** | A shopper request to move one shipment group: `REQUESTED`, then `APPLIED` or `REFUSED`. |
+| **Not-before date** | The station local date before which no wave may take the group. |
+| **Disruption delay notice** | Family `DISRUPTION_DELAY`. |

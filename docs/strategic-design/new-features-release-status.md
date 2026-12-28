@@ -20,11 +20,15 @@ not queried. Features not merged to `develop` are not listed.
 | Disruption delay and risk in promises | [delivery-promise](/network/contexts/delivery-promise) | Unreleased | `PromiseAtRisk` (`DISRUPTION`), `PromiseRiskCleared` | policy `disruptions` (`off`) |
 | Undisrupted candidates first | [order-sourcing](/network/contexts/order-sourcing) | Unreleased | consumes the disruption events | policy `avoidDisrupted` (`false`) |
 | Disruption delay notice | [customer-ordering](/network/contexts/customer-ordering) | Unreleased | `ShopperNoticeDecided` (`DISRUPTION_DELAY`) | notification policy (`NOBODY`) |
-| Delivery changes (later day, hold) | [customer-ordering](/network/contexts/customer-ordering) | Unreleased; the promised window does not move yet | `DeliveryChangeRequested`, `DeliveryChangeApplied`, `DeliveryChangeRefused` | `DELIVERY_CHANGE_POLICY` (`off`) |
+| Delivery changes (later day, hold) | [customer-ordering](/network/contexts/customer-ordering), [delivery-promise](/network/contexts/delivery-promise) | Unreleased, including the reschedule of the window | `DeliveryChangeRequested`, `DeliveryChangeApplied`, `DeliveryChangeRefused` | `DELIVERY_CHANGE_POLICY` (`off`) |
+| Route release and close | [last-mile-delivery](/network/contexts/last-mile-delivery) | Released `v0.1.14` | `RouteReleased`, `PackageNotAttempted` | none |
 | Delivery hold before induction | [last-mile-delivery](/network/contexts/last-mile-delivery) | Unreleased | `DeliveryHoldAccepted`, `DeliveryHoldRefused` | none; needs a consumer group |
 | Sort plans | [linehaul-transportation](/network/contexts/linehaul-transportation) | Released `v0.1.11` | `SortPlanPublished` | no plan, no change |
 | Containers and misroutes | [linehaul-transportation](/network/contexts/linehaul-transportation) | Unreleased | `ContainerClosed`, `ContainerLoaded`, `PackageMisrouted` | no plan, no check |
 | Route offers | [last-mile-delivery](/network/contexts/last-mile-delivery) | Unreleased (`v0.1.15` has only unassigned routes) | `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `RouteOfferExpired`, `RouteUncovered` | opt-in per route |
+
+The outbox relays of several services also no longer wait out the 1 s batch
+timeout on each publish (unreleased; no contract change).
 
 ## WMS and WES
 
@@ -32,9 +36,12 @@ not queried. Features not merged to `develop` are not listed.
 | --- | --- | --- | --- | --- |
 | SSCC and despatch advice | [outbound-shipping](/contexts/outbound-shipping) | Unreleased | `DespatchAdviceIssued` | company prefix (none), `SSCC_CLOSE_GATE` (`off`) |
 | Pallet build plans | [outbound-shipping](/contexts/outbound-shipping), [product-master](/contexts/product-master) | Unreleased | `PalletBuildPlanned`, `ProductStackingDeclared` | pallet policy per site (none) |
-| Count tasks and count policies | [inventory-storage](/contexts/inventory-storage) | Unreleased | `CountTaskRaised`, `CountTaskCompleted` | triggers off; `COUNT_SHORTFALL_MODE` |
+| Count tasks and count policies | [inventory-storage](/contexts/inventory-storage) | Released `v2.0.10` | `CountTaskRaised`, `CountTaskCompleted` | triggers off; `COUNT_SHORTFALL_MODE` |
+| Booking the floor count of a COUNT task | [inventory-storage](/contexts/inventory-storage) | Unreleased | consumes `TaskCompleted` | `COUNT_BOOKING_MODE` (`off`) |
+| Blind COUNT tasks on the floor | [fulfillment-execution](/contexts/fulfillment-execution) | Released `v2.0.8` | see the context pages | `COUNT_TASKS_MODE` (`off`) |
 | Count work released to the floor | [wes-work-planning](/contexts/wes-work-planning) | Unreleased | consumes the count events | `COUNT_MODE` (`off`) |
-| Short pick report | [fulfillment-execution](/contexts/fulfillment-execution) | Unreleased | `PickShortReported` | none |
+| Short pick report | [fulfillment-execution](/contexts/fulfillment-execution) | Released `v2.0.8` | `PickShortReported` | none |
+| Short pick frees the work unit, matched by `work_unit_id` first | [wes-work-planning](/contexts/wes-work-planning) | Unreleased | consumes `PickShortReported` | none |
 | Replenishment priority escalation | [pick-face-replenishment](/contexts/pick-face-replenishment), [wes-work-planning](/contexts/wes-work-planning) | Unreleased | `ReplenishmentPriorityRaised` | `REPLENISHMENT_ESCALATION` (off) |
 | Shift projection | [warehouse-planning](/contexts/warehouse-planning) | Unreleased | `PathProjectionUpdated`, `CutoffAtRisk`, `CutoffRiskCleared` | off |
 | Backlog and head-count snapshots | [wes-work-planning](/contexts/wes-work-planning), [workforce-management](/contexts/workforce-management) | Unreleased | `PathBacklogObserved`, `PathHeadcountSampled` | `PATH_BACKLOG_INTERVAL`, `PATH_HEADCOUNT_INTERVAL` (off) |

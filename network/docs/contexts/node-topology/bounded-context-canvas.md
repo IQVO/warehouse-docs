@@ -85,7 +85,7 @@ flowchart LR
         out6["node-performance"]:::ctx
     end
     BC ==>|"evt - all nine: NodeRegistered,<br/>NodeOperationalProfileDeclared,<br/>NodeActivated, NodeSuspended,<br/>NodeRetired, LaneOpened, LaneClosed,<br/>ServiceAreaAssigned, RegionDefined"| out0
-    BC ==>|"evt - the same nine events"| out1
+    BC ==>|"evt - the same twelve events"| out1
     BC ==>|"evt - NodeRegistered,<br/>NodeOperationalProfileDeclared,<br/>NodeActivated, NodeSuspended,<br/>NodeRetired, LaneOpened, LaneClosed"| out2
     BC ==>|"evt - NodeRegistered, NodeActivated,<br/>NodeSuspended, NodeRetired"| out3
     BC ==>|"evt - NodeRegistered, NodeActivated,<br/>NodeSuspended, NodeRetired"| out4
@@ -142,7 +142,7 @@ It holds declared facts. It does not schedule, promise, assign or measure.
 | --- | --- | --- |
 | **Specification** | Yes, primary | It specifies the shape every other logistics decision works within: node types, allowed lane pairs, service areas. |
 | **Gateway for declared capability (owner)** | Yes | Vendors' declarations (`DeclareOperationalProfile`, `declaredBy: VENDOR`) arrive here, through `vendor-connectivity`, and leave as `NodeOperationalProfileDeclared`. |
-| **Master data** | Yes | Low write rate, many readers: nine events, seven consuming contexts, three read queries for any context. |
+| **Master data** | Yes | Low write rate, many readers: twelve events, seven consuming contexts, three read queries for any context. |
 | Execution, Analysis, Enforcer | No | It makes no per-order decision and measures nothing. |
 
 ## Inbound Communication
@@ -279,3 +279,13 @@ Proposed, measurable once built:
   registration and its invariants, and the resulting use-case and sequence
   changes are not written up here. Needs a pass against
   `docs/adr/0017-pickup-points.md` in the service repo; not invented here.
+
+## Disruptions (released)
+
+| Direction | Message | Collaborator |
+| --- | --- | --- |
+| Inbound command | `DeclareDisruption`, `ReviseDisruption`, `EndDisruption` (REST) | network-ops planner |
+| Inbound query | `ListDisruptions`, `GetDisruption` (REST; MCP `get_disruption`, `list_disruptions`) | planner, agents |
+| Outbound event | `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded` | `delivery-promise`, `order-sourcing` |
+
+Business decision: this context records and validates the forecast; each consumer decides what it does.

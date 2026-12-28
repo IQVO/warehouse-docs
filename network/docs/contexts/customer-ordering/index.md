@@ -93,10 +93,10 @@ label.
 
 ## Changes since 2026-12-25
 
-- **Delivery changes after checkout** ([ADR 0023](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0023-delivery-changes-after-checkout.md)), **unreleased**, off by default (`DELIVERY_CHANGE_POLICY`): a later day or a hold, through `GET /orders/{orderId}/delivery-change-options` and `POST /orders/{orderId}/delivery-changes`; events `DeliveryChangeRequested`, `DeliveryChangeApplied`, `DeliveryChangeRefused`. The promised window does not move yet: the `delivery-promise` reschedule is not implemented.
+- **Delivery changes after checkout** ([ADR 0023](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0023-delivery-changes-after-checkout.md)), **unreleased**, off by default (`DELIVERY_CHANGE_POLICY`): a later day or a hold, through `GET /orders/{orderId}/delivery-change-options` and `POST /orders/{orderId}/delivery-changes`; events `DeliveryChangeRequested`, `DeliveryChangeApplied`, `DeliveryChangeRefused`. The window moves when `delivery-promise` consumes `DeliveryChangeApplied` (also unreleased).
 - **Disruption delay notice** ([ADR 0024](https://github.com/IQVO/customer-ordering/blob/develop/docs/adr/0024-disruption-delay-notice-family.md)), **unreleased**: a `DISRUPTION_DELAY` shopper notice, `NOBODY` unless a policy says otherwise.
 
 Release state is read from the repository's release tags and `develop` on
 2026-12-27. Released does not mean running: the cluster was not queried. The
-network model and the strategic pages generated from it describe this; the other
-hand-written pages of this context do not yet.
+network model and the strategic pages generated from it describe this; the other pages of
+this context carry a section on each feature.

@@ -364,3 +364,20 @@ read models.
 Omitted: `Clock` has no adapter package (a system clock in `cmd/`). There is
 no outbound HTTP client: the model allows no synchronous call from this
 context. Path parameters are written `id` inside the diagram.
+
+## Disruption members (unreleased)
+
+```mermaid
+classDiagram
+    class SourcingPolicy {
+        +avoidDisrupted
+    }
+    class Disruption {
+        +disruptionId
+        +revision
+        +scope
+        +startsAt
+        +endsAt
+        +ended
+    }
+```

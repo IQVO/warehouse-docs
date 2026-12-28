@@ -386,3 +386,11 @@ resolved here.
 - **No error names for not-found and wrong-state requests.** The model has no
   `Err...` for an unknown `assignmentId`, nor for re-optimising an
   `UNSOURCEABLE`, `CANCELLED`, `SHIPPED` or `DELIVERED` assignment.
+
+## Disruptions (unreleased)
+
+| Direction | Message | Collaborator |
+| --- | --- | --- |
+| Inbound event | `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded` | `node-topology` |
+
+Business decision: With `avoidDisrupted` on (default `false`), candidates are ordered by budget tier, then undisrupted before disrupted, then money and the existing tie-breaks. A disrupted only candidate is still chosen, no money field or arrival time changes, and the expected delay is not used (ADR 0027).

@@ -145,7 +145,7 @@ Topic `retailnetwork.customer-ordering.events`.
 | `CustomerOrderCancelled` | `com.retailnetwork.commerce.customer-ordering.customerorder.CustomerOrderCancelled` | `order-sourcing`, `delivery-promise` |
 | `ShopperNoticeDecided` | `com.retailnetwork.commerce.customer-ordering.order.ShopperNoticeDecided` | `customer-returns` |
 | `DeliveryChangeRequested` (unreleased) | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested` | `last-mile-delivery` |
-| `DeliveryChangeApplied` (unreleased) | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeApplied` | none yet (the delivery-promise reschedule is not implemented) |
+| `DeliveryChangeApplied` (unreleased) | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeApplied` | `delivery-promise` |
 | `DeliveryChangeRefused` (unreleased) | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRefused` | none |
 
 ### `order-sourcing`
@@ -226,6 +226,8 @@ Topic `retailnetwork.last-mile-delivery.events`.
 | `PackagePickupOut` | `com.retailnetwork.logistics.last-mile-delivery.route.PackagePickupOut` | none (dormant: no writer inducts a PICKUP yet) |
 | `StopEtaWindowAssigned` | `com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned` | `shipping-and-tracking` |
 | `DeliveryAttempted` | `com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted` | `shipping-and-tracking` |
+| `PackageNotAttempted` | `com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted` | none yet |
+| `RouteReleased` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteReleased` | none yet |
 | `PackageInductionDeferred` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | `delivery-promise` |
 | `PackageReturnInitiated` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | `shipping-and-tracking` |
 | `DeliveryPointFlagged` | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` | `shipping-and-tracking` |
@@ -365,6 +367,7 @@ Appears in: `PromiseAtRisk.reason`, `PromiseRevised.reason`, `PromiseUnkeepable.
 | `BOOKING_MOVED` | The group's package was rebooked on another departure (BookingMoved). |
 | `PREDICTED_LATE` | The FlagPredictedLate sweep found a departure of the witness path past its expected arrival with no arrival seen (delivery-promise ADR 0021). The promise stays AT_RISK until it is judged, even if the load arrives later; it is re-promised only when its window is no longer reachable. |
 | `DISRUPTION` | Unreleased: a declared disruption makes the path miss its window; the promise is held and cleared when the window is reachable again. |
+| `CUSTOMER_REQUESTED` | Unreleased, on PromiseRevised only: the shopper moved the delivery to a later day; the promise was never at risk. |
 
 **`PromiseReleaseReason`**: Why a PROVISIONAL promise was RELEASED.
 
@@ -564,6 +567,14 @@ Appears in: `DeliveryAttempted.outcomeDetail`, REST `OutcomeDetail`, REST `Recor
 | `ACCESS_PROBLEM` | Failed: the point could not be reached or entered. A counted failure. |
 | `SAFE_PLACE_USED` | Delivered: the package was left in an agreed safe place. |
 | `OTHER` | Failed: a category outside the closed list. Tallied, never counted as a strike. |
+
+**`RouteReleasedReason`**: Why a PLANNED route was released.
+
+Appears in: `RouteReleased.reason`.
+
+| Value | Meaning |
+| --- | --- |
+| `PARTNER_DEACTIVATED` | The partner of the route was deactivated. |
 
 **`RouteUncoveredReason`**: Unreleased. Why no partner took the route.
 

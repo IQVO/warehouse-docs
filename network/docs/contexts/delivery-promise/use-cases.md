@@ -370,3 +370,9 @@ no HTTP reply: the error column says what the consumer does instead.
 - **Errors**: already `CLOSED`: no-op.
 - **Events**: none (the model gives `PromiseBook` only `PromiseBookExhausted`).
 - **Idempotency**: the state check.
+
+## ListLaterDays, Reschedule and the disruption sweep (unreleased)
+
+- **ListLaterDays** (REST). `GET /promises/{promiseId}/later-days` lists days after the promised one, at most 7 days after today, with a wave that is scheduled, has room and whose induct cutoff is ahead. It reserves nothing. It is empty unless the promise is `CONFIRMED`, not `CONSOLIDATED`, has a delivery wave and was not quoted to a pickup point. The only error is `not-found`.
+- **Reschedule** (Kafka `DeliveryChangeApplied`, with inbox). Skipped with a warning when the promise is unknown, names another order or group, is not `CONFIRMED`, is already on or after the day, or the window would not end later. A redelivery changes nothing.
+- **Disruption sweep** (each sweeper tick, before the re-promise). Flags and clears `DISRUPTION`.

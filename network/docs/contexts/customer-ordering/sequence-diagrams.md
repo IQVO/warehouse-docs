@@ -383,3 +383,17 @@ Derived from: `model.yaml → contexts[customer-ordering].aggregates[CustomerOrd
 
 Omitted: telling the shopper about the new window, which belongs to the
 future `customer-notification` context.
+
+## RequestDeliveryChange (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant S as Shopper
+    participant U as Use case
+    participant DP as delivery-promise
+    participant DB as Postgres
+    S->>U: POST delivery-changes
+    U->>DP: later days
+    U->>DB: insert REQUESTED change and outbox row
+    U-->>S: 202
+```

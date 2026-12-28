@@ -146,3 +146,19 @@ third-failure branch is a gap in the model. The rule exists
 the return to sender, and `shipping-and-tracking` has no inbound row for it.
 See the open questions on the
 [Bounded Context Canvas](/network/contexts/last-mile-delivery/bounded-context-canvas).
+
+## Offer cascade and hold (unreleased)
+
+```mermaid
+sequenceDiagram
+    actor Planner
+    actor Partner
+    participant LM as last-mile-delivery
+    participant CO as customer-ordering
+    Planner->>LM: OfferRoute
+    Partner->>LM: decline
+    Partner->>LM: accept next offer
+    LM->>LM: RouteOfferAccepted and RoutePlanned
+    CO-)LM: DeliveryChangeRequested
+    LM-)CO: DeliveryHoldAccepted or DeliveryHoldRefused
+```

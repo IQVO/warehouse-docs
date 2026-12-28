@@ -265,3 +265,15 @@ inputs are the REST commands listed on [Use Cases](/network/contexts/node-topolo
 
 The model names no analytics event for this context, so nothing is published
 on `retailnetwork.node-topology.analytics`.
+
+## Disruption events
+
+| Event | Type segment | Data | Consumers | State |
+| --- | --- | --- | --- | --- |
+| `DisruptionDeclared` | `disruption` | `disruptionId`, `revision`, `kind`, `nodeIds`, `laneIds`, `regionIds`, `startsAt`, `endsAt`, `expectedDelayMinutes` | delivery-promise, order-sourcing | Released `v0.1.14` |
+| `DisruptionRevised` | `disruption` | `disruptionId`, `revision`, `kind`, `nodeIds`, `laneIds`, `regionIds`, `startsAt`, `endsAt`, `expectedDelayMinutes` | delivery-promise, order-sourcing | Released `v0.1.14` |
+| `DisruptionEnded` | `disruption` | `disruptionId`, `revision`, `endedAt` | delivery-promise, order-sourcing | Released `v0.1.14` |
+
+Full type: `com.retailnetwork.<domain>.node-topology.<type segment>.<EventName>`, as in the envelope above, on `retailnetwork.node-topology.events`.
+
+Subject and key are the `disruptionId`. The `note` is never published.

@@ -438,3 +438,14 @@ Derived from: model.yaml → `aggregates[FulfillmentAssignment].transitions`
 
 Omitted: a revision of a merged `RELEASED` member that moves the window off the merged delivery (`Requeue`, ADR 0015) and the `FulfillmentReassigned` / `FulfillmentUnsourceable` events a `QUEUED` re-search can add. A re-queued assignment is then
 released by diagram 3.
+
+## Disruption projection (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant K as Kafka
+    participant P as Projector
+    participant DB as Postgres
+    K->>P: DisruptionDeclared or DisruptionRevised or DisruptionEnded
+    P->>DB: inbox claim and upsert rm_disruptions, newer revision wins
+```

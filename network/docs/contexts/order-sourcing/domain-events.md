@@ -293,3 +293,7 @@ pick it up at the next re-optimisation sweep (`ReoptimiseAssignment`).
 Derived from: model.yaml → `contexts[order-sourcing].publishes`,
 `.consumes`, `.read_models`, `.policies`; the producers' `publishes[*].data`;
 `conventions.cloudevents`, `conventions.integration_rules`.
+
+## Consumed disruption events (unreleased)
+
+`DisruptionDeclared`, `DisruptionRevised` and `DisruptionEnded` from `node-topology` are projected whether or not the lever is on. The newer revision wins; ended is terminal, also when it arrives first.

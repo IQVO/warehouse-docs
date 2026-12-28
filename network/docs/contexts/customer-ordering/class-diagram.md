@@ -283,3 +283,24 @@ not a command of the model and changes no aggregate. The read routes
 without a use case. The `deliverypromise` package sits beside the `postgres`
 and `kafka` adapters, because checkout's synchronous calls need an outbound
 REST client.
+
+## DeliveryChange (unreleased)
+
+```mermaid
+classDiagram
+    class CustomerOrder {
+        +RequestDeliveryChange()
+    }
+    class DeliveryChange {
+        +changeId
+        +groupNo
+        +promiseId
+        +assignmentId
+        +kind
+        +notBeforeDate
+        +trackingNumbers
+        +state
+        +reason
+    }
+    CustomerOrder *-- DeliveryChange
+```

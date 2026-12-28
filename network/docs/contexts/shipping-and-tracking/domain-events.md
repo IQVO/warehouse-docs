@@ -229,3 +229,7 @@ Consumers dispatch on the full `type` string, never on a suffix.
   dead-letter convention for it.
 - **Read model.** `CatalogDimensionsView` is an upsert on `catalogItemId`
   and is naturally idempotent.
+
+## Consumed: DeliveryHoldAccepted (unreleased)
+
+`DeliveryHoldAccepted` is copied into `delivery_holds`, one row per assignment, a later one replacing it. For an `AT_STATION` journey the silence window starts at the later of the last scan and the lift of the hold, 12:00 UTC of `notBeforeDate`. `DeliveryHoldRefused` is ignored. Nothing is published (ADR 0023).

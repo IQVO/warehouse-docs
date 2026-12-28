@@ -648,3 +648,21 @@ sequenceDiagram
 Derived from: `model.yaml → contexts[linehaul-transportation].aggregates[Load]`, `.publishes[LoadArrived]`.
 
 Omitted: the idempotency-key check. `shipping-and-tracking` and `last-mile-delivery` consume `LoadArrived` from Kafka (`InductOnArrival`).
+
+## Scan into a container (unreleased)
+
+```mermaid
+sequenceDiagram
+    participant S as Scanner
+    participant U as Use case
+    participant DB as Postgres
+    S->>U: POST containers packages
+    U->>DB: load container and destination
+    alt station differs
+        U->>DB: insert misroute and outbox row
+        U-->>S: 409 package-misrouted
+    else
+        U->>DB: add package
+        U-->>S: 200
+    end
+```

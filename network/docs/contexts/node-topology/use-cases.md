@@ -329,3 +329,11 @@ Problems are `application/problem+json` (RFC 9457) with `type`, `title`,
 - **Events**: `RegionDefined`.
 - **Idempotency**: by `Idempotency-Key`; a retry with a new key gets
   `ErrRegionCodeTaken`.
+
+## Declare, revise and end a disruption
+
+| Use case | Route | Outcome | Refusals |
+| --- | --- | --- | --- |
+| `DeclareDisruption` | `POST /disruptions` | 201, `DisruptionDeclared` | unknown scope id, invalid span or delay |
+| `ReviseDisruption` | `POST /disruptions/{disruptionId}/revisions` | new revision, `DisruptionRevised` | not found, ended, stale revision |
+| `EndDisruption` | `POST /disruptions/{disruptionId}/endings` | `ENDED`, `DisruptionEnded` | not found, ended |

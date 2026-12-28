@@ -265,3 +265,21 @@ real network.
 Consumers dispatch on the full `type` string, never on a suffix (model
 `integration_rules`). Any other type on those topics is acknowledged and
 ignored.
+
+## Route release, offers and holds
+
+| Event | Type segment | Data | Consumers | State |
+| --- | --- | --- | --- | --- |
+| `RouteReleased` | `route` | `routeId`, `waveId`, `dspId`, `stationNodeId`, `trackingNumbers`, `reason`, `releasedAt` | none yet | Released `v0.1.14` |
+| `PackageNotAttempted` | `route` | `routeId`, `waveId`, `trackingNumber`, `stationNodeId`, `closedAt`, `reason` | none yet | Released `v0.1.14` |
+| `RouteOffered` | `route` | `routeId`, `waveId`, `offerId`, `dspId`, `stationNodeId`, `rank`, `stopCount`, `expiresAt` | none yet | Unreleased |
+| `RouteOfferAccepted` | `route` | `routeId`, `offerId`, `dspId`, `at` | none yet | Unreleased |
+| `RouteOfferDeclined` | `route` | `routeId`, `offerId`, `dspId`, `at` | none yet | Unreleased |
+| `RouteOfferExpired` | `route` | `routeId`, `offerId`, `dspId`, `at` | none yet | Unreleased |
+| `RouteUncovered` | `route` | `routeId`, `waveId`, `stationNodeId`, `trackingNumbers`, `reason`, `uncoveredAt` | none yet | Unreleased |
+| `DeliveryHoldAccepted` | `deliveryhold` | `changeId`, `orderId`, `groupNo`, `assignmentId`, `notBeforeDate` | customer-ordering, shipping-and-tracking | Unreleased |
+| `DeliveryHoldRefused` | `deliveryhold` | `changeId`, `orderId`, `groupNo`, `assignmentId`, `notBeforeDate`, `reason` | customer-ordering | Unreleased |
+
+Full type: `com.retailnetwork.<domain>.last-mile-delivery.<type segment>.<EventName>`, as in the envelope above, on `retailnetwork.last-mile-delivery.events`.
+
+Consumed, unreleased: `DeliveryChangeRequested` from `customer-ordering`.

@@ -83,3 +83,7 @@ This context does not touch the warehouse-systems fleet, so there is no
 fleet translation table here. See
 [WMS/WES integration](/network/integration/wms-wes-integration) for the one owned by
 `vendor-connectivity`.
+
+## Delivery hold (unreleased)
+
+**Delivery hold**: an accepted not-before date for an assignment. It delays the station silence clock and writes no journey.

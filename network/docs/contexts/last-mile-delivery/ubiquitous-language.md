@@ -38,7 +38,7 @@ rest are aggregate states, value objects and policies of the same context.
 | **Stop** | One numbered place on a route with the tracking numbers delivered there and an outcome. | `route.Stop{stopNo, trackingNumbers[], outcome}` | **Scan** (`shipping-and-tracking`): an observation of a package at a node |
 | **Service date** | The calendar day a wave belongs to. | `DeliveryWave.serviceDate` | — |
 | **Wave states** | `OPEN`, `INDUCTION_CLOSED`, `DISPATCHED`, `COMPLETED`, `CANCELLED`. | `wave.State` | **Departure states** `SCHEDULED`, `CLOSED`, ... |
-| **Route states** | `PLANNED`, `OUT_FOR_DELIVERY`, `COMPLETED`. | `route.State` | **Journey state** `OUT_FOR_DELIVERY` in `shipping-and-tracking`, which this context's `PackageOutForDelivery` feeds |
+| **Route states** | `UNASSIGNED` (unreleased), `PLANNED`, `OUT_FOR_DELIVERY`, `COMPLETED`, `CLOSED`, `RELEASED`, `UNCOVERED` (unreleased). | `route.State` | **Journey state** `OUT_FOR_DELIVERY` in `shipping-and-tracking`, which this context's `PackageOutForDelivery` feeds |
 | **Partner states** | `ACTIVE`, `INACTIVE`. | `partner.State` | — |
 | **Induct on arrival** | On `LoadArrived` at a delivery station, induct every package into the earliest eligible wave. | policy `InductOnArrival` | — |
 | **Retry next wave** | A `FAILED` attempt re-inducts the package into the next wave; three failures return it to sender. | policy `RetryNextWave` | **Return to sender** (`shipping-and-tracking` `ReturnToSender`): the journey transition |
@@ -60,3 +60,13 @@ rest are aggregate states, value objects and policies of the same context.
 This context does not touch the warehouse-systems fleet, so there is no
 fleet translation table. The canonical one is on
 [WMS/WES integration](/network/integration/wms-wes-integration).
+
+## Offer, hold and release terms
+
+| Term | Meaning |
+| --- | --- |
+| **Route offer** | A time-limited offer of an unassigned route to one ranked partner (unreleased). |
+| **Uncovered route** | A route no partner took; terminal (unreleased). |
+| **Delivery hold** | A not-before date wave placement honours (unreleased). |
+| **Released route** | A planned route freed because its partner was deactivated. |
+| **Closed route** | An out-for-delivery route ended with packages not attempted. |

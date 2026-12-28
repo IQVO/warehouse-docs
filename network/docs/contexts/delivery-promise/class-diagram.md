@@ -473,3 +473,22 @@ policies and `Candidate`, matching the model's code identifiers such as
 `internal/adapters/outbound/kafka`. There is **no** outbound HTTP client
 package: the context makes no synchronous call. Dependencies point inward;
 `internal/domain` imports nothing from `application` or `adapters`.
+
+## Reschedule and disruption members (unreleased)
+
+```mermaid
+classDiagram
+    class Promise {
+        +Reschedule()
+    }
+    class PromisePolicy {
+        +disruptions
+    }
+    class DisruptionView {
+        +disruptionId
+        +revision
+        +scope
+        +span
+        +delayMinutes
+    }
+```

@@ -96,3 +96,11 @@ API. The fleet's own words (CPT, process path) meet the network only in
 `vendor-connectivity` and `node-topology`; see
 [the WMS/WES integration page](/network/integration/wms-wes-integration) for the
 canonical translation table.
+
+## Later day and disruption terms (unreleased)
+
+| Term | Meaning |
+| --- | --- |
+| **Later day** | A local date of the delivery station that could take the group after the promised one. |
+| **Reschedule** | Moving a confirmed window at the shopper's request, without moving capacity. |
+| **Disruption risk** | `AT_RISK` with reason `DISRUPTION`, held and clearable. |

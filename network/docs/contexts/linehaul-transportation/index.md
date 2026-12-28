@@ -39,7 +39,7 @@ sortation centres into **loads**, and reports when loads depart and arrive:
 | [Bounded Context Canvas](/network/contexts/linehaul-transportation/bounded-context-canvas) | Purpose, classification, roles, every inbound and outbound message | [bounded-context-canvas](https://github.com/ddd-crew/bounded-context-canvas) v5 |
 | [Context Map](/network/contexts/linehaul-transportation/context-map) | Every upstream and downstream neighbour with its pattern and channel | [context-mapping](https://github.com/ddd-crew/context-mapping) |
 | [Aggregate Design Canvas](/network/contexts/linehaul-transportation/aggregate-design-canvas) | `Departure`, `LaneSchedule` and `Load`: states, invariants, commands, events | [aggregate-design-canvas](https://github.com/ddd-crew/aggregate-design-canvas) v1.1 |
-| [Domain Events](/network/contexts/linehaul-transportation/domain-events) | The eight published and twelve consumed events, with full CloudEvents types | — (event catalogue) |
+| [Domain Events](/network/contexts/linehaul-transportation/domain-events) | The fourteen published and thirteen consumed events, with full CloudEvents types | — (event catalogue) |
 | [Domain Message Flow](/network/contexts/linehaul-transportation/domain-message-flow) | Cutoff to pickup, booking on lock, load to station, cancellation | [domain-message-flow-modelling](https://github.com/ddd-crew/domain-message-flow-modelling) |
 | [EventStorming](/network/contexts/linehaul-transportation/eventstorming) | Process-level boards with hotspots | [eventstorming-glossary-cheat-sheet](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet) |
 | [Use Cases](/network/contexts/linehaul-transportation/use-cases) | One section per command: trigger, adapter, flow, errors, events | — (application layer) |
@@ -90,8 +90,9 @@ under [API reference](/network/api-reference).
 
 - **Sort plans** ([ADR 0021](https://github.com/IQVO/linehaul-transportation/blob/develop/docs/adr/0021-sort-plans-containers-and-misroutes.md)), **released** in `v0.1.11`: one departure and sort position per delivery station, per sort node and date (`SortPlanPublished`, no consumer).
 - **Containers and misroutes**, **unreleased**: a container is closed with a manifest and loaded whole (`ContainerClosed`, `ContainerLoaded`); a wrong-way scan is refused with `package-misrouted` and published as `PackageMisrouted`. None of these has a consumer.
+- **Outbox relay** (unreleased fix): a publish no longer waits out the 1 s batch timeout; no contract change.
 
 Release state is read from the repository's release tags and `develop` on
 2026-12-27. Released does not mean running: the cluster was not queried. The
-network model and the strategic pages generated from it describe this; the other
-hand-written pages of this context do not yet.
+network model and the strategic pages generated from it describe this; the other pages of
+this context carry a section on each feature.

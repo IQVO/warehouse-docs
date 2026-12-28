@@ -120,3 +120,7 @@ contexts (`customer-returns`, `customer-notification`,
 - **No Anti-Corruption Layer is needed.** Every neighbour speaks the same
   network language. The ACL toward the fleet lives in the fleet
   (`network-fulfillment`), behind `vendor-connectivity`'s Open Host Service.
+
+## node-topology disruptions (unreleased)
+
+`node-topology` is upstream (Published Language, Conformist) for the three disruption events.

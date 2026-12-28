@@ -208,3 +208,13 @@ dead-letter topic; choosing one is an implementation decision.
 Omitted: the per-field JSON schemas (they belong in the AsyncAPI document, not
 yet written), and the fields this context receives but ignores (for example
 `shopperId` on `CustomerOrderPlaced`, `vendorId` on `NodeRegistered`).
+
+## Changes to events (unreleased)
+
+| Event | Change |
+| --- | --- |
+| `DeliveryChangeApplied` (consumed, `customer-ordering`) | names `promiseId`, `orderId`, `groupNo`, `notBeforeDate`; an invalid date or `groupNo` is dead-lettered |
+| `PromiseRevised` | new reason `CUSTOMER_REQUESTED` |
+| `PromiseAtRisk` | new reason `DISRUPTION` |
+| `PromiseRiskCleared` | also published with `clearedReason` `DISRUPTION` |
+| `DisruptionDeclared`, `DisruptionRevised`, `DisruptionEnded` (consumed, `node-topology`) | projected whether or not the policy applies them |
